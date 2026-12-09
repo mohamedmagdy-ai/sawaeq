@@ -7,9 +7,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="السائقين والمعدات">
+<meta name="apple-mobile-web-app-title" content="المكتب الفني">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<title>نظام السائقين والمعدات</title>
+<title>المكتب الفني</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Crect%20width%3D%2224%22%20height%3D%2224%22%20rx%3D%225%22%20fill%3D%22%2312213A%22/%3E%3Cg%20transform%3D%22translate%283.6%203.6%29%20scale%28.7%29%22%20fill%3D%22none%22%20stroke%3D%22%23C9A24A%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%224%22%20width%3D%2218%22%20height%3D%2213%22%20rx%3D%221.6%22/%3E%3Cpath%20d%3D%22M8.5%2021h7M12%2017v4%22/%3E%3Cpath%20d%3D%22M17%208.5h-4M17%2011h-6M17%2013.5h-3%22/%3E%3Cpath%20d%3D%22M8.5%208.5v5%22/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;900&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -6349,7 +6350,6 @@ function fbSaveLink(l){ try{ if(l) localStorage.setItem(FB_LINK_KEY, JSON.string
 function fbPending(){ try{ return JSON.parse(localStorage.getItem(FB_PENDING_KEY)||'{}'); }catch(e){ return {}; } }
 function fbSetPending(p){ try{ if(Object.keys(p).length) localStorage.setItem(FB_PENDING_KEY, JSON.stringify(p)); else localStorage.removeItem(FB_PENDING_KEY); }catch(e){} }
 function fbMirrorGet(key){ try{ const r = localStorage.getItem(FB_MIRROR+key); return r!==null ? JSON.parse(r) : undefined; }catch(e){ return undefined; } }
-function fbMirrorSet(key, v){ try{ localStorage.setItem(FB_MIRROR+key, JSON.stringify(v)); }catch(e){} }
 function fbNewWorkspaceId(){ const a = new Uint8Array(24); crypto.getRandomValues(a); return Array.from(a, b=>'abcdefghijklmnopqrstuvwxyz0123456789'[b%36]).join('') + Date.now().toString(36); }
 // accepts the snippet Firebase shows ("const firebaseConfig = {...}") or plain JSON
 function fbParseConfig(text){
@@ -6379,14 +6379,53 @@ function fbErrText(e){
   return 'خطأ من Firebase: ' + (e && (e.code || e.message) || e);
 }
 function fbTimeout(p, ms, what){ return Promise.race([p, new Promise((_, rej)=>setTimeout(()=>rej(Object.assign(new Error((what||'')+' timeout'), {code:'timeout'})), ms))]); }
+/* ===== 9 Dec (fb55): a faster connection to the online copy =====
+   Before: every start downloaded ALL the data (every part of every key) and the program opened only
+   after the last part arrived — on a slow line that took long or failed, and it opened offline.
+   Now:
+   1) the start reads the small list of what is online (one document per key: its revision) and
+      downloads only the keys that changed since this device last synced. The device copy of a key is
+      used only when it is proven to be exactly that online revision (its revision + a fingerprint of
+      the saved text, recorded only after a download or after an upload that really finished).
+      Anything not proven → downloaded, as before. A key with a change still waiting to go up is
+      always downloaded (the conflict question needs the online copy).
+   2) Firebase's files load side by side, and the device's sign-in is reused instead of a new one.
+   3) when the start does go on with the device copy (slow line), the program keeps trying in the
+      background and connects by itself when it can — no need to close and open it again.        */
+const FB_SYNC_KEY = FB_MIRROR + '__sync';   // {key: {r: online revision, h: fingerprint of the device copy}}
+function fbHash(s){ let h1 = 0x811c9dc5, h2 = 0x01000193 ^ s.length; for(let i=0;i<s.length;i++){ const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619); h2 = Math.imul(h2 ^ c, 2246822519) ^ (h2>>>13); } return (h1>>>0).toString(36) + '.' + (h2>>>0).toString(36) + '.' + s.length; }
+function fbSyncMap(){ try{ return JSON.parse(localStorage.getItem(FB_SYNC_KEY)||'{}') || {}; }catch(e){ return {}; } }
+function fbSyncPut(m){ try{ localStorage.setItem(FB_SYNC_KEY, JSON.stringify(m)); }catch(e){ try{ localStorage.removeItem(FB_SYNC_KEY); }catch(x){} } }
+// the device copy changed → it is no longer known to equal any online revision
+function fbMirrorSet(key, v){
+  const m = fbSyncMap(); if(key in m){ delete m[key]; fbSyncPut(m); }
+  try{ localStorage.setItem(FB_MIRROR+key, JSON.stringify(v)); return true; }catch(e){ return false; }
+}
+// the device copy of `key` is exactly online revision `rev` (called only after a download, or an upload that finished)
+function fbMirrorMark(key, rev){
+  let raw = null; try{ raw = localStorage.getItem(FB_MIRROR+key); }catch(e){}
+  const m = fbSyncMap();
+  if(raw===null || !rev) delete m[key]; else m[key] = {r:rev, h:fbHash(raw)};
+  fbSyncPut(m);
+}
+// the device copy, only if it is proven to be online revision `rev`
+function fbMirrorIfSynced(key, rev, size){
+  const e = fbSyncMap()[key]; if(!e || !rev || e.r!==rev) return undefined;
+  let raw = null; try{ raw = localStorage.getItem(FB_MIRROR+key); }catch(x){}
+  if(raw===null || fbHash(raw)!==e.h) return undefined;
+  if(size!=null && raw.length!==size) return undefined;
+  try{ return JSON.parse(raw); }catch(x){ return undefined; }
+}
+function fbSaveRevs(){ try{ localStorage.setItem(FB_MIRROR+'__revs', JSON.stringify(FB.known)); }catch(e){} }
+function fbGateMsg(t){ const g = document.getElementById('fbGateStatus'); if(g && g.style.display!=='none' && !document.getElementById('fbGateSkip')) g.textContent = t; }
+
 async function fbLoadSdk(){
   if(window.firebase && firebase.firestore && firebase.auth) return true;
-  for(const urls of FB_SDK){
-    const name = urls[0].match(/firebase-(\w+)-compat/)[1];
-    if(name==='app' && window.firebase && firebase.initializeApp) continue;
-    if(name!=='app' && window.firebase && firebase[name==='firestore'?'firestore':'auth']) continue;
-    await loadScriptOnce(urls);
-  }
+  const one = urls=>{ const name = urls[0].match(/firebase-(\w+)-compat/)[1];
+    if(name==='app' ? (window.firebase && firebase.initializeApp) : (window.firebase && firebase[name])) return Promise.resolve();
+    return loadScriptOnce(urls); };
+  await one(FB_SDK[0]);                                  // the app first, then sign-in and the database side by side
+  await Promise.all([one(FB_SDK[1]), one(FB_SDK[2])]);
   return !!(window.firebase && firebase.firestore && firebase.auth);
 }
 async function fbConnect(link){
@@ -6394,34 +6433,171 @@ async function fbConnect(link){
   const name = 'sawaeq-' + link.config.projectId;
   const app = (firebase.apps||[]).find(a=>a.name===name) || firebase.initializeApp(link.config, name);
   const auth = app.auth();
+  // the device's previous sign-in comes back by itself after a moment: wait for it (3 s at most) instead of signing in again
+  if(!auth.currentUser && auth.onAuthStateChanged) await fbTimeout(new Promise(r=>{ const un = auth.onAuthStateChanged(u=>{ try{ un(); }catch(e){} r(u); }); }), 3000, 'auth state').catch(()=>null);
   if(!auth.currentUser) await fbTimeout(auth.signInAnonymously(), 20000, 'auth');
   const db = app.firestore();
-  if(!FB.db){ try{ await fbTimeout(db.enablePersistence({synchronizeTabs:true}), 6000, 'cache'); }catch(e){} }
+  if(!FB.db){ try{ await fbTimeout(db.enablePersistence({synchronizeTabs:true}), 4000, 'cache'); }catch(e){} }
   FB.app = app; FB.db = db; FB.link = link;
   FB.base = db.collection('w').doc(link.ws).collection('data');
 }
-// everything online → memory (manifests in one query, then each key's parts)
-async function fbFetchAll(){
-  const snap = await fbTimeout(FB.base.get(), 30000, 'read');
-  if(snap.metadata && snap.metadata.fromCache && snap.empty) throw Object.assign(new Error('offline first time'), {code:'unavailable'});
-  const data = {}, manifests = {};
-  await Promise.all(snap.docs.map(async doc=>{
+// one key's parts → its value (two tries)
+async function fbReadKey(id, m){
+  let err = null;
+  for(let t=0; t<2; t++){
+    try{
+      const ps = await fbTimeout(FB.base.doc(id).collection('parts').get(), 30000, 'read '+id);
+      const parts = ps.docs.map(d=>({i:+d.id, d:d.data().d})).sort((a,b)=>a.i-b.i).slice(0, m.n).map(x=>x.d);
+      if(parts.length !== m.n) throw Object.assign(new Error('incomplete '+id), {code:'unavailable'});
+      return JSON.parse(parts.join(''));
+    }catch(e){ err = e; }
+  }
+  throw err;
+}
+// what is online → {data, manifests}: the list from the server, and only the changed keys downloaded
+// (opts.full: download everything)
+async function fbFetchAll(opts){
+  opts = opts || {};
+  let snap;
+  try{ snap = await fbTimeout(FB.base.get({source:'server'}), 20000, 'read'); }
+  catch(e){ if(/timeout/.test(e && (e.code||e.message)||'')) throw e; throw Object.assign(e||new Error('offline'), {code:(e&&e.code)||'unavailable'}); }
+  const pend = fbPending(), data = {}, manifests = {}, need = [];
+  snap.docs.forEach(doc=>{
     const m = doc.data();
     if(doc.id.startsWith('__') || !m || !m.n) return;
     manifests[doc.id] = m;
-    const ps = await fbTimeout(doc.ref.collection('parts').get(), 30000, 'read '+doc.id);
-    const parts = ps.docs.map(d=>({i:+d.id, d:d.data().d})).sort((a,b)=>a.i-b.i).slice(0, m.n).map(x=>x.d);
-    if(parts.length !== m.n) throw Object.assign(new Error('incomplete '+doc.id), {code:'unavailable'});
-    data[doc.id] = JSON.parse(parts.join(''));
-  }));
-  if(FB.bootAbandoned) return;   // the start-up already went on with this device's copy: a late download must not replace it
-  FB.data = data; FB.manifests = manifests;
-  FB.known = {}; Object.entries(manifests).forEach(([k,m])=>FB.known[k] = m.rev);
-  FB.fromCache = !!(snap.metadata && snap.metadata.fromCache);
-  const pend = fbPending();   // a change still waiting to go up must not be overwritten on the device
-  Object.entries(data).forEach(([k,v])=>{ if(!(k in pend)) fbMirrorSet(k, v); });
-  try{ localStorage.setItem(FB_MIRROR+'__revs', JSON.stringify(FB.known)); }catch(e){}
+    const local = (opts.full || doc.id in pend) ? undefined : fbMirrorIfSynced(doc.id, m.rev, m.size);
+    if(local!==undefined) data[doc.id] = local; else need.push(doc.id);
+  });
+  if(need.length) fbGateMsg(`☁ بنزّل التعديلات الجديدة من الأونلاين (${need.length} ${need.length===1?'جزء':'أجزاء'})…`);
+  await Promise.all(need.map(async id=>{ data[id] = await fbReadKey(id, manifests[id]); }));
+  FB.lastFetch = {listed:Object.keys(manifests).length, downloaded:need.slice()};
+  return {data, manifests, need};
 }
+// the start: what came down becomes the program's data
+function fbApplyBoot(res){
+  FB.data = res.data; FB.manifests = res.manifests;
+  FB.known = {}; Object.entries(res.manifests).forEach(([k,m])=>FB.known[k] = m.rev);
+  FB.fromCache = false;
+  const pend = fbPending();   // a change still waiting to go up must not be overwritten on the device
+  res.need.forEach(k=>{ if(!(k in pend) && fbMirrorSet(k, res.data[k])) fbMirrorMark(k, res.manifests[k].rev); });
+  fbSaveRevs();
+}
+async function fbFlushPending(){
+  const p = fbPending(), keys = Object.keys(p);
+  for(const key of keys){
+    const local = fbMirrorGet(key);
+    const cloudRev = FB.manifests[key] ? FB.manifests[key].rev : null;
+    let useLocal = true;
+    if(p[key] !== cloudRev && cloudRev){
+      useLocal = confirm(`(${FB_KEY_NAMES[key]||key}) اتعدّل على الجهاز ده وانت مش متصل، واتعدّل كمان على الأونلاين من "${FB.manifests[key].by||'حد تاني'}".\n\nموافق = ارفع نسخة الجهاز ده (تعديل الأونلاين هيضيع)\nإلغاء = خلي نسخة الأونلاين (تعديل الجهاز ده هيضيع)`);
+    }
+    if(useLocal && local!==undefined){ await fbWriteBatch(key, local); FB.data[key] = local; fbMirrorMark(key, FB.known[key]); }
+    else if(!useLocal && FB.data[key]!==undefined){ if(fbMirrorSet(key, FB.data[key])) fbMirrorMark(key, FB.known[key]); }
+  }
+  fbSetPending({});
+  fbSaveRevs();
+}
+
+// start-up: linked device → online data (or this device's last copy, then it keeps trying)
+async function fbBoot(){
+  const link = fbLink(); if(!link) return;
+  FB.link = link;
+  ACTIVE_BACKEND = FirebaseBackend;
+  try{ ['https://www.gstatic.com','https://firestore.googleapis.com','https://identitytoolkit.googleapis.com','https://securetoken.googleapis.com'].forEach(h=>{ const l = document.createElement('link'); l.rel = 'preconnect'; l.href = h; l.crossOrigin = ''; document.head.appendChild(l); }); }catch(e){}
+  const gate = document.getElementById('fbGateStatus');
+  if(gate){ gate.textContent = '☁ بيتصل بالنسخة الأونلاين…'; gate.style.display = 'block'; }
+  // slow line: after 6 s a button opens this device's last copy right away; after 25 s that happens by itself.
+  // Either way the program keeps connecting in the background and switches to online by itself.
+  let skip = null, tSkip = null, tAll = null;
+  const skipP = new Promise((_, rej)=>{ skip = rej; });
+  const hasCopy = ALL_STORAGE_KEYS.some(k=>fbMirrorGet(k)!==undefined);
+  tSkip = setTimeout(()=>{ if(!gate || !hasCopy) return;
+    gate.innerHTML = `☁ الاتصال بالنسخة الأونلاين بطيء… لسه بحاول.<br><button type="button" class="btn" id="fbGateSkip" style="margin-top:8px;">اشتغل على النسخة اللي على الجهاز دلوقتي</button><div class="hint" style="margin-top:6px;">آخر نسخة اتحفظت على الجهاز ده. البرنامج هيفضل يحاول يتصل لوحده، وأول ما يتصل بيرفع تعديلاتك وينزّل الجديد.</div>`;
+    const b = document.getElementById('fbGateSkip'); if(b) b.onclick = ()=>skip(Object.assign(new Error('اخترت تشتغل على نسخة الجهاز'), {code:'skipped'})); }, 6000);
+  tAll = setTimeout(()=>{ if(hasCopy) skip(Object.assign(new Error('الاتصال اتأخر'), {code:'timeout'})); }, 25000);
+  const t0 = Date.now();
+  const bootP = (async()=>{ await fbConnect(link); return await fbFetchAll(); })();
+  try{
+    const res = await Promise.race([bootP, skipP]);
+    clearTimeout(tSkip); clearTimeout(tAll);
+    fbApplyBoot(res);
+    FB.status = 'online'; FB.bootMs = Date.now() - t0;
+    await fbFlushPending();
+    fbListen();
+    if(gate){ gate.style.display = 'none'; gate.innerHTML = ''; }
+  }catch(e){
+    clearTimeout(tSkip); clearTimeout(tAll); FB.bootAbandoned = true;
+    FB.lastError = fbErrText(e);
+    FB.status = 'offline';
+    const revs = (()=>{ try{ return JSON.parse(localStorage.getItem(FB_MIRROR+'__revs')||'{}'); }catch(x){ return {}; } })();
+    FB.known = revs;
+    ALL_STORAGE_KEYS.forEach(k=>{ const v = fbMirrorGet(k); if(v!==undefined) FB.data[k] = v; });
+    if(!Object.keys(FB.data).length){
+      // never synced on this device and no connection: nothing to show
+      if(gate){ gate.innerHTML = `⚠️ مقدرتش أتصل بالنسخة الأونلاين: ${escapeHtml(FB.lastError)}<br><button type="button" class="btn" id="fbGateRetry" style="margin-top:8px;">حاول تاني</button> <button type="button" class="btn ghost" id="fbGateLocal" style="margin-top:8px;">اشتغل محلي (افصل الجهاز ده)</button>`; gate.style.display = 'block';
+        document.getElementById('fbGateRetry').onclick = ()=>location.reload();
+        document.getElementById('fbGateLocal').onclick = ()=>{ fbSaveLink(null); location.reload(); }; }
+      throw e;
+    }
+    if(gate) gate.style.display = 'none';
+    fbBanner();
+    // the slow start keeps going: if it finishes, the program goes online with it; otherwise it keeps trying
+    bootP.then(async res=>{
+      if(FB.status!=='offline' || fbRetryBusy) return;
+      fbRetryBusy = true; clearTimeout(fbRetryT);
+      try{ await fbGoOnline(res); }catch(x){ FB.status = 'offline'; FB.lastError = fbErrText(x); fbBanner(); fbBadge(); fbRetryLater(); }
+      finally{ fbRetryBusy = false; }
+    }, ()=>{});
+    fbRetryLater(8000);
+  }
+  fbBadge();
+}
+
+/* ---------- offline → keeps trying, and goes online by itself ---------- */
+let fbRetryT = null, fbRetryN = 0, fbRetryBusy = false;
+function fbRetryLater(ms){
+  clearTimeout(fbRetryT);
+  if(FB.status==='online' || ACTIVE_BACKEND!==FirebaseBackend) return;
+  fbRetryT = setTimeout(fbReconnect, ms!=null ? ms : Math.min(120000, 15000 * Math.pow(2, Math.min(fbRetryN, 3))));
+}
+async function fbReconnect(manual){
+  if(fbRetryBusy || FB.status==='online' || ACTIVE_BACKEND!==FirebaseBackend || !FB.link) return;
+  fbRetryBusy = true; fbRetryN++; FB.reconnecting = true; fbBanner();
+  try{
+    await fbConnect(FB.link);
+    const res = await fbFetchAll();
+    await fbGoOnline(res);
+    fbRetryN = 0;
+  }catch(e){
+    if(e && e.code==='sawaeq-cancel'){ /* nothing */ }
+    FB.lastError = fbErrText(e);
+    FB.reconnecting = false; fbBanner(); fbBadge();
+    if(manual) try{ if(window.uiToast) uiToast('☁ لسه مش قادر يتصل — هيفضل يحاول لوحده'); }catch(x){}
+    fbRetryLater();
+  }finally{ fbRetryBusy = false; FB.reconnecting = false; }
+}
+// the program was working on the device copy: take what changed online, send up what changed here
+async function fbGoOnline(res){
+  const pend = fbPending(), pulled = [], held = [];
+  FB.manifests = res.manifests;
+  for(const [k, m] of Object.entries(res.manifests)){
+    const v = res.data[k];
+    if(k in pend){ FB.data[k] = v; FB.known[k] = m.rev; continue; }   // decided by fbFlushPending (it asks when both sides changed)
+    if(FB.known[k]===m.rev && k in FB.data) continue;                                 // nothing new
+    if(fbLocalBusy([k])){ FB.remote[k] = m; held.push(k); continue; }   // the user is editing it: the bar offers the refresh, and saving it asks first
+    FB.data[k] = v; if(fbMirrorSet(k, v)) fbMirrorMark(k, m.rev); FB.known[k] = m.rev; pulled.push(k);
+  }
+  FB.status = 'online'; FB.lastError = '';
+  await fbFlushPending();
+  fbSaveRevs();
+  fbListen();
+  if(pulled.length) await fbRefreshScreens();
+  fbBanner(); fbBadge();
+  try{ if(window.uiToast) uiToast('☁ اتصل بالأونلاين' + (Object.keys(pend).length ? ' — اترفعت تعديلاتك' : '') + (pulled.length ? ' — ونزلت التعديلات الجديدة' : '')); }catch(e){}
+}
+window.addEventListener('online', ()=>{ if(FB.status==='offline' && ACTIVE_BACKEND===FirebaseBackend) fbRetryLater(1500); });
+
 function fbWriteBatch(key, value){
   const json = JSON.stringify(value===undefined ? null : value);
   const n = Math.max(1, Math.ceil(json.length/FB_CHUNK));
@@ -6463,7 +6639,8 @@ const FirebaseBackend = {
       fbBadge(); return;
     }
     FB.writing++; fbBadge();
-    const done = fbWriteBatch(key, value).then(()=>{ FB.lastError = ''; }).catch(e=>{
+    const wb = fbWriteBatch(key, value), rev0 = FB.known[key];
+    const done = wb.then(()=>{ FB.lastError = ''; if(FB.status==='online' && FB.known[key]===rev0 && !(key in fbPending())){ fbMirrorMark(key, rev0); fbSaveRevs(); } }).catch(e=>{
       FB.lastError = fbErrText(e);
       const p = fbPending(); p[key] = null; fbSetPending(p);
     }).finally(()=>{ FB.writing--; fbBadge(); });
@@ -6510,7 +6687,7 @@ function fbAutoPull(){
         const parts = ps.docs.map(d=>({i:+d.id, d:d.data().d})).sort((a,b)=>a.i-b.i).slice(0, m.n).map(x=>x.d);
         if(parts.length !== m.n) continue;
         const v = JSON.parse(parts.join(''));
-        FB.data[k] = v; fbMirrorSet(k, v); FB.manifests[k] = m; FB.known[k] = m.rev; delete FB.remote[k];
+        FB.data[k] = v; if(fbMirrorSet(k, v)) fbMirrorMark(k, m.rev); FB.manifests[k] = m; FB.known[k] = m.rev; delete FB.remote[k];
       }
       try{ localStorage.setItem(FB_MIRROR+'__revs', JSON.stringify(FB.known)); }catch(e){}
       await fbRefreshScreens();
@@ -6535,8 +6712,9 @@ function fbBanner(){
   if(!bar){ bar = document.createElement('div'); bar.id = 'fbBar'; bar.className = 'fb-bar no-print'; document.body.prepend(bar); }
   if(FB.status==='offline'){
     bar.className = 'fb-bar warn no-print';
-    bar.innerHTML = `⚠️ مش متصل بالأونلاين — شغال على آخر نسخة محفوظة على الجهاز ده، والتعديلات هتترفع أول ما تفتح البرنامج والإنترنت شغال. <button type="button" class="viewer-ok" id="fbRetry">حاول تتصل تاني</button>`;
-    bar.querySelector('#fbRetry').onclick = ()=>location.reload();
+    bar.innerHTML = `⚠️ مش متصل بالأونلاين — شغال على آخر نسخة محفوظة على الجهاز ده، وبيحاول يتصل لوحده — أول ما يتصل بيرفع تعديلاتك. <button type="button" class="viewer-ok" id="fbRetry">حاول تتصل تاني</button>`;
+    if(FB.reconnecting){ const b = bar.querySelector('#fbRetry'); b.disabled = true; b.textContent = 'بيحاول يتصل…'; }
+    bar.querySelector('#fbRetry').onclick = ()=>fbReconnect(true);
     return;
   }
   const who = [...new Set(keys.map(k=>FB.remote[k].by).filter(Boolean))].join('، ') || 'حد تاني';
@@ -6557,64 +6735,6 @@ function fbBadge(){
   if(FB.lastError){ el.textContent = '☁ في مشكلة في الرفع'; el.className = 'fb-badge off'; el.title = FB.lastError; return; }
   el.textContent = FB.writing ? '☁ بيرفع…' : '☁ متزامن أونلاين'; el.className = 'fb-badge' + (FB.writing?' busy':''); el.title = FB.link ? FB.link.config.projectId : '';
 }
-// changes made while there was no connection go up now (asking when the online copy also changed)
-async function fbFlushPending(){
-  const p = fbPending(), keys = Object.keys(p);
-  for(const key of keys){
-    const local = fbMirrorGet(key);
-    const cloudRev = FB.manifests[key] ? FB.manifests[key].rev : null;
-    let useLocal = true;
-    if(p[key] !== cloudRev && cloudRev){
-      useLocal = confirm(`(${FB_KEY_NAMES[key]||key}) اتعدّل على الجهاز ده وانت مش متصل، واتعدّل كمان على الأونلاين من "${FB.manifests[key].by||'حد تاني'}".\n\nموافق = ارفع نسخة الجهاز ده (تعديل الأونلاين هيضيع)\nإلغاء = خلي نسخة الأونلاين (تعديل الجهاز ده هيضيع)`);
-    }
-    if(useLocal && local!==undefined){ await fbWriteBatch(key, local); FB.data[key] = local; }
-    else if(!useLocal) fbMirrorSet(key, FB.data[key]);
-  }
-  fbSetPending({});
-}
-// start-up: linked device → online data (or this device's last copy when offline)
-async function fbBoot(){
-  const link = fbLink(); if(!link) return;
-  FB.link = link;
-  ACTIVE_BACKEND = FirebaseBackend;
-  const gate = document.getElementById('fbGateStatus');
-  if(gate){ gate.textContent = '☁ بيتصل بالنسخة الأونلاين…'; gate.style.display = 'block'; }
-  // a slow / hanging connection: after 8 seconds a button opens this device's last copy right away;
-  // after 60 seconds that happens by itself (the changes go up on the next start with internet, as before)
-  let skip = null, tSkip = null, tAll = null;
-  const skipP = new Promise((_, rej)=>{ skip = rej; });
-  const hasCopy = ALL_STORAGE_KEYS.some(k=>fbMirrorGet(k)!==undefined);
-  tSkip = setTimeout(()=>{ if(!gate || !hasCopy) return;
-    gate.innerHTML = `☁ الاتصال بالنسخة الأونلاين بطيء… لسه بحاول.<br><button type="button" class="btn" id="fbGateSkip" style="margin-top:8px;">اشتغل على النسخة اللي على الجهاز دلوقتي</button><div class="hint" style="margin-top:6px;">آخر نسخة اتحفظت على الجهاز ده. التعديلات هتترفع لوحدها أول ما الاتصال يرجع (افتح البرنامج تاني والنت شغال).</div>`;
-    const b = document.getElementById('fbGateSkip'); if(b) b.onclick = ()=>skip(Object.assign(new Error('اخترت تشتغل على نسخة الجهاز'), {code:'skipped'})); }, 8000);
-  tAll = setTimeout(()=>{ if(hasCopy) skip(Object.assign(new Error('الاتصال اتأخر أكتر من دقيقة'), {code:'timeout'})); }, 60000);
-  try{
-    await Promise.race([(async()=>{ await fbConnect(link); await fbFetchAll(); })(), skipP]);
-    clearTimeout(tSkip); clearTimeout(tAll);
-    FB.status = 'online';
-    await fbFlushPending();
-    fbListen();
-    if(gate) gate.style.display = 'none';
-  }catch(e){
-    clearTimeout(tSkip); clearTimeout(tAll); FB.bootAbandoned = true;
-    FB.lastError = fbErrText(e);
-    FB.status = 'offline';
-    const revs = (()=>{ try{ return JSON.parse(localStorage.getItem(FB_MIRROR+'__revs')||'{}'); }catch(x){ return {}; } })();
-    FB.known = revs;
-    ALL_STORAGE_KEYS.forEach(k=>{ const v = fbMirrorGet(k); if(v!==undefined) FB.data[k] = v; });
-    if(!Object.keys(FB.data).length){
-      // never synced on this device and no connection: nothing to show
-      if(gate){ gate.innerHTML = `⚠️ مقدرتش أتصل بالنسخة الأونلاين: ${escapeHtml(FB.lastError)}<br><button type="button" class="btn" id="fbGateRetry" style="margin-top:8px;">حاول تاني</button> <button type="button" class="btn ghost" id="fbGateLocal" style="margin-top:8px;">اشتغل محلي (افصل الجهاز ده)</button>`; gate.style.display = 'block';
-        document.getElementById('fbGateRetry').onclick = ()=>location.reload();
-        document.getElementById('fbGateLocal').onclick = ()=>{ fbSaveLink(null); location.reload(); }; }
-      throw e;
-    }
-    if(gate) gate.style.display = 'none';
-    fbBanner();
-  }
-  fbBadge();
-}
-
 /* ---------- settings: connect / join / disconnect ---------- */
 function fbRenderSettings(){
   const box = document.getElementById('fbSettings'); if(!box) return;
@@ -6641,7 +6761,7 @@ function fbRenderSettings(){
     box.querySelector('#fbUnlink').onclick = async ()=>{
       if(!confirm('الجهاز ده هيرجع يشتغل محلي ومش هيشوف تعديلات الأونلاين. البيانات اللي على الأونلاين مش هتتمسح.\nتكمل؟')) return;
       const copy = confirm('تحط نسخة من بيانات الأونلاين الحالية على الجهاز ده؟\n\nموافق = أيوه (هتستبدل البيانات المحلية القديمة)\nإلغاء = لأ (يرجع للبيانات المحلية اللي كانت قبل الربط)');
-      if(copy && FB.status==='online'){ try{ await fbFetchAll(); }catch(e){} }   // the newest online copy
+      if(copy && FB.status==='online'){ try{ const r = await fbFetchAll({full:true}); FB.data = r.data; }catch(e){} }   // the newest online copy
       if(copy) ALL_STORAGE_KEYS.forEach(k=>{ if(FB.data[k]!==undefined){ try{ localStorage.setItem(STORAGE_PREFIX+k, JSON.stringify(FB.data[k])); }catch(e){} } });
       fbSaveLink(null); fbSetPending({});
       location.reload();
@@ -6695,7 +6815,7 @@ async function fbFirstConnect(){
       if(v===undefined) continue;
       eqStatus('fbStatus', `برفع (${FB_KEY_NAMES[key]||key}) — ${i} من ${keys.length}…`);
       await fbTimeout(fbWriteBatch(key, v), 60000, 'upload');
-      fbMirrorSet(key, v);
+      if(fbMirrorSet(key, v)) fbMirrorMark(key, FB.known[key]);
     }
     await FB.base.doc('__ping').delete().catch(()=>{});
     fbSaveLink(link);
@@ -9926,13 +10046,13 @@ function uiSetLook(l){
   const nav = document.querySelector('nav.tabs');
   if(nav && !nav.querySelector('.act-brand')){
     const b = document.createElement('div'); b.className = 'act-brand';
-    b.innerHTML = '<div class="act-logo"><svg viewBox="0 0 24 24" width="60%" height="60%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/><path d="M12 14.4V21M9.7 11.3 3.4 9.6M14.3 11.3l6.3-1.7"/></svg></div><div class="act-brand-title">نظام السائقين والمعدات</div><div class="act-brand-sub">مطابقة السواقين · المعدات المؤجرة</div>';
+    b.innerHTML = '<div class="act-logo"><svg viewBox="0 0 24 24" width="60%" height="60%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="1.6"/><path d="M8.5 21h7M12 17v4"/><path d="M17 8.5h-4M17 11h-6M17 13.5h-3"/><path d="M8.5 8.5v5"/></svg></div><div class="act-brand-title">المكتب الفني</div><div class="act-brand-sub">السواقين · المعدات · صرف المهمات</div>';
     nav.insertBefore(b, nav.firstChild);
   }
   const gate = document.querySelector('#authGate > div');
   if(gate && !gate.querySelector('.act-login-logo')){
     const g = document.createElement('div'); g.className = 'act-login-logo';
-    g.innerHTML = '<span class="lm-text lm-ico"><svg viewBox="0 0 24 24" width="60%" height="60%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/><path d="M12 14.4V21M9.7 11.3 3.4 9.6M14.3 11.3l6.3-1.7"/></svg></span>';
+    g.innerHTML = '<span class="lm-text lm-ico"><svg viewBox="0 0 24 24" width="60%" height="60%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="1.6"/><path d="M8.5 21h7M12 17v4"/><path d="M17 8.5h-4M17 11h-6M17 13.5h-3"/><path d="M8.5 8.5v5"/></svg></span>';
     gate.insertBefore(g, gate.firstChild);
   }
   const sel = document.getElementById('uiLookSel'); if(sel) sel.value = l==='navy' ? 'navy' : 'act';
@@ -10968,8 +11088,8 @@ function proLogin(){
   const card = gate.querySelector(':scope > div');
   const side = document.createElement('div'); side.className = 'pro-gate-side';
   side.innerHTML = `<div class="pgs-in">
-      <div class="act-login-logo pgs-logo"><span class="lm-text lm-ico"><svg viewBox="0 0 24 24" width="60%" height="60%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/><path d="M12 14.4V21M9.7 11.3 3.4 9.6M14.3 11.3l6.3-1.7"/></svg></span></div>
-      <h1>نظام السائقين والمعدات</h1><p class="pgs-sub">مطابقة السواقين · المعدات المؤجرة · المستخلصات والخطابات</p></div>`;
+      <div class="act-login-logo pgs-logo"><span class="lm-text lm-ico"><svg viewBox="0 0 24 24" width="60%" height="60%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="1.6"/><path d="M8.5 21h7M12 17v4"/><path d="M17 8.5h-4M17 11h-6M17 13.5h-3"/><path d="M8.5 8.5v5"/></svg></span></div>
+      <h1>المكتب الفني</h1><p class="pgs-sub">مطابقة السواقين · المعدات المؤجرة والمستخلصات · صرف المهمات</p></div>`;
   gate.insertBefore(side, card);
   if(card){
     card.classList.add('pro-gate-card');
