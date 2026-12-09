@@ -11174,7 +11174,7 @@ renderAccountsList = function(){
       if(pw) t.passwordHash = await hashPassword(pw);
       t.manager = mgr;
       if(mgr){ t.role = 'admin'; delete t.pages; delete t.systems; }
-      else { t.role = edit ? 'admin' : 'viewer'; t.pages = pg; t.systems = [...new Set(pages.filter(p=>pg.includes(p.id)).map(p=>p.sys))]; }
+      else { t.role = edit ? 'admin' : 'viewer'; t.pages = pg; t.pagesEq51 = true; t.systems = [...new Set(pages.filter(p=>pg.includes(p.id)).map(p=>p.sys))]; }
       if(isNew) accounts.push(t);
       await storageSet('accounts', accounts);
       // this device's remembered login follows a changed name / password
@@ -19880,6 +19880,252 @@ function mhIncDlg(anchor){
       }
     }catch(e){ console.warn(e); }
     return o; };
+}
+</script>
+<style id="eq51css">.eq51-f{gap:10px;flex-wrap:wrap;} .eq51-f .field{min-width:130px;flex:1;}
+.eq51-quick, .eq51-tabs{gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;}
+.eq51-tabs .btn.active{background:#12213A !important;color:#fff !important;border-color:#12213A !important;}
+.eq51-kpis{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;}
+.eq51-kpis > div{flex:1;min-width:92px;border:1px solid #E4DED2;border-radius:10px;padding:8px 10px;background:#FBFAF7;}
+.eq51-kpis b{display:block;font:700 20px 'IBM Plex Mono',monospace;color:#12213A;} .eq51-kpis span{font-size:12px;color:#5B6472;}
+.eq51-kpis .run b{color:#2E7D4F;} .eq51-kpis .wait b{color:#B7791F;} .eq51-kpis .done b{color:#4A5568;} .eq51-kpis .none b{color:#A8442A;}
+.eq51-wrap{overflow-x:auto;}
+.eq51-t td{vertical-align:top;} .eq51-t{min-width:900px;}
+.eq51-sub{font-size:11.5px;color:#6B7480;margin-top:2px;}
+.eq51-st{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap;}
+.eq51-st.run{background:#E3F4EA;color:#1F6B3F;} .eq51-st.wait{background:#FFF1D6;color:#8A5A00;} .eq51-st.done{background:#E8EAEE;color:#3B4452;}
+.eq51-st.none{background:#FBE3DD;color:#8E2F1C;} .eq51-st.soon{background:#E6EEF9;color:#24497F;}
+.eq51-inv{font-size:12.5px;padding:3px 0;border-bottom:1px dashed #E4DED2;} .eq51-inv:last-child{border-bottom:0;}
+.eq51-inv.fin b{color:#3B4452;} .eq51-arch{color:#6B7480;}
+.eq51-m{font-size:12.5px;padding:3px 0;border-bottom:1px dashed #E4DED2;} .eq51-m:last-child{border-bottom:0;}
+.eq51-miss{color:#A8442A;font-size:12px;}
+.eq51-hop{font-size:12.5px;padding:2px 0;} .eq51-arrow{color:#B7791F;font-size:11.5px;}
+#eq51Ov{display:none;position:fixed;inset:0;z-index:2000;background:#EEF1F6;overflow:auto;}
+#eq51Ov .cr-sheet{width:281mm;max-width:100%;margin:16px auto;}
+body.theme-dark .eq51-kpis > div{background:#1B2A3D;border-color:#2C3E57;} body.theme-dark .eq51-kpis b{color:#E6E1D6;}
+body.theme-dark .eq51-kpis span, body.theme-dark .eq51-sub{color:#AEB9C7;}
+body.theme-dark .eq51-tabs .btn.active{background:#E8BE6A !important;color:#12213A !important;border-color:#E8BE6A !important;}
+body.theme-dark .eq51-miss{color:#FF9C8E;}
+@media print{
+  body.eq51-open > *:not(#eq51Ov){display:none !important;}
+  body.eq51-open #eq51Ov{position:static;display:block !important;background:#fff;overflow:visible;}
+  body.eq51-open #eq51Ov .cr-sheet{width:auto !important;max-width:none !important;margin:0;padding:0 2mm;box-shadow:none;}
+  .eq51-t{min-width:0;font-size:10px;} .eq51-t th, .eq51-t td{padding:3px 5px;} .eq51-t tr{break-inside:avoid;}
+  .eq51-kpis > div{padding:4px 8px;} .eq51-kpis b{font-size:14px;}
+}
+/* the list tables pin their header row; inside this sideways-scrolling box that made it float over the first row */
+html body .eq51-t thead th{position:static !important;top:auto !important;}
+.eq51-t th:nth-child(1){width:9%;} .eq51-t th:nth-child(2){width:15%;} .eq51-t th:nth-child(3){width:9%;} .eq51-t th:nth-child(4){width:11%;}
+.eq51-t th:nth-child(5){width:24%;} .eq51-t th:nth-child(6){width:32%;}
+.eq51-t.mach th:nth-child(1){width:20%;} .eq51-t.mach th:nth-child(2){width:14%;} .eq51-t.mach th:nth-child(3){width:56%;} .eq51-t.mach th:nth-child(4){width:10%;}
+</style>
+<script id="eq51js">
+/* ============ المعدات — «تقارير المعدات» (9 ديسمبر 2026) ============
+   المستخدم: «التقارير تكون حسب الفترة اللي أحددها، تقرير بأوامر الإسناد: كل أمر إسناد إيه المستخلصات اللي اتمررت عليه، جاري ولا ختامي،
+   ولو جاري رقم الجاري كام، والإسناد ده متسكّن عليه أنهي معدة بالظبط … أعرف موقف كل أمر إسناد: لسه شغال وبيتمرر عليه مستخلصات ولا
+   اتقفل أو اتختم … عادي جداً إن معدة تشتغل في أمر إسناد ويخلص وتشتغل في أمر إسناد جديد».
+   • «حسب أمر الإسناد»: الأوامر اللي مدتها بتقع في الفترة المختارة، لكل أمر: موقفه، مستخلصاته (جاري N / ختامي، فترته، رقم وقيمة الساب،
+     مؤرشف ولا لأ)، ومعداته بالظبط (النوع، الشاسيه/اللوحة، الموديل، السواق) وأيامها في المستخلصات (نفس حساب المستخلص).
+   • «حسب المعدة»: كل معدة (بالشاسيه) والأوامر اللي اشتغلت فيها واحد ورا التاني.
+   الموقف بيتحسب بتاريخ النهارده: اتختم (عليه ختامي) / شغال / خلصت مدته ومستني الختامي / خلصت مدته ومفيش مستخلصات / لسه مابدأش.
+   التقرير بيقرا بس — مش بيغيّر أي بيانات. */
+const EQ51 = {tab:'ord'};
+const eq51T = s=>{ const d = parseDMY(String(s||'')); return d ? Date.parse(d+'T00:00:00Z') : null; };   // dd/mm/yyyy → ms
+const eq51Iso = s=>{ if(!s) return null; const t = Date.parse(String(s)+'T00:00:00Z'); return isNaN(t) ? null : t; };
+const eq51D = t=>t==null ? '' : new Date(t).toISOString().slice(0,10).split('-').reverse().join('/');
+function eq51Today(){ const n = new Date(); return Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()); }
+function eq51InvNo(inv){
+  if(inv.kind==='ختامي') return 'ختامي';
+  const m = String(inv.label||'').match(/(\d+)\s*$/) || String(inv.label||'').match(/(\d+)/);
+  return m ? `جاري ${m[1]}` : 'جاري';
+}
+// the position of an order (as of today)
+function eq51State(o, invs){
+  const today = eq51Today(), f = eq51T(o.from), t = eq51T(o.to);
+  const fin = invs.find(i=>i.kind==='ختامي');
+  if(fin) return {k:'done', t:'اتختم', d:`عليه ${fin.label||'مستخلص ختامي'}`};
+  if(f!=null && f > today) return {k:'soon', t:'لسه مابدأش', d:`بيبدأ ${o.from}`};
+  if(t!=null && t < today) return invs.length ? {k:'wait', t:'خلصت مدته — مستني الختامي', d:`آخر مستخلص: ${invs[invs.length-1].label||''}`} : {k:'none', t:'خلصت مدته ومفيش مستخلصات', d:''};
+  const lastRun = invs.filter(i=>i.kind!=='ختامي').pop();
+  return {k:'run', t:'شغال', d: lastRun ? `آخر مستخلص: ${eq51InvNo(lastRun)}` : 'لسه مفيش مستخلصات'};
+}
+// one machine of one order: its period there and its days in that order's invoices (the invoice's own counting)
+function eq51Machine(o, e, invs){
+  let a = null, b = null, days = 0, ot = 0;
+  invs.forEach(inv=>{
+    const sp = (inv.eqSpan||{})[e.id];
+    if(sp){ const x = eq51Iso(sp.from), y = eq51Iso(sp.to); if(x!=null && (a==null || x<a)) a = x; if(y!=null && (b==null || y>b)) b = y; }
+    try{ const T = eqEquipTotals(inv, o, e); days += +T.days||0; ot += +T.otHours||0; }catch(err){}
+    const rows = Object.keys((inv.dayRows||{})[e.id]||{}).sort();
+    if(!sp && rows.length){ const x = eq51Iso(rows[0]), y = eq51Iso(rows[rows.length-1]); if(x!=null && (a==null || x<a)) a = x; if(y!=null && (b==null || y>b)) b = y; }
+  });
+  if(a==null){ a = eq51T(e.from) ?? eq51T(o.from); b = eq51T(e.to) ?? eq51T(o.to); }
+  return {from:a, to:b, days:Math.round(days*100)/100, ot:Math.round(ot*100)/100};
+}
+const eq51Key = e=>{ const c = String(e.code||'').replace(/[\s\-_/.]/g,'').toUpperCase(); return c ? 'C:'+c : null; };
+function eq51Data(){
+  const F = eq51T(eqVal('eq51_from')), T = eq51T(eqVal('eq51_to')), ctr = eqVal('eq51_ctr'), st = eqVal('eq51_st'), q = normName(eqVal('eq51_q')||'').toLowerCase();
+  const orders = [...eqOrders].sort((x,y)=>(eq51T(x.from)||0)-(eq51T(y.from)||0) || String(x.no).localeCompare(String(y.no)));
+  const rows = [];
+  orders.forEach(o=>{
+    const f = eq51T(o.from), t = eq51T(o.to);
+    if(F!=null && t!=null && t < F) return;              // ended before the period
+    if(T!=null && f!=null && f > T) return;              // starts after the period
+    if(ctr && (o.contractor||'')!==ctr) return;
+    const invs = eqInvoices.filter(i=>i.orderId===o.id).sort((a,b)=>(eq51T(a.from)||0)-(eq51T(b.from)||0) || (a.createdAt||0)-(b.createdAt||0));
+    const s = eq51State(o, invs);
+    if(st && s.k!==st) return;
+    const M = (o.equipment||[]).filter(e=>e.type||e.code||e.operator).map(e=>Object.assign({e}, eq51Machine(o, e, invs)));
+    if(q){ const hay = normName([o.no, o.po, o.contractor, o.works, ...M.map(m=>[m.e.type, m.e.code, m.e.model, m.e.operator].join(' '))].join(' ')).toLowerCase(); if(!hay.includes(q)) return; }
+    rows.push({o, invs, s, M});
+  });
+  return rows;
+}
+const EQ51_ST = {run:'شغال', wait:'خلصت مدته — مستني الختامي', none:'خلصت مدته ومفيش مستخلصات', done:'اتختم', soon:'لسه مابدأش'};
+function eq51Period(){ const a = eqVal('eq51_from'), b = eqVal('eq51_to'); return a||b ? `الفترة: ${a||'من الأول'} ← ${b||'لحد دلوقتي'}` : 'كل الفترة'; }
+function eq51InvHtml(inv){
+  const sap = inv.sapNo ? `ساب ${escapeHtml(inv.sapNo)}` : '<span class="eq51-miss">لسه من غير رقم ساب</span>';
+  return `<div class="eq51-inv${inv.kind==='ختامي'?' fin':''}"><b>${escapeHtml(eq51InvNo(inv))}</b> <span class="mono">${escapeHtml(inv.from||'')} ← ${escapeHtml(inv.to||'')}</span> · ${sap}${eqNum(inv.sapValue)!=null?` · <span class="mono">${eqMoney(eqNum(inv.sapValue))}</span>`:''}${inv.archived?' · <span class="eq51-arch">مؤرشف</span>':''}</div>`;
+}
+function eq51MachHtml(m){
+  const e = m.e, id = [e.code?`شاسيه/لوحة <span class="mono">${escapeHtml(e.code)}</span>`:'<span class="eq51-miss">لسه متسكّنتش (من غير شاسيه)</span>', e.model?`موديل ${escapeHtml(e.model)}`:'', e.operator?`السواق ${escapeHtml(e.operator)}`:''].filter(Boolean).join(' · ');
+  return `<div class="eq51-m"><b>${escapeHtml(e.type||'معدة')}</b> — ${id}<div class="eq51-sub">${m.from!=null?`<span class="mono">${eq51D(m.from)} ← ${eq51D(m.to)}</span> · `:''}${m.days?`${eqF2(m.days)} يوم في المستخلصات${m.ot?` + ${eqF2(m.ot)} ساعة سهر`:''}`:'لسه مفيش أيام في مستخلصات'}</div></div>`;
+}
+function eq51OrdTable(rows){
+  if(!rows.length) return '<div class="empty">مفيش أوامر إسناد بالاختيار ده.</div>';
+  return `<table class="list eq51-t"><thead><tr><th>أمر الإسناد</th><th>المقاول / الأعمال</th><th>المدة</th><th>الموقف</th><th>المستخلصات اللي عليه</th><th>المعدات المتسكّنة عليه</th></tr></thead><tbody>${
+    rows.map(({o, invs, s, M})=>`<tr><td class="mono"><b>${escapeHtml(o.no||'—')}</b>${o.po?`<div class="eq51-sub">PO ${escapeHtml(o.po)}</div>`:''}</td>
+      <td><b>${escapeHtml(o.contractor||'—')}</b>${o.works?`<div class="eq51-sub">${escapeHtml(o.works)}</div>`:''}</td>
+      <td class="mono" style="white-space:nowrap;">${escapeHtml(o.from||'')}<br>← ${escapeHtml(o.to||'')}</td>
+      <td><span class="eq51-st ${s.k}">${escapeHtml(s.t)}</span>${s.d?`<div class="eq51-sub">${escapeHtml(s.d)}</div>`:''}</td>
+      <td>${invs.length ? invs.map(eq51InvHtml).join('') : '<span class="eq51-miss">مفيش مستخلصات</span>'}</td>
+      <td>${M.length ? M.map(eq51MachHtml).join('') : '<span class="eq51-miss">مفيش معدات مكتوبة</span>'}</td></tr>`).join('')}</tbody></table>`;
+}
+// each machine and the orders it worked in, one after the other
+function eq51Machines(rows){
+  const G = new Map();
+  rows.forEach(({o, s, M})=>M.forEach(m=>{
+    const k = eq51Key(m.e) || `X:${o.id}:${m.e.id}`;
+    let g = G.get(k); if(!g){ g = {code:m.e.code||'', type:m.e.type||'', model:m.e.model||'', list:[]}; G.set(k, g); }
+    if(!g.model && m.e.model) g.model = m.e.model;
+    g.list.push({o, s, m});
+  }));
+  const out = [...G.values()];
+  out.forEach(g=>g.list.sort((a,b)=>(a.m.from||0)-(b.m.from||0)));
+  return out.sort((a,b)=>(a.code?0:1)-(b.code?0:1) || String(a.type).localeCompare(String(b.type),'ar') || String(a.code).localeCompare(String(b.code)));
+}
+function eq51MachTable(rows){
+  const G = eq51Machines(rows); if(!G.length) return '<div class="empty">مفيش معدات بالاختيار ده.</div>';
+  return `<table class="list eq51-t mach"><thead><tr><th>المعدة</th><th>الشاسيه / اللوحة</th><th>اشتغلت في (بالترتيب)</th><th>إجمالي الأيام</th></tr></thead><tbody>${
+    G.map(g=>`<tr><td><b>${escapeHtml(g.type||'معدة')}</b>${g.model?`<div class="eq51-sub">موديل ${escapeHtml(g.model)}</div>`:''}</td>
+      <td class="mono">${g.code?escapeHtml(g.code):'<span class="eq51-miss">لسه متسكّنتش</span>'}</td>
+      <td>${g.list.map((x, i)=>`<div class="eq51-hop">${i?'<span class="eq51-arrow">⟵ بعدها</span> ':''}أمر <b class="mono">${escapeHtml(x.o.no||'—')}</b> (${escapeHtml(x.o.contractor||'—')}) <span class="mono">${x.m.from!=null?eq51D(x.m.from)+' ← '+eq51D(x.m.to):''}</span> · ${x.m.days?eqF2(x.m.days)+' يوم':'من غير أيام لسه'} · <span class="eq51-st ${x.s.k}">${escapeHtml(x.s.t)}</span></div>`).join('')}</td>
+      <td class="mono">${eqF2(g.list.reduce((s,x)=>s+x.m.days,0))}</td></tr>`).join('')}</tbody></table>`;
+}
+function eq51Kpis(rows){
+  const c = k=>rows.filter(r=>r.s.k===k).length, nm = rows.reduce((s,r)=>s+r.M.length,0), ni = rows.reduce((s,r)=>s+r.invs.length,0);
+  return `<div class="eq51-kpis"><div><b>${rows.length}</b><span>أمر إسناد</span></div><div class="run"><b>${c('run')}</b><span>شغال</span></div><div class="wait"><b>${c('wait')}</b><span>مستني الختامي</span></div><div class="done"><b>${c('done')}</b><span>اتختم</span></div><div class="none"><b>${c('none')}</b><span>خلص ومفيش مستخلصات</span></div><div><b>${ni}</b><span>مستخلص</span></div><div><b>${nm}</b><span>معدة</span></div></div>`;
+}
+function eq51Render(){
+  const box = document.getElementById('eq51Out'); if(!box) return;
+  const rows = eq51Data();
+  document.querySelectorAll('.eq51-tabs button').forEach(b=>b.classList.toggle('active', b.dataset.t===EQ51.tab));
+  box.innerHTML = eq51Kpis(rows) + `<div class="eq51-wrap">${EQ51.tab==='ord' ? eq51OrdTable(rows) : eq51MachTable(rows)}</div>`;
+}
+function eq51Print(){
+  const rows = eq51Data(); if(!rows.length){ alert('مفيش أوامر إسناد بالاختيار ده.'); return; }
+  let ov = document.getElementById('eq51Ov');
+  if(!ov){
+    ov = document.createElement('div'); ov.id = 'eq51Ov';
+    ov.innerHTML = `<div class="cr-bar no-print"><b>تقرير المعدات</b><span style="flex:1"></span><button class="btn viewer-ok" id="eq51OvPrint">🖨️ طباعة</button><button class="btn ghost viewer-ok" id="eq51OvClose">✕ إغلاق</button></div><div id="eq51OvBody"></div>`;
+    document.body.appendChild(ov);
+    ov.querySelector('#eq51OvClose').onclick = ()=>{ ov.style.display = 'none'; document.body.classList.remove('eq51-open'); };
+    ov.querySelector('#eq51OvPrint').onclick = ()=>{
+      let st = document.getElementById('eq51Page'); if(!st){ st = document.createElement('style'); st.id = 'eq51Page'; document.head.appendChild(st); }
+      st.textContent = '@media print{ @page{ size: A4 landscape; margin: 8mm; } }';
+      window.addEventListener('afterprint', ()=>{ const x = document.getElementById('eq51Page'); if(x) x.remove(); }, {once:true});
+      window.print();
+    };
+  }
+  const ctr = eqVal('eq51_ctr'), st = eqVal('eq51_st');
+  const sub = [eq51Period(), ctr?`المقاول: ${ctr}`:'', st?`الموقف: ${EQ51_ST[st]}`:'', `الموقف محسوب بتاريخ ${eq51D(eq51Today())}`].filter(Boolean).join(' · ');
+  const title = EQ51.tab==='ord' ? 'تقرير أوامر الإسناد — المستخلصات والمعدات' : 'تقرير المعدات — الأوامر اللي اشتغلت فيها';
+  document.getElementById('eq51OvBody').innerHTML = `<div class="cr-sheet eq51-sheet">${mhSheetHead(title, sub)}${eq51Kpis(rows)}${EQ51.tab==='ord' ? eq51OrdTable(rows) : eq51MachTable(rows)}</div>`;
+  ov.style.display = 'block'; document.body.classList.add('eq51-open'); ov.scrollTop = 0;
+}
+function eq51Excel(){
+  const rows = eq51Data(); if(!rows.length){ alert('مفيش أوامر إسناد بالاختيار ده.'); return; }
+  if(typeof XLSX==='undefined'){ alert('أداة الإكسيل لسه بتحمّل — جرّب كمان شوية.'); return; }
+  const A = [['أمر الإسناد','PO','المقاول','الأعمال','من','إلى','الموقف','المستخلص','فترة المستخلص','رقم الساب','قيمة الساب','مؤرشف','المعدة','الشاسيه/اللوحة','الموديل','السواق','فترة المعدة في الأمر','أيام في المستخلصات','ساعات سهر']];
+  rows.forEach(({o, invs, s, M})=>{
+    const n = Math.max(1, invs.length, M.length);
+    for(let k=0;k<n;k++){
+      const i = invs[k], m = M[k];
+      A.push([k?'':o.no, k?'':o.po||'', k?'':o.contractor||'', k?'':o.works||'', k?'':o.from||'', k?'':o.to||'', k?'':s.t,
+        i?eq51InvNo(i):'', i?`${i.from||''} ← ${i.to||''}`:'', i?i.sapNo||'':'', i&&eqNum(i.sapValue)!=null?eqNum(i.sapValue):'', i?(i.archived?'نعم':''):'',
+        m?m.e.type||'':'', m?m.e.code||'':'', m?m.e.model||'':'', m?m.e.operator||'':'', m&&m.from!=null?`${eq51D(m.from)} ← ${eq51D(m.to)}`:'', m?m.days:'', m?m.ot:'']);
+    }
+  });
+  const ws = XLSX.utils.aoa_to_sheet(A); ws['!cols'] = A[0].map((h,i)=>({wch:[12,12,24,26,11,11,22,10,24,12,14,7,24,18,9,18,24,10,9][i]||12}));
+  const wb = XLSX.utils.book_new(); wb.Workbook = {Views:[{RTL:true}]}; XLSX.utils.book_append_sheet(wb, ws, 'أوامر الإسناد');
+  XLSX.writeFile(wb, `تقرير-أوامر-الإسناد-${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+function eq51Init(){
+  const p = document.getElementById('panel-eq-reports'); if(!p || p.dataset.ok) return; p.dataset.ok = '1';
+  const ctrs = [...new Set(eqOrders.map(o=>o.contractor).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));
+  p.innerHTML = `<div class="card"><h2>تقارير المعدات</h2>
+    <p class="hint">موقف كل أمر إسناد: المستخلصات اللي اتمررت عليه (جاري كام / ختامي) والمعدات المتسكّنة عليه بالظبط. اختار الفترة — بيظهر كل أمر مدته بتقع فيها (ولو جزء منها). الموقف محسوب بتاريخ النهارده. المعدة ممكن تظهر في أكتر من أمر — كل أمر بفترته (شوف «حسب المعدة»).</p>
+    <div class="row eq51-f">
+      <div class="field"><label>من</label><input type="text" id="eq51_from" dir="ltr" placeholder="يوم/شهر/سنة"></div>
+      <div class="field"><label>إلى</label><input type="text" id="eq51_to" dir="ltr" placeholder="يوم/شهر/سنة"></div>
+      <div class="field"><label>المقاول</label><select id="eq51_ctr"><option value="">كل المقاولين</option></select></div>
+      <div class="field"><label>الموقف</label><select id="eq51_st"><option value="">كل الأوامر</option>${Object.entries(EQ51_ST).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></div>
+      <div class="field"><label>بحث</label><input type="search" id="eq51_q" placeholder="رقم أمر، شاسيه، نوع معدة، سواق…"></div>
+    </div>
+    <div class="row eq51-quick"><span class="hint" style="margin:0;">سريع:</span><button type="button" class="btn ghost" data-q="m0">الشهر ده</button><button type="button" class="btn ghost" data-q="m1">الشهر اللي فات</button><button type="button" class="btn ghost" data-q="q">آخر 3 شهور</button><button type="button" class="btn ghost" data-q="y">السنة دي</button><button type="button" class="btn ghost" data-q="all">كل الفترة</button></div>
+    <div class="row eq51-tabs"><button type="button" class="btn ghost active" data-t="ord">حسب أمر الإسناد</button><button type="button" class="btn ghost" data-t="mach">حسب المعدة</button><span style="flex:1"></span><button type="button" class="btn ghost" id="eq51Xl">⬇ إكسيل</button><button type="button" class="btn" id="eq51Pr">🖨️ طباعة التقرير</button></div>
+    <div id="eq51Out"></div></div>`;
+  const fillCtr = ()=>{ const s = document.getElementById('eq51_ctr'), v = s.value; const L = [...new Set(eqOrders.map(o=>o.contractor).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar')); s.innerHTML = '<option value="">كل المقاولين</option>' + L.map(c=>`<option>${escapeHtml(c)}</option>`).join(''); if(L.includes(v)) s.value = v; };
+  fillCtr(); EQ51.fillCtr = fillCtr;
+  ['eq51_from','eq51_to','eq51_ctr','eq51_st','eq51_q'].forEach(id=>{ const el = document.getElementById(id); el.addEventListener(el.tagName==='SELECT'?'change':'input', ()=>{ clearTimeout(EQ51.t); EQ51.t = setTimeout(eq51Render, 150); }); });
+  p.querySelectorAll('.eq51-tabs [data-t]').forEach(b=>b.onclick = ()=>{ EQ51.tab = b.dataset.t; eq51Render(); });
+  p.querySelectorAll('.eq51-quick [data-q]').forEach(b=>b.onclick = ()=>{
+    const n = new Date(), y = n.getFullYear(), m = n.getMonth(), d = (yy, mm, dd)=>eq51D(Date.UTC(yy, mm, dd));
+    let a = '', z = '';
+    if(b.dataset.q==='m0'){ a = d(y, m, 1); z = d(y, m+1, 0); }
+    if(b.dataset.q==='m1'){ a = d(y, m-1, 1); z = d(y, m, 0); }
+    if(b.dataset.q==='q'){ a = d(y, m-2, 1); z = d(y, m+1, 0); }
+    if(b.dataset.q==='y'){ a = d(y, 0, 1); z = d(y, 11, 31); }
+    eqSetVal('eq51_from', a); eqSetVal('eq51_to', z); eq51Render();
+  });
+  document.getElementById('eq51Pr').onclick = eq51Print;
+  document.getElementById('eq51Xl').onclick = eq51Excel;
+}
+// the page in the menu (under المعدات, after المستخلصات)
+(function(){
+  const inv = document.querySelector('nav.tabs .tab-btn[data-panel="eq-invoices"]');
+  if(inv && !document.querySelector('nav.tabs .tab-btn[data-panel="eq-reports"]')){
+    inv.insertAdjacentHTML('afterend', '<button class="tab-btn" data-panel="eq-reports" data-sys="eq"><i>📊</i><span>تقارير المعدات</span></button>');
+    const sec = document.createElement('section'); sec.className = 'panel'; sec.id = 'panel-eq-reports';
+    const ref = document.getElementById('panel-eq-invoices'); ref.insertAdjacentElement('afterend', sec);
+    const b = document.querySelector('nav.tabs .tab-btn[data-panel="eq-reports"]');
+    b.addEventListener('click', async ()=>{
+      switchTab('eq-reports');
+      eq51Init(); if(EQ51.fillCtr) EQ51.fillCtr(); eq51Render();
+    });
+    try{ if(typeof UI_PANEL_NAMES!=='undefined') UI_PANEL_NAMES['eq-reports'] = 'تقارير المعدات'; if(typeof uiIcon==='function' && typeof UI_ICONS!=='undefined'){ UI_ICONS['eq-reports'] = UI_ICONS['mh-stats'] || UI_ICONS['mh-reports']; b.querySelector('i').innerHTML = uiIcon('eq-reports'); } b.title = 'تقارير المعدات'; }catch(e){}
+  }
+})();
+// permissions: a user whose pages were ticked one by one before this page existed, and who can open أوامر الإسناد or
+// المستخلصات, sees «تقارير المعدات» too (it shows only what those pages show). Once the manager saves that user's ticks
+// again, the ticks decide (unticking it keeps it off).
+{
+  const _pp = permPages;
+  permPages = function(a){
+    const r = _pp.apply(this, arguments);
+    try{ if(a && Array.isArray(a.pages) && !a.pagesEq51 && !r.includes('eq-reports') && (r.includes('eq-orders') || r.includes('eq-invoices'))) r.push('eq-reports'); }catch(e){}
+    return r;
+  };
 }
 </script>
 <style id="eq50css">.eq50-bar{align-items:center;gap:10px;margin:0 0 8px;min-height:38px;flex-wrap:wrap;}
