@@ -6396,7 +6396,7 @@ async function fbConnect(link){
   const auth = app.auth();
   if(!auth.currentUser) await fbTimeout(auth.signInAnonymously(), 20000, 'auth');
   const db = app.firestore();
-  if(!FB.db){ try{ await db.enablePersistence({synchronizeTabs:true}); }catch(e){} }
+  if(!FB.db){ try{ await fbTimeout(db.enablePersistence({synchronizeTabs:true}), 6000, 'cache'); }catch(e){} }
   FB.app = app; FB.db = db; FB.link = link;
   FB.base = db.collection('w').doc(link.ws).collection('data');
 }
@@ -6409,11 +6409,12 @@ async function fbFetchAll(){
     const m = doc.data();
     if(doc.id.startsWith('__') || !m || !m.n) return;
     manifests[doc.id] = m;
-    const ps = await doc.ref.collection('parts').get();
+    const ps = await fbTimeout(doc.ref.collection('parts').get(), 30000, 'read '+doc.id);
     const parts = ps.docs.map(d=>({i:+d.id, d:d.data().d})).sort((a,b)=>a.i-b.i).slice(0, m.n).map(x=>x.d);
     if(parts.length !== m.n) throw Object.assign(new Error('incomplete '+doc.id), {code:'unavailable'});
     data[doc.id] = JSON.parse(parts.join(''));
   }));
+  if(FB.bootAbandoned) return;   // the start-up already went on with this device's copy: a late download must not replace it
   FB.data = data; FB.manifests = manifests;
   FB.known = {}; Object.entries(manifests).forEach(([k,m])=>FB.known[k] = m.rev);
   FB.fromCache = !!(snap.metadata && snap.metadata.fromCache);
@@ -6578,14 +6579,24 @@ async function fbBoot(){
   ACTIVE_BACKEND = FirebaseBackend;
   const gate = document.getElementById('fbGateStatus');
   if(gate){ gate.textContent = '☁ بيتصل بالنسخة الأونلاين…'; gate.style.display = 'block'; }
+  // a slow / hanging connection: after 8 seconds a button opens this device's last copy right away;
+  // after 60 seconds that happens by itself (the changes go up on the next start with internet, as before)
+  let skip = null, tSkip = null, tAll = null;
+  const skipP = new Promise((_, rej)=>{ skip = rej; });
+  const hasCopy = ALL_STORAGE_KEYS.some(k=>fbMirrorGet(k)!==undefined);
+  tSkip = setTimeout(()=>{ if(!gate || !hasCopy) return;
+    gate.innerHTML = `☁ الاتصال بالنسخة الأونلاين بطيء… لسه بحاول.<br><button type="button" class="btn" id="fbGateSkip" style="margin-top:8px;">اشتغل على النسخة اللي على الجهاز دلوقتي</button><div class="hint" style="margin-top:6px;">آخر نسخة اتحفظت على الجهاز ده. التعديلات هتترفع لوحدها أول ما الاتصال يرجع (افتح البرنامج تاني والنت شغال).</div>`;
+    const b = document.getElementById('fbGateSkip'); if(b) b.onclick = ()=>skip(Object.assign(new Error('اخترت تشتغل على نسخة الجهاز'), {code:'skipped'})); }, 8000);
+  tAll = setTimeout(()=>{ if(hasCopy) skip(Object.assign(new Error('الاتصال اتأخر أكتر من دقيقة'), {code:'timeout'})); }, 60000);
   try{
-    await fbConnect(link);
-    await fbFetchAll();
+    await Promise.race([(async()=>{ await fbConnect(link); await fbFetchAll(); })(), skipP]);
+    clearTimeout(tSkip); clearTimeout(tAll);
     FB.status = 'online';
     await fbFlushPending();
     fbListen();
     if(gate) gate.style.display = 'none';
   }catch(e){
+    clearTimeout(tSkip); clearTimeout(tAll); FB.bootAbandoned = true;
     FB.lastError = fbErrText(e);
     FB.status = 'offline';
     const revs = (()=>{ try{ return JSON.parse(localStorage.getItem(FB_MIRROR+'__revs')||'{}'); }catch(x){ return {}; } })();
@@ -19882,6 +19893,264 @@ function mhIncDlg(anchor){
     return o; };
 }
 </script>
+<style id="eq53css">.eq53-tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;background:#E3F4EA;color:#1F6B3F;margin-top:2px;white-space:nowrap;}
+.eq53-tag.off{background:#F1EEE6;color:#6B6455;}
+tr.eq53-hol td, tr.eq53-early td{background:#F4FAF6;}
+.eq53-box{margin-top:10px;padding:10px 12px;border:1px solid #E8C989;background:#FFF8E8;border-radius:10px;font-size:13.5px;line-height:1.7;}
+.eq53-box.off{border-color:#D8D1C2;background:#F7F5F0;}
+.eq53-t{width:100%;margin-top:6px;border-collapse:collapse;} .eq53-t td{padding:5px 6px;border-top:1px solid #EFE6CF;font-size:13px;}
+.eq53-f{gap:10px;flex-wrap:wrap;align-items:flex-end;}
+.eq53-dec{font-size:12px;padding:2px 4px;max-width:170px;}
+body.theme-dark .eq53-box{background:#2E2715;border-color:#5C4A1F;color:#E6E1D6;}
+body.theme-dark .eq53-box.off{background:#1B2A3D;border-color:#2C3E57;}
+body.theme-dark tr.eq53-hol td, body.theme-dark tr.eq53-early td{background:#1A2B24;}
+body.theme-dark .eq53-tag{background:#1E3A2A;color:#9BE0B5;} body.theme-dark .eq53-tag.off{background:#26344A;color:#C2CAD6;}
+body.theme-dark .eq53-t td{border-color:#3A3420;}
+</style>
+<script id="eq53js">
+/* ============ المعدات — أيام اليومية الكاملة: العطلات الرسمية + الخروج المبكر + قرارك في الأيام الناقصة (9 ديسمبر 2026) ============
+   المستخدم: «في أيام المعدة بتمشي بدري ولكن بيتم احتساب يومية كاملة حسب شروط أمر الإسناد … الجمعة والخميس، العطلات الرسمية،
+   حالات الخروج المبكر لظروف الطقس أو ظروف العمل … عاوز جدول أحدد فيه أيام الخروج المبكر، وعايز السستم حسب التقويم يعرف لوحده
+   الخميس والجمعة والعطلات الرسمية». وأكّد: «لازم المعدة تتم 8 ساعات عمل … بس خليها تظهرلي وأنا أحدد عشان أبقى عارف إن اليوم ده
+   المعدة مشتغلتش يومية كاملة، وأنا أقولك تتحسب يومية كاملة ولا لا».
+   • العطلات الرسمية (جدول بالتواريخ، 2026 بالقرارات و2027 تقريبي) وأيام الخروج المبكر (جدول: من/إلى، السبب، لمين):
+     المعدة اللي اشتغلت 8 ساعات أو أكتر من الحضور للانصراف ← يومية كاملة (8 أو 10 حسب الأمر)، واللي فوقها سهر زي أي يوم.
+   • أقل من 8 ساعات في خميس / جمعة / عطلة / خروج مبكر ← مش بيتقرر لوحده: اليوم بيظهر في «أيام محتاجة قرارك» بزرارين
+     «يومية كاملة» / «بعدد الساعات»؛ لحد ما تختار بيفضل بعدد الساعات (زي الأول).
+   • المستخلص اللي عليه رقم ساب أو متأرشف بيفضل زي ما اتمرر: العطلات والخروج المبكر مبيتطبقوش عليه لوحدهم (فيه زرار لو عاوز). */
+const EQ53_HOL_DEFAULT = [
+  // 2026 — بالقرارات (العطلات اللي اترحّلت للخميس بتاريخ الخميس)
+  ['2026-01-07','عيد الميلاد المجيد','قرار'], ['2026-01-25','عيد الشرطة وثورة 25 يناير','قرار'],
+  ['2026-03-19','عيد الفطر','تقريبي'], ['2026-03-20','عيد الفطر','تقريبي'], ['2026-03-21','عيد الفطر','تقريبي'], ['2026-03-22','عيد الفطر','تقريبي'],
+  ['2026-04-13','شم النسيم','قرار'], ['2026-04-25','عيد تحرير سيناء','قرار'], ['2026-05-01','عيد العمال','قرار'],
+  ['2026-05-26','وقفة عرفات','تقريبي'], ['2026-05-27','عيد الأضحى','تقريبي'], ['2026-05-28','عيد الأضحى','تقريبي'], ['2026-05-29','عيد الأضحى','تقريبي'], ['2026-05-30','عيد الأضحى','تقريبي'],
+  ['2026-06-18','رأس السنة الهجرية (بدل 17 يونيو)','قرار'], ['2026-07-02','ذكرى 30 يونيو (بدل الثلاثاء 30 يونيو) — قرار 1986 لسنة 2026','قرار'],
+  ['2026-07-23','عيد ثورة 23 يوليو','قرار'], ['2026-08-27','المولد النبوي (بدل الثلاثاء 25 أغسطس)','قرار'],
+  ['2026-10-08','عيد القوات المسلحة (بدل الثلاثاء 6 أكتوبر) — قرار 2898 لسنة 2026','قرار'],
+  // 2027 — تقريبي لحد ما القرارات تطلع (العيدين بالرؤية، والترحيل للخميس بيتقرر قبلها)
+  ['2027-01-07','عيد الميلاد المجيد','تقريبي'], ['2027-01-25','عيد الشرطة وثورة 25 يناير','تقريبي'],
+  ['2027-03-09','عيد الفطر','تقريبي'], ['2027-03-10','عيد الفطر','تقريبي'], ['2027-03-11','عيد الفطر','تقريبي'],
+  ['2027-04-25','عيد تحرير سيناء','تقريبي'], ['2027-05-01','عيد العمال','تقريبي'], ['2027-05-03','شم النسيم','تقريبي'],
+  ['2027-05-15','وقفة عرفات','تقريبي'], ['2027-05-16','عيد الأضحى','تقريبي'], ['2027-05-17','عيد الأضحى','تقريبي'], ['2027-05-18','عيد الأضحى','تقريبي'],
+  ['2027-06-06','رأس السنة الهجرية','تقريبي'], ['2027-06-30','ذكرى 30 يونيو','تقريبي'], ['2027-07-23','عيد ثورة 23 يوليو','تقريبي'],
+  ['2027-08-15','المولد النبوي','تقريبي'], ['2027-10-06','عيد القوات المسلحة','تقريبي']
+].map(([d, name, src])=>({d, name, src}));
+const EQ53 = {ctx:null};
+function eq53Holidays(){ return Array.isArray(eqSettings.holidays) ? eqSettings.holidays : EQ53_HOL_DEFAULT; }
+function eq53Early(){ return Array.isArray(eqSettings.earlyDays) ? eqSettings.earlyDays : []; }
+function eq53HolidayOn(iso){ return eq53Holidays().find(h=>h.d===iso) || null; }
+function eq53EarlyOn(iso, inv, ord){
+  return eq53Early().find(e=>{
+    if(!(e.from && iso>=e.from && iso<=(e.to||e.from))) return false;
+    const sc = e.scope||'all';
+    if(sc==='all') return true;
+    if(sc.startsWith('site:')) return inv && eqSiteOf(inv)===sc.slice(5);
+    if(sc.startsWith('order:')) return ord && ord.id===sc.slice(6);
+    return false;
+  }) || null;
+}
+// the invoice the rules apply to on their own: not passed yet (no SAP number) and not archived — or turned on by hand
+function eq53On(inv){ return !!inv && (inv.rules53===true || (!inv.sapNo && !inv.archived && inv.rules53!==false)); }
+function eq53Ctx(){ const inv = (EQ53.ctx && EQ53.ctx.inv) || (typeof eqInvCur!=='undefined' ? eqInvCur : null); const ord = (EQ53.ctx && EQ53.ctx.ord) || (inv ? eqOrderOf(inv) : null); return {inv, ord}; }
+{
+  const _et = eqEquipTotals;
+  eqEquipTotals = function(inv, ord){ const prev = EQ53.ctx; EQ53.ctx = {inv, ord}; try{ return _et.apply(this, arguments); } finally { EQ53.ctx = prev; } };
+  const _d0 = eqDayValue0;
+  eqDayValue0 = function(row, R, iso, prof){
+    const st = row && row.st;
+    if(st!=='work' || (R.period && R.fullDay)) return _d0.apply(this, arguments);
+    const full = (c, kind, label, byDec)=>{ const ot = c.otMin + (c.folded||0);
+      return Object.assign(c, {reg:Math.max(R.net, c.reg), regMin:Math.max(R.net*60, c.regMin), ot:ot/60, otMin:ot, full:true, partial:false, folded:0,
+        special: kind==='thu' ? 'thu' : 'holw', specialLabel:label, kind53:kind, byDec:!!byDec, tfShort:false}); };
+    const {inv, ord} = eq53Ctx(), on = eq53On(inv);
+    const hol = on && eq53HolidayOn(iso), early = on && !hol && eq53EarlyOn(iso, inv, ord);
+    const need = ((eqNum(prof && prof.tfHours) > 0) ? eqNum(prof.tfHours) : 8) * 60;
+    if(hol || early){
+      const c = eqDayCalc(row, R); if(c.bad || !c.worked) return c;
+      const span = eqTfSpan(row), kind = hol ? 'hol' : 'early', label = hol ? `عطلة رسمية: ${hol.name}` : `خروج مبكر: ${early.reason||''}`;
+      if(span!=null && span>=need) return full(c, kind, label);
+      if(row.fullDec==='full') return full(c, kind, label, true);
+      return Object.assign(c, {needDec:{kind, label, span}, decHours: row.fullDec==='hours'});
+    }
+    const c = _d0.apply(this, arguments);
+    if(c && c.tfShort){
+      const kind = eqWeekday(iso)===5 ? 'fri' : 'thu', label = kind==='fri' ? 'جمعة' : 'خميس';
+      if(row.fullDec==='full') return full(c, kind, label, true);
+      c.needDec = {kind, label, span:eqTfSpan(row)}; c.decHours = row.fullDec==='hours';
+    }
+    return c;
+  };
+}
+// every day of an invoice that is waiting for your decision (undecided), per machine
+function eq53Pending(inv){
+  const ord = eqOrderOf(inv); if(!ord) return [];
+  const prof = eqProfileOf(ord), out = [], prev = EQ53.ctx; EQ53.ctx = {inv, ord};
+  try{
+    (ord.equipment||[]).forEach(eq=>{
+      const rows = (inv.dayRows||{})[eq.id] || {}, shift = eq.shift || ord.shift || 8;
+      eqInvRange(inv).forEach(iso=>{ const r = rows[iso]; if(!r || r.st!=='work' || r.fullDec) return;
+        const c = eqDayValue(r, eqRules(prof, shift, iso), iso, prof);
+        if(c.needDec && !c.manual) out.push({eq, iso, r, c}); });
+    });
+  } finally { EQ53.ctx = prev; }
+  return out;
+}
+const eq53H = m=>m==null ? '' : (Math.round(m/6)/10).toString();
+// the day table: the decision on the day's line, and the reason next to the day's name
+{
+  const _rr = eqRefreshRow;
+  eqRefreshRow = function(tr, r, R){
+    const res = _rr.apply(this, arguments);
+    try{
+      const iso = tr.dataset.iso, prof = eqProfileOf(eqOrderOf(eqInvCur)), c = eqDayValue(r, R, iso, prof), pm = tr.querySelector('.eq-c-pm');
+      if(pm && c.needDec && !c.manual){
+        pm.innerHTML = `<span class="eq-badge partial" title="أقل من 8 ساعات من الحضور للانصراف">${escapeHtml(c.needDec.label)} — ${eq53H(c.needDec.span)} س</span> <select class="eq53-dec" title="تتحسب يومية كاملة ولا بعدد الساعات؟"><option value=""${!r.fullDec?' selected':''}>⏳ محتاج قرارك (بالساعات)</option><option value="hours"${r.fullDec==='hours'?' selected':''}>بعدد الساعات</option><option value="full">يومية كاملة</option></select>`;
+      } else if(pm && c.kind53 && c.full){
+        pm.innerHTML = `<span class="eq-badge">${escapeHtml(c.specialLabel||'')} = يومية كاملة${c.byDec?' (بقرارك)':''}</span>${c.byDec?' <select class="eq53-dec"><option value="full" selected>يومية كاملة</option><option value="hours">بعدد الساعات</option><option value="">⏳ رجّعه محتاج قرار</option></select>':''}`;
+      }
+      const s = pm && pm.querySelector('.eq53-dec');
+      if(s) s.addEventListener('change', ()=>{ if(s.value) r.fullDec = s.value; else delete r.fullDec; eqRefreshRow(tr, r, R); eqRefreshShTotals(); eqInvSaveSoon(); });
+    }catch(e){ console.warn(e); }
+    return res;
+  };
+  const _dg = eqRenderDayGrid;
+  eqRenderDayGrid = function(){
+    const res = _dg.apply(this, arguments);
+    try{
+      const inv = eqInvCur, ord = eqOrderOf(inv), on = eq53On(inv);
+      document.querySelectorAll('#eqShTable tr[data-iso]').forEach(tr=>{
+        const iso = tr.dataset.iso, h = eq53HolidayOn(iso), e = !h && eq53EarlyOn(iso, inv, ord), td = tr.children[1];
+        if(!td || (!h && !e)) return;
+        tr.classList.add(h ? 'eq53-hol' : 'eq53-early');
+        td.insertAdjacentHTML('beforeend', `<div class="eq53-tag${on?'':' off'}" title="${on?'':'المستخلص ده عليه رقم ساب أو متأرشف — مش بتتطبق لوحدها'}">${escapeHtml(h ? h.name : 'خروج مبكر: '+(e.reason||''))}</div>`);
+      });
+    }catch(err){ console.warn(err); }
+    return res;
+  };
+  // under the totals of the machine: the days waiting for your decision (all machines of the invoice), with the two buttons
+  const _st = eqRefreshShTotals;
+  eqRefreshShTotals = function(){
+    const res = _st.apply(this, arguments);
+    try{
+      const box = document.getElementById('eqShTotals'), inv = eqInvCur; if(!box || !inv) return res;
+      let el = document.getElementById('eq53Dec'); if(!el){ el = document.createElement('div'); el.id = 'eq53Dec'; box.insertAdjacentElement('afterend', el); }
+      const P = eq53Pending(inv), cur = eqCurEquip();
+      const locked = !eq53On(inv), ord = eqOrderOf(inv);
+      const missed = locked ? eqInvRange(inv).filter(iso=>eq53HolidayOn(iso) || eq53EarlyOn(iso, inv, ord)) : [];
+      let html = '';
+      if(P.length){
+        const other = P.filter(x=>x.eq.id!==cur.id), mine = P.filter(x=>x.eq.id===cur.id);
+        html += `<div class="eq53-box"><b>📌 ${P.length} يوم محتاج قرارك</b> — المعدة اشتغلت أقل من 8 ساعات (من الحضور للانصراف) في يوم خميس / جمعة / عطلة / خروج مبكر. لحد ما تختار، اليوم محسوب بعدد الساعات.
+          ${mine.length ? `<table class="eq53-t"><tbody>${mine.map(x=>`<tr data-iso="${x.iso}"><td class="mono">${eqShortDate(x.iso)}</td><td>${EQ_WEEKDAYS[eqWeekday(x.iso)]}</td><td>${escapeHtml(x.c.needDec.label)}</td><td class="mono" dir="ltr">${escapeHtml(x.r.in||'')} → ${escapeHtml(x.r.out||'')} (${eq53H(x.c.needDec.span)} س)</td>
+            <td><button type="button" class="btn eq53-full">يومية كاملة</button> <button type="button" class="btn ghost eq53-hours">بعدد الساعات</button></td></tr>`).join('')}</tbody></table>` : ''}
+          ${other.length ? `<div class="hint" style="margin:6px 0 0;">وفي معدات تانية في المستخلص ده: ${[...new Set(other.map(x=>eqEquipLabel(x.eq)))].map(n=>`<b>${escapeHtml(n)}</b> (${other.filter(x=>eqEquipLabel(x.eq)===n).length})`).join('، ')} — اختار المعدة من فوق.</div>` : ''}</div>`;
+      }
+      if(missed.length) html += `<div class="eq53-box off">ℹ️ المستخلص ده ${inv.archived?'متأرشف':'عليه رقم ساب'}، فالعطلات الرسمية / الخروج المبكر (${missed.map(eqShortDate).join('، ')}) مش متطبقة عليه لوحدها — هو محسوب زي ما اتمرر. <button type="button" class="btn ghost" id="eq53On">طبّقها على المستخلص ده</button></div>`;
+      if(!locked && inv.rules53===true && (inv.sapNo || inv.archived)) html += `<div class="eq53-box off">العطلات والخروج المبكر متطبقين على المستخلص ده بإيدك. <button type="button" class="btn ghost" id="eq53Off">رجّعه زي ما اتمرر</button></div>`;
+      el.innerHTML = html;
+      el.querySelectorAll('tr[data-iso]').forEach(tr=>{
+        const iso = tr.dataset.iso, rows = eqRowsOf(cur.id);
+        const set = v=>{ rows[iso].fullDec = v; eqInvSaveSoon(); const row = document.querySelector(`#eqShTable tr[data-iso="${iso}"]`); if(row){ const prof = eqProfileOf(eqOrderOf(inv)); eqRefreshRow(row, rows[iso], eqRules(prof, cur.shift||eqOrderOf(inv).shift||8, iso)); } eqRefreshShTotals(); };
+        tr.querySelector('.eq53-full').onclick = ()=>set('full'); tr.querySelector('.eq53-hours').onclick = ()=>set('hours');
+      });
+      const on = el.querySelector('#eq53On'); if(on) on.onclick = ()=>{ if(!confirm('تطبّق العطلات الرسمية والخروج المبكر على المستخلص ده؟ أرقامه ممكن تتغير عن اللي اتمرر.')) return; inv.rules53 = true; eqInvSaveSoon(); eqRenderDayGrid(); };
+      const off = el.querySelector('#eq53Off'); if(off) off.onclick = ()=>{ delete inv.rules53; eqInvSaveSoon(); eqRenderDayGrid(); };
+    }catch(e){ console.warn(e); }
+    return res;
+  };
+}
+
+/* ---------- الإعدادات ← المعدات: العطلات الرسمية + أيام الخروج المبكر ---------- */
+function eq53CardsHtml(){
+  return `<div class="card" id="eq53HolCard"><h2>العطلات الرسمية — المعدات</h2>
+    <p class="hint">البرنامج بيعرف منها أيام العطلات لوحده: المعدة اللي اشتغلت فيها 8 ساعات أو أكتر من الحضور للانصراف بتتحسبلها يومية كاملة (8 أو 10 حسب الأمر)، وأقل من كده بيظهر في المستخلص «محتاج قرارك». الحكومة بتنقل عطلات كتير للخميس — عدّل التاريخ هنا لما القرار يطلع. 2026 بالقرارات، و2027 تقريبي.</p>
+    <div class="row eq53-f"><div class="field"><label>السنة</label><select id="eq53Year"></select></div>
+      <div class="field"><label>التاريخ</label><input type="text" id="eq53HD" dir="ltr" placeholder="يوم/شهر/سنة" style="width:120px;min-width:0;"></div>
+      <div class="field" style="flex:1;"><label>المناسبة</label><input type="text" id="eq53HN" placeholder="مثلاً: عيد الأضحى"></div>
+      <button type="button" class="btn" id="eq53HAdd">+ إضافة / تعديل</button></div>
+    <div class="status-line" id="eq53HSt"></div><div id="eq53HList" style="margin-top:8px;"></div></div>
+  <div class="card" id="eq53EarlyCard"><h2>أيام الخروج المبكر — المعدات</h2>
+    <p class="hint">أيام المعدات مشيت فيها بدري بقرار (سوء الأحوال الجوية أو ظروف العمل). في اليوم ده المعدة اللي اشتغلت 8 ساعات أو أكتر بتتحسبلها يومية كاملة، وأقل من كده بيظهرلك في المستخلص تقرر.</p>
+    <div class="row eq53-f">
+      <div class="field"><label>من</label><input type="text" id="eq53EF" dir="ltr" placeholder="يوم/شهر/سنة" style="width:120px;min-width:0;"></div>
+      <div class="field"><label>إلى (لو أكتر من يوم)</label><input type="text" id="eq53ET" dir="ltr" placeholder="—" style="width:120px;min-width:0;"></div>
+      <div class="field"><label>السبب</label><select id="eq53ER"><option>سوء الأحوال الجوية</option><option>ظروف العمل</option><option>تعليمات الموقع</option><option value="__">أخرى…</option></select></div>
+      <div class="field"><label>لمين</label><select id="eq53ES"></select></div>
+      <div class="field" style="flex:1;"><label>ملاحظة</label><input type="text" id="eq53EN" placeholder="اختياري — رقم الخطاب أو مين قرر"></div>
+      <button type="button" class="btn" id="eq53EAdd">+ إضافة</button></div>
+    <div class="status-line" id="eq53ESt"></div><div id="eq53EList" style="margin-top:8px;"></div></div>`;
+}
+const eq53Dmy2Iso = s=>{ const d = parseDMY(String(s||'').trim()); return d || null; };
+function eq53ScopeName(sc){ sc = sc||'all'; if(sc==='all') return 'كل المعدات'; if(sc.startsWith('site:')) return sc.slice(5); if(sc.startsWith('order:')){ const o = eqOrders.find(x=>x.id===sc.slice(6)); return o ? `أمر ${o.no||''} (${o.contractor||''})` : 'أمر اتمسح'; } return sc; }
+async function eq53SaveHol(list){ eqSettings.holidays = list.sort((a,b)=>a.d.localeCompare(b.d)); await eqSave('eq-settings'); eq53RenderCards(); }
+function eq53RenderCards(){
+  const hc = document.getElementById('eq53HolCard'); if(!hc) return;
+  const H = eq53Holidays(), years = [...new Set(H.map(h=>h.d.slice(0,4)).concat([String(new Date().getFullYear()), String(new Date().getFullYear()+1)]))].sort();
+  const ys = document.getElementById('eq53Year'), yv = ys.value || String(new Date().getFullYear());
+  ys.innerHTML = years.map(y=>`<option${y===yv?' selected':''}>${y}</option>`).join('');
+  const L = H.filter(h=>h.d.startsWith(ys.value));
+  document.getElementById('eq53HList').innerHTML = L.length ? `<table class="list"><thead><tr><th>التاريخ</th><th>اليوم</th><th>المناسبة</th><th></th><th></th></tr></thead><tbody>${L.map(h=>`<tr><td class="mono">${eqShortDate(h.d)}</td><td>${EQ_WEEKDAYS[eqWeekday(h.d)]}</td><td>${escapeHtml(h.name)}</td><td>${h.src==='تقريبي'?'<span class="eq53-tag off">تقريبي — اتأكد من القرار</span>':h.src==='قرار'?'<span class="eq53-tag">بقرار</span>':''}</td><td><button type="button" class="btn ghost eq53-hdel" data-d="${h.d}">مسح</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">مفيش عطلات متسجلة للسنة دي.</div>';
+  hc.querySelectorAll('.eq53-hdel').forEach(b=>b.onclick = async ()=>{ const h = H.find(x=>x.d===b.dataset.d); if(!confirm(`مسح «${h.name}» (${eqShortDate(h.d)}) من العطلات؟`)) return; await eq53SaveHol(H.filter(x=>x.d!==b.dataset.d)); });
+  const es = document.getElementById('eq53ES'), ev = es.value;
+  es.innerHTML = `<option value="all">كل المعدات</option>${EQ_SITES.map(s=>`<option value="site:${s.name}">${s.name}</option>`).join('')}${[...eqOrders].sort((a,b)=>String(b.no).localeCompare(String(a.no))).map(o=>`<option value="order:${o.id}">أمر ${escapeHtml(o.no||'')} — ${escapeHtml(o.contractor||'')}</option>`).join('')}`;
+  if(ev) es.value = ev;
+  const E = [...eq53Early()].sort((a,b)=>b.from.localeCompare(a.from));
+  document.getElementById('eq53EList').innerHTML = E.length ? `<table class="list"><thead><tr><th>التاريخ</th><th>السبب</th><th>لمين</th><th>ملاحظة</th><th></th></tr></thead><tbody>${E.map(e=>`<tr><td class="mono">${eqShortDate(e.from)}${e.to&&e.to!==e.from?' ← '+eqShortDate(e.to):''}</td><td>${escapeHtml(e.reason||'')}</td><td>${escapeHtml(eq53ScopeName(e.scope))}</td><td>${escapeHtml(e.note||'')}</td><td><button type="button" class="btn ghost eq53-edel" data-id="${e.id}">مسح</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">مفيش أيام خروج مبكر متسجلة.</div>';
+  document.querySelectorAll('#eq53EarlyCard .eq53-edel').forEach(b=>b.onclick = async ()=>{ const e = eq53Early().find(x=>x.id===b.dataset.id); if(!confirm(`مسح يوم الخروج المبكر ${eqShortDate(e.from)}؟`)) return; eqSettings.earlyDays = eq53Early().filter(x=>x.id!==b.dataset.id); await eqSave('eq-settings'); eq53RenderCards(); });
+}
+(function(){
+  const anchor = document.getElementById('eqRestCard') || document.getElementById('eqTimingCard'); if(!anchor || document.getElementById('eq53HolCard')) return;
+  anchor.insertAdjacentHTML('afterend', eq53CardsHtml());
+  document.getElementById('eq53Year').addEventListener('change', eq53RenderCards);
+  document.getElementById('eq53HAdd').addEventListener('click', async ()=>{
+    if(!eqCanEdit()){ alert('التعديل لمين يقدر يعدّل بس.'); return; }
+    const d = eq53Dmy2Iso(document.getElementById('eq53HD').value), n = document.getElementById('eq53HN').value.trim();
+    if(!d){ eqStatus('eq53HSt', 'اكتب التاريخ صح (يوم/شهر/سنة).', 'err'); return; }
+    if(!n){ eqStatus('eq53HSt', 'اكتب اسم المناسبة.', 'err'); return; }
+    const H = eq53Holidays().filter(x=>x.d!==d); H.push({d, name:n, src:'يدوي'});
+    document.getElementById('eq53Year').value = d.slice(0,4);
+    await eq53SaveHol(H); eqStatus('eq53HSt', `✓ ${eqShortDate(d)} عطلة رسمية: ${n}`, 'ok');
+    document.getElementById('eq53HD').value = ''; document.getElementById('eq53HN').value = '';
+  });
+  document.getElementById('eq53EAdd').addEventListener('click', async ()=>{
+    if(!eqCanEdit()){ alert('التعديل لمين يقدر يعدّل بس.'); return; }
+    const f = eq53Dmy2Iso(document.getElementById('eq53EF').value), tv = document.getElementById('eq53ET').value.trim(), t = tv ? eq53Dmy2Iso(tv) : f;
+    let reason = document.getElementById('eq53ER').value;
+    if(reason==='__'){ reason = (prompt('السبب؟')||'').trim(); if(!reason) return; }
+    if(!f || !t){ eqStatus('eq53ESt', 'اكتب التاريخ صح (يوم/شهر/سنة).', 'err'); return; }
+    if(t < f){ eqStatus('eq53ESt', '«إلى» قبل «من».', 'err'); return; }
+    const L = eq53Early().slice(); L.push({id:uid(), from:f, to:t, reason, scope:document.getElementById('eq53ES').value, note:document.getElementById('eq53EN').value.trim(), at:Date.now(), by:(currentUser&&currentUser.username)||''});
+    eqSettings.earlyDays = L; await eqSave('eq-settings'); eq53RenderCards();
+    eqStatus('eq53ESt', `✓ اتسجل: ${eqShortDate(f)}${t!==f?' ← '+eqShortDate(t):''} — ${reason} — ${eq53ScopeName(document.getElementById('eq53ES').value)}`, 'ok');
+    ['eq53EF','eq53ET','eq53EN'].forEach(id=>document.getElementById(id).value = '');
+  });
+  const sb = document.querySelector('.tab-btn[data-panel="settings"]'); if(sb) sb.addEventListener('click', ()=>setTimeout(eq53RenderCards, 0));
+  setTimeout(eq53RenderCards, 0);
+  try{ if(typeof navTagSettings==='function') navTagSettings(); }catch(e){}
+})();
+</script>
+<script id="pf52js">
+/* ===== 9 Dec — speed: «الصفحة بتعلق» =====
+   With his data (3214 vouchers) الرئيسية / أذونات الصرف / بحث وتقارير / إحصائيات الصرف froze the page 0.6–0.8 s on a fast
+   machine (more on an office PC). Nearly all of it was one chain repeated for every voucher line: normalising the same
+   few dozen project names letter by letter (normName → mhKey → mhDeptKey → mhIsDeptProject). These functions depend only
+   on their input, so each answer is now kept and reused — every result stays exactly the same. */
+(function(){
+  if(window.__pf52) return; window.__pf52 = true;
+  const memo = (fn, max)=>{ const M = new Map(); const f = function(s){ if(typeof s!=='string') return fn.apply(this, arguments); let v = M.get(s); if(v===undefined){ v = fn.call(this, s); if(M.size > max) M.clear(); M.set(s, v); } return v; }; f.__memo = M; return f; };
+  if(typeof normName==='function') normName = memo(normName, 50000);
+  if(typeof mhKey==='function') mhKey = memo(mhKey, 50000);
+  if(typeof mhIsDeptProject==='function'){
+    const _d = mhIsDeptProject, M = new Map(); let sig = '';
+    mhIsDeptProject = function(p){
+      if(typeof p!=='string') return _d.apply(this, arguments);
+      const s = (typeof mhDepts==='function' ? mhDepts() : []).join('\u0001');   // the department list can be edited → the memory follows it
+      if(s!==sig){ M.clear(); sig = s; }
+      let v = M.get(p); if(v===undefined){ v = _d.call(this, p); M.set(p, v); } return v;
+    };
+  }
+})();
+</script>
 <style id="eq51css">.eq51-f{gap:10px;flex-wrap:wrap;} .eq51-f .field{min-width:130px;flex:1;}
 .eq51-quick, .eq51-tabs{gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;}
 .eq51-tabs .btn.active{background:#12213A !important;color:#fff !important;border-color:#12213A !important;}
@@ -19918,6 +20187,16 @@ html body .eq51-t thead th{position:static !important;top:auto !important;}
 .eq51-t th:nth-child(1){width:9%;} .eq51-t th:nth-child(2){width:15%;} .eq51-t th:nth-child(3){width:9%;} .eq51-t th:nth-child(4){width:11%;}
 .eq51-t th:nth-child(5){width:24%;} .eq51-t th:nth-child(6){width:32%;}
 .eq51-t.mach th:nth-child(1){width:20%;} .eq51-t.mach th:nth-child(2){width:14%;} .eq51-t.mach th:nth-child(3){width:56%;} .eq51-t.mach th:nth-child(4){width:10%;}
+
+/* 9 Dec: by type + the type filter */
+.eq51-tbar{margin-top:8px;padding:6px 10px;border-radius:8px;background:#FFF6E3;border:1px solid #E8C989;font-size:13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+#eq51TypeBtn.on{border-color:#C9973A !important;background:#FFF6E3 !important;color:#7A4E00 !important;}
+.eq51-tsum{margin:4px 0 8px;font-size:13.5px;}
+.eq51-cnt b{font:700 18px 'IBM Plex Mono',monospace;color:#12213A;}
+.eq51-t.type th:nth-child(1){width:20%;} .eq51-t.type th:nth-child(2){width:11%;} .eq51-t.type th:nth-child(3){width:59%;} .eq51-t.type th:nth-child(4){width:10%;}
+.eq51-tpop small{color:#6B7480;font-size:11.5px;}
+body.theme-dark .eq51-tbar{background:#2E2715;border-color:#5C4A1F;color:#E6E1D6;} body.theme-dark .eq51-cnt b{color:#E6E1D6;}
+body.theme-dark #eq51TypeBtn.on{background:#2E2715 !important;color:#E8BE6A !important;}
 </style>
 <script id="eq51js">
 /* ============ المعدات — «تقارير المعدات» (9 ديسمبر 2026) ============
@@ -19963,8 +20242,20 @@ function eq51Machine(o, e, invs){
   return {from:a, to:b, days:Math.round(days*100)/100, ot:Math.round(ot*100)/100};
 }
 const eq51Key = e=>{ const c = String(e.code||'').replace(/[\s\-_/.]/g,'').toUpperCase(); return c ? 'C:'+c : null; };
-function eq51Data(){
-  const F = eq51T(eqVal('eq51_from')), T = eq51T(eqVal('eq51_to')), ctr = eqVal('eq51_ctr'), st = eqVal('eq51_st'), q = normName(eqVal('eq51_q')||'').toLowerCase();
+// a machine's type, written the same way («ايجار ونش على كاوتش حمولة 50طن» → «ونش كاوتش 50 طن»), and its key
+function eq51TypeName(t){
+  let s = String(t||'').trim(); if(!s) return 'معدة من غير نوع';
+  s = s.replace(/(^|\s)(ا|إ)يجار(?=\s)/g,' ').replace(/حمول[ةه]/g,' ').replace(/(\s)عل[يى](?=\s)/g,' ').replace(/(\d)\s*طن/g,'$1 طن').replace(/\s{2,}/g,' ').trim();
+  return s || 'معدة من غير نوع';
+}
+const eq51TK = t=>normName(eq51TypeName(t)).toLowerCase();
+// the search: every word must be there, in any order («ونش 50» finds «ونش كاوتش 50 طن»); a number matches as a whole (50 ≠ 500)
+function eq51Toks(q){ return normName(q||'').toLowerCase().split(/\s+/).filter(Boolean); }
+function eq51Hit(hay, toks){ hay = normName(hay||'').toLowerCase(); return toks.every(k=>/^\d+$/.test(k) ? new RegExp('(^|\\D)'+k+'(\\D|$)').test(hay) : hay.includes(k)); }
+function eq51Data(opts){
+  opts = opts || {};
+  const F = eq51T(eqVal('eq51_from')), T = eq51T(eqVal('eq51_to')), ctr = eqVal('eq51_ctr'), st = eqVal('eq51_st'), toks = opts.noSearch ? [] : eq51Toks(eqVal('eq51_q'));
+  const types = opts.noTypes ? null : EQ51.types;
   const orders = [...eqOrders].sort((x,y)=>(eq51T(x.from)||0)-(eq51T(y.from)||0) || String(x.no).localeCompare(String(y.no)));
   const rows = [];
   orders.forEach(o=>{
@@ -19975,8 +20266,15 @@ function eq51Data(){
     const invs = eqInvoices.filter(i=>i.orderId===o.id).sort((a,b)=>(eq51T(a.from)||0)-(eq51T(b.from)||0) || (a.createdAt||0)-(b.createdAt||0));
     const s = eq51State(o, invs);
     if(st && s.k!==st) return;
-    const M = (o.equipment||[]).filter(e=>e.type||e.code||e.operator).map(e=>Object.assign({e}, eq51Machine(o, e, invs)));
-    if(q){ const hay = normName([o.no, o.po, o.contractor, o.works, ...M.map(m=>[m.e.type, m.e.code, m.e.model, m.e.operator].join(' '))].join(' ')).toLowerCase(); if(!hay.includes(q)) return; }
+    let M = (o.equipment||[]).filter(e=>e.type||e.code||e.operator).map(e=>Object.assign({e, tk:eq51TK(e.type), tn:eq51TypeName(e.type)}, eq51Machine(o, e, invs)));
+    if(types){ M = M.filter(m=>types.has(m.tk)); if(!M.length) return; }      // the type filter: only those machines (and their orders)
+    if(toks.length){
+      const base = [o.no, o.po, o.contractor, o.works].join(' ');
+      // a machine matches on its own data (type, chassis, model, operator) — not on the order's «الأعمال» text
+      M.forEach(m=>{ m.hit = eq51Hit([m.tn, m.e.type, m.e.code, m.e.model, m.e.operator].join(' '), toks); });
+      if(M.some(m=>m.hit)) M = M.filter(m=>m.hit);           // «ونش 50» / a chassis → only those machines
+      else if(!eq51Hit([base, ...M.map(m=>[m.tn, m.e.type, m.e.code, m.e.model, m.e.operator].join(' '))].join(' '), toks)) return;   // an order no. / contractor → the whole order
+    }
     rows.push({o, invs, s, M});
   });
   return rows;
@@ -20022,6 +20320,28 @@ function eq51MachTable(rows){
       <td>${g.list.map((x, i)=>`<div class="eq51-hop">${i?'<span class="eq51-arrow">⟵ بعدها</span> ':''}أمر <b class="mono">${escapeHtml(x.o.no||'—')}</b> (${escapeHtml(x.o.contractor||'—')}) <span class="mono">${x.m.from!=null?eq51D(x.m.from)+' ← '+eq51D(x.m.to):''}</span> · ${x.m.days?eqF2(x.m.days)+' يوم':'من غير أيام لسه'} · <span class="eq51-st ${x.s.k}">${escapeHtml(x.s.t)}</span></div>`).join('')}</td>
       <td class="mono">${eqF2(g.list.reduce((s,x)=>s+x.m.days,0))}</td></tr>`).join('')}</tbody></table>`;
 }
+function eq51Types(rows){
+  const G = new Map();
+  rows.forEach(({o, s, M})=>M.forEach(m=>{
+    let g = G.get(m.tk); if(!g){ g = {tk:m.tk, names:new Map(), list:[], codes:new Set(), free:0, days:0}; G.set(m.tk, g); }
+    g.names.set(m.tn, (g.names.get(m.tn)||0)+1); g.list.push({o, s, m}); g.days += m.days||0;
+    const k = eq51Key(m.e); if(k) g.codes.add(k); else g.free++;
+  }));
+  const out = [...G.values()].map(g=>Object.assign(g, {name:[...g.names.entries()].sort((a,b)=>b[1]-a[1])[0][0]}));
+  out.forEach(g=>g.list.sort((a,b)=>(a.m.e.code?0:1)-(b.m.e.code?0:1) || String(a.m.e.code).localeCompare(String(b.m.e.code)) || (a.m.from||0)-(b.m.from||0)));
+  return out.sort((a,b)=>a.name.localeCompare(b.name,'ar'));
+}
+function eq51TypeTable(rows){
+  const G = eq51Types(rows); if(!G.length) return '<div class="empty">مفيش معدات بالاختيار ده.</div>';
+  const tot = G.reduce((s,g)=>s+g.codes.size,0), free = G.reduce((s,g)=>s+g.free,0);
+  return `<div class="eq51-tsum">${G.length} نوع · <b>${tot}</b> معدة متسكّنة (بالشاسيه)${free?` · <b>${free}</b> مكان في أوامر لسه متسكّنش`:''}</div>
+  <table class="list eq51-t type"><thead><tr><th>نوع المعدة</th><th>العدد</th><th>المعدات (الشاسيه · أمر الإسناد · الفترة · الموقف · الأيام)</th><th>إجمالي الأيام</th></tr></thead><tbody>${
+    G.map(g=>`<tr><td><b>${escapeHtml(g.name)}</b>${g.names.size>1?`<div class="eq51-sub">مكتوب كمان: ${[...g.names.keys()].filter(n=>n!==g.name).map(escapeHtml).join('، ')}</div>`:''}</td>
+      <td><div class="eq51-cnt"><b>${g.codes.size}</b> متسكّنة</div>${g.free?`<div class="eq51-sub eq51-miss">+ ${g.free} لسه متسكّنتش</div>`:''}</td>
+      <td>${g.list.map(x=>`<div class="eq51-hop"><b class="mono">${x.m.e.code?escapeHtml(x.m.e.code):'<span class="eq51-miss">لسه متسكّنتش</span>'}</b> · أمر <span class="mono">${escapeHtml(x.o.no||'—')}</span> (${escapeHtml(x.o.contractor||'—')}) · <span class="mono">${x.m.from!=null?eq51D(x.m.from)+' ← '+eq51D(x.m.to):''}</span> · <span class="eq51-st ${x.s.k}">${escapeHtml(x.s.t)}</span> · ${x.m.days?eqF2(x.m.days)+' يوم':'من غير أيام لسه'}</div>`).join('')}</td>
+      <td class="mono">${eqF2(g.days)}</td></tr>`).join('')}</tbody></table>`;
+}
+function eq51Body(rows){ return EQ51.tab==='ord' ? eq51OrdTable(rows) : EQ51.tab==='type' ? eq51TypeTable(rows) : eq51MachTable(rows); }
 function eq51Kpis(rows){
   const c = k=>rows.filter(r=>r.s.k===k).length, nm = rows.reduce((s,r)=>s+r.M.length,0), ni = rows.reduce((s,r)=>s+r.invs.length,0);
   return `<div class="eq51-kpis"><div><b>${rows.length}</b><span>أمر إسناد</span></div><div class="run"><b>${c('run')}</b><span>شغال</span></div><div class="wait"><b>${c('wait')}</b><span>مستني الختامي</span></div><div class="done"><b>${c('done')}</b><span>اتختم</span></div><div class="none"><b>${c('none')}</b><span>خلص ومفيش مستخلصات</span></div><div><b>${ni}</b><span>مستخلص</span></div><div><b>${nm}</b><span>معدة</span></div></div>`;
@@ -20030,7 +20350,7 @@ function eq51Render(){
   const box = document.getElementById('eq51Out'); if(!box) return;
   const rows = eq51Data();
   document.querySelectorAll('.eq51-tabs button').forEach(b=>b.classList.toggle('active', b.dataset.t===EQ51.tab));
-  box.innerHTML = eq51Kpis(rows) + `<div class="eq51-wrap">${EQ51.tab==='ord' ? eq51OrdTable(rows) : eq51MachTable(rows)}</div>`;
+  eq51TypeBtn(); box.innerHTML = eq51Kpis(rows) + `<div class="eq51-wrap">${eq51Body(rows)}</div>`;
 }
 function eq51Print(){
   const rows = eq51Data(); if(!rows.length){ alert('مفيش أوامر إسناد بالاختيار ده.'); return; }
@@ -20049,8 +20369,9 @@ function eq51Print(){
   }
   const ctr = eqVal('eq51_ctr'), st = eqVal('eq51_st');
   const sub = [eq51Period(), ctr?`المقاول: ${ctr}`:'', st?`الموقف: ${EQ51_ST[st]}`:'', `الموقف محسوب بتاريخ ${eq51D(eq51Today())}`].filter(Boolean).join(' · ');
-  const title = EQ51.tab==='ord' ? 'تقرير أوامر الإسناد — المستخلصات والمعدات' : 'تقرير المعدات — الأوامر اللي اشتغلت فيها';
-  document.getElementById('eq51OvBody').innerHTML = `<div class="cr-sheet eq51-sheet">${mhSheetHead(title, sub)}${eq51Kpis(rows)}${EQ51.tab==='ord' ? eq51OrdTable(rows) : eq51MachTable(rows)}</div>`;
+  const title = EQ51.tab==='ord' ? 'تقرير أوامر الإسناد — المستخلصات والمعدات' : EQ51.tab==='type' ? 'تقرير المعدات حسب النوع' : 'تقرير المعدات — الأوامر اللي اشتغلت فيها';
+  const sub2 = [sub, EQ51.types ? `أنواع المعدات: ${EQ51.typesLabel}` : '', eqVal('eq51_q') ? `بحث: ${eqVal('eq51_q')}` : ''].filter(Boolean).join(' · ');
+  document.getElementById('eq51OvBody').innerHTML = `<div class="cr-sheet eq51-sheet">${mhSheetHead(title, sub2)}${eq51Kpis(rows)}${eq51Body(rows)}</div>`;
   ov.style.display = 'block'; document.body.classList.add('eq51-open'); ov.scrollTop = 0;
 }
 function eq51Excel(){
@@ -20068,6 +20389,9 @@ function eq51Excel(){
   });
   const ws = XLSX.utils.aoa_to_sheet(A); ws['!cols'] = A[0].map((h,i)=>({wch:[12,12,24,26,11,11,22,10,24,12,14,7,24,18,9,18,24,10,9][i]||12}));
   const wb = XLSX.utils.book_new(); wb.Workbook = {Views:[{RTL:true}]}; XLSX.utils.book_append_sheet(wb, ws, 'أوامر الإسناد');
+  const B = [['نوع المعدة','الشاسيه / اللوحة','الموديل','السواق','أمر الإسناد','المقاول','من','إلى','الموقف','أيام في المستخلصات','ساعات سهر']];
+  eq51Types(rows).forEach(g=>g.list.forEach(x=>B.push([g.name, x.m.e.code||'لسه متسكّنتش', x.m.e.model||'', x.m.e.operator||'', x.o.no||'', x.o.contractor||'', x.m.from!=null?eq51D(x.m.from):'', x.m.to!=null?eq51D(x.m.to):'', x.s.t, x.m.days, x.m.ot])));
+  const ws2 = XLSX.utils.aoa_to_sheet(B); ws2['!cols'] = [24,18,9,18,12,24,11,11,22,10,9].map(w=>({wch:w})); XLSX.utils.book_append_sheet(wb, ws2, 'حسب نوع المعدة');
   XLSX.writeFile(wb, `تقرير-أوامر-الإسناد-${new Date().toISOString().slice(0,10)}.xlsx`);
 }
 function eq51Init(){
@@ -20080,10 +20404,12 @@ function eq51Init(){
       <div class="field"><label>إلى</label><input type="text" id="eq51_to" dir="ltr" placeholder="يوم/شهر/سنة"></div>
       <div class="field"><label>المقاول</label><select id="eq51_ctr"><option value="">كل المقاولين</option></select></div>
       <div class="field"><label>الموقف</label><select id="eq51_st"><option value="">كل الأوامر</option>${Object.entries(EQ51_ST).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></div>
-      <div class="field"><label>بحث</label><input type="search" id="eq51_q" placeholder="رقم أمر، شاسيه، نوع معدة، سواق…"></div>
+      <div class="field"><label>بحث</label><input type="search" id="eq51_q" placeholder="مثلاً: ونش 50 — أو رقم أمر، شاسيه، سواق…"></div>
+      <div class="field" style="flex:0 0 auto;min-width:0;"><label>&nbsp;</label><button type="button" class="btn ghost" id="eq51TypeBtn">🔽 نوع المعدة</button></div>
     </div>
+    <div id="eq51TypeBar" class="eq51-tbar" style="display:none;"></div>
     <div class="row eq51-quick"><span class="hint" style="margin:0;">سريع:</span><button type="button" class="btn ghost" data-q="m0">الشهر ده</button><button type="button" class="btn ghost" data-q="m1">الشهر اللي فات</button><button type="button" class="btn ghost" data-q="q">آخر 3 شهور</button><button type="button" class="btn ghost" data-q="y">السنة دي</button><button type="button" class="btn ghost" data-q="all">كل الفترة</button></div>
-    <div class="row eq51-tabs"><button type="button" class="btn ghost active" data-t="ord">حسب أمر الإسناد</button><button type="button" class="btn ghost" data-t="mach">حسب المعدة</button><span style="flex:1"></span><button type="button" class="btn ghost" id="eq51Xl">⬇ إكسيل</button><button type="button" class="btn" id="eq51Pr">🖨️ طباعة التقرير</button></div>
+    <div class="row eq51-tabs"><button type="button" class="btn ghost active" data-t="ord">حسب أمر الإسناد</button><button type="button" class="btn ghost" data-t="mach">حسب المعدة</button><button type="button" class="btn ghost" data-t="type">حسب نوع المعدة</button><span style="flex:1"></span><button type="button" class="btn ghost" id="eq51Xl">⬇ إكسيل</button><button type="button" class="btn" id="eq51Pr">🖨️ طباعة التقرير</button></div>
     <div id="eq51Out"></div></div>`;
   const fillCtr = ()=>{ const s = document.getElementById('eq51_ctr'), v = s.value; const L = [...new Set(eqOrders.map(o=>o.contractor).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar')); s.innerHTML = '<option value="">كل المقاولين</option>' + L.map(c=>`<option>${escapeHtml(c)}</option>`).join(''); if(L.includes(v)) s.value = v; };
   fillCtr(); EQ51.fillCtr = fillCtr;
@@ -20099,6 +20425,7 @@ function eq51Init(){
     eqSetVal('eq51_from', a); eqSetVal('eq51_to', z); eq51Render();
   });
   document.getElementById('eq51Pr').onclick = eq51Print;
+  document.getElementById('eq51TypeBtn').onclick = eq51TypePop;
   document.getElementById('eq51Xl').onclick = eq51Excel;
 }
 // the page in the menu (under المعدات, after المستخلصات)
@@ -20126,6 +20453,65 @@ function eq51Init(){
     try{ if(a && Array.isArray(a.pages) && !a.pagesEq51 && !r.includes('eq-reports') && (r.includes('eq-orders') || r.includes('eq-invoices'))) r.push('eq-reports'); }catch(e){}
     return r;
   };
+}
+
+/* ---------- «🔽 نوع المعدة»: a filter like Excel's — search («ونش 50»), tick, تمام ---------- */
+function eq51TypeBtn(){
+  const b = document.getElementById('eq51TypeBtn'), bar = document.getElementById('eq51TypeBar'); if(!b || !bar) return;
+  b.classList.toggle('on', !!EQ51.types); b.textContent = EQ51.types ? `🔽 نوع المعدة (${EQ51.types.size})` : '🔽 نوع المعدة';
+  if(!EQ51.types){ bar.style.display = 'none'; bar.innerHTML = ''; return; }
+  bar.style.display = ''; bar.innerHTML = `متفلتر على: <b>${escapeHtml(EQ51.typesLabel)}</b> <button type="button" class="btn ghost" id="eq51TEdit">تعديل</button> <button type="button" class="btn ghost" id="eq51TClr">مسح الفلتر</button>`;
+  bar.querySelector('#eq51TEdit').onclick = eq51TypePop; bar.querySelector('#eq51TClr').onclick = ()=>{ EQ51.types = null; eq51Render(); };
+}
+function eq51TypePop(){
+  document.querySelectorAll('.eq51-tpop').forEach(x=>x.remove());
+  const rows = eq51Data({noTypes:true, noSearch:true}), G = new Map();
+  rows.forEach(r=>r.M.forEach(m=>{ let g = G.get(m.tk); if(!g){ g = {k:m.tk, names:new Map(), n:0}; G.set(m.tk, g); } g.n++; g.names.set(m.tn, (g.names.get(m.tn)||0)+1); }));
+  const all = [...G.values()].map(g=>Object.assign(g, {name:[...g.names.entries()].sort((a,b)=>b[1]-a[1])[0][0], alt:[...g.names.keys()]})).sort((a,b)=>a.name.localeCompare(b.name,'ar'));
+  if(!all.length){ alert('مفيش معدات في الأوامر بالاختيار ده.'); return; }
+  const on = new Set(EQ51.types ? [...EQ51.types].filter(k=>G.has(k)) : all.map(g=>g.k));
+  const pop = document.createElement('div'); pop.className = 'eq51-tpop mh-inc-pop no-print';
+  pop.innerHTML = `<input type="search" class="viewer-ok mh-inc-q" placeholder="بحث (مثلاً: ونش 50)">
+    <label class="mh-inc-all"><input type="checkbox" class="viewer-ok"> <b>(تحديد الكل)</b></label>
+    <div class="mh-inc-list"></div><div class="mh-inc-n hint"></div>
+    <div class="mh-inc-btns"><button type="button" class="btn viewer-ok mh-inc-ok">تمام</button><button type="button" class="btn ghost viewer-ok mh-inc-no">إلغاء</button></div>`;
+  document.body.appendChild(pop);
+  const $ = q=>pop.querySelector(q), word = ()=>$('.mh-inc-q').value.trim();
+  const shown = ()=>{ const t = eq51Toks(word()); return t.length ? all.filter(g=>eq51Hit(g.alt.join(' '), t)) : all; };
+  let sOn = null;
+  const draw = ()=>{
+    const S = shown(), set = word() ? sOn : on;
+    $('.mh-inc-list').innerHTML = S.length ? S.map(g=>`<label data-k="${escapeHtml(g.k)}"><input type="checkbox" class="viewer-ok"${set.has(g.k)?' checked':''}> <span>${escapeHtml(g.name)}${g.alt.length>1?` <small>(${escapeHtml(g.alt.filter(n=>n!==g.name).join('، '))})</small>`:''}</span> <small class="mono">${g.n}</small></label>`).join('') : '<div class="hint" style="padding:8px;">مفيش نوع بالكلمة دي.</div>';
+    const a = $('.mh-inc-all input'), n = S.filter(g=>set.has(g.k)).length; a.checked = n===S.length && S.length>0; a.indeterminate = n>0 && n<S.length;
+    $('.mh-inc-all b').textContent = word() ? '(تحديد كل نتائج البحث)' : '(تحديد الكل)';
+    $('.mh-inc-n').textContent = word() ? `${S.length} نوع فيه «${word()}» — ${S.reduce((s,g)=>s+g.n,0)} معدة` : `${on.size} من ${all.length} نوع متعلّم`;
+    $('.mh-inc-list').querySelectorAll('label[data-k] input').forEach(cb=>cb.addEventListener('change', ()=>{ const k = cb.closest('label').dataset.k; if(cb.checked) set.add(k); else set.delete(k); draw(); }));
+  };
+  $('.mh-inc-q').addEventListener('input', ()=>{ sOn = new Set(shown().map(g=>g.k)); draw(); });
+  $('.mh-inc-all input').addEventListener('change', e=>{ const set = word() ? sOn : on; shown().forEach(g=>{ if(e.target.checked) set.add(g.k); else set.delete(g.k); }); draw(); });
+  const anchor = document.getElementById('eq51TypeBtn');
+  const place = ()=>{
+    const vv = window.visualViewport, H = vv ? vv.height : innerHeight, top0 = vv ? vv.offsetTop : 0;
+    if(innerWidth <= 820){ pop.classList.add('mh-inc-sheet'); pop.style.left = '8px'; pop.style.right = '8px'; pop.style.width = ''; pop.style.top = ''; pop.style.maxHeight = Math.max(240, Math.round(H*0.82)) + 'px'; pop.style.bottom = Math.max(0, innerHeight - (top0 + H)) + 8 + 'px'; return; }
+    const r = anchor.getBoundingClientRect(), w = Math.min(380, innerWidth - 16);
+    pop.style.width = w + 'px'; pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px'; pop.style.maxHeight = Math.min(560, H - 16) + 'px';
+    const h = pop.offsetHeight, below = H - r.bottom - 12, above = r.top - 12; const t = (h <= below || below >= above) ? r.bottom + 4 : r.top - 4 - h;
+    pop.style.top = Math.max(8, Math.min(t, H - h - 8)) + 'px';
+  };
+  const close = ()=>{ pop.remove(); document.removeEventListener('mousedown', out, true); if(window.visualViewport) visualViewport.removeEventListener('resize', place); };
+  const out = e=>{ if(!pop.contains(e.target) && e.target!==anchor) close(); };
+  setTimeout(()=>document.addEventListener('mousedown', out, true), 0);
+  if(window.visualViewport) visualViewport.addEventListener('resize', place);
+  $('.mh-inc-no').onclick = close;
+  $('.mh-inc-ok').onclick = ()=>{
+    const w = word(), keys = w ? sOn : on;
+    if(!keys.size){ alert('علّم على نوع واحد على الأقل.'); return; }
+    if(keys.size===all.length && !w){ EQ51.types = null; }
+    else { EQ51.types = new Set(keys); const names = all.filter(g=>keys.has(g.k)).map(g=>g.name); EQ51.typesLabel = w && keys.size===shown().length ? `«${w}» (${names.join('، ')})` : names.join('، '); }
+    close(); if(EQ51.types && EQ51.tab==='ord') EQ51.tab = 'type'; eq51Render();
+  };
+  draw(); place();
+  if(innerWidth > 820) setTimeout(()=>{ try{ $('.mh-inc-q').focus(); }catch(e){} }, 30);
 }
 </script>
 <style id="eq50css">.eq50-bar{align-items:center;gap:10px;margin:0 0 8px;min-height:38px;flex-wrap:wrap;}
@@ -20156,10 +20542,23 @@ function eq50Count(days, pd, written){
   return {n, ok: err <= 2*n, err};
 }
 // the period lines: «من 2026/10/01 حتى 2026/12/31» (year first, as the SAP order writes it)
-const EQ50_PER = /من\s*:?\s*(20\d{2}\s*\/\s*\d{1,2}\s*\/\s*\d{1,2})\s*(?:حتى|حتي|الى|إلى|الي|لـ|ل|-)\s*(20\d{2}\s*\/\s*\d{1,2}\s*\/\s*\d{1,2})/;
+const EQ50_D = '(?:20\\d{2}\\s*\\/\\s*\\d{1,2}\\s*\\/\\s*\\d{1,2}|\\d{1,2}\\s*\\/\\s*\\d{1,2}\\s*\\/\\s*20\\d{2})';
+const EQ50_PER = new RegExp('من\\s*:?\\s*(' + EQ50_D + ')\\s*(?:حتى|حتي|الى|إلى|الي|لـ|ل|-)\\s*(' + EQ50_D + ')');
+// one date in either way of writing it (2026/10/26 or 26/10/2026) → {t, dmy}; a wrong day / month = not a date
+function eq50AnyDate(s){
+  s = String(s||''); let m = s.match(/(20\d{2})\s*\/\s*(\d{1,2})\s*\/\s*(\d{1,2})/), y, mo, d;
+  if(m){ y = +m[1]; mo = +m[2]; d = +m[3]; } else { m = s.match(/(\d{1,2})\s*\/\s*(\d{1,2})\s*\/\s*(20\d{2})/); if(!m) return null; d = +m[1]; mo = +m[2]; y = +m[3]; }
+  if(mo<1 || mo>12 || d<1 || d>31) return null;
+  const t = Date.UTC(y, mo-1, d); if(isNaN(t) || new Date(t).getUTCDate()!==d) return null;
+  return {t, dmy:`${String(d).padStart(2,'0')}/${String(mo).padStart(2,'0')}/${y}`};
+}
+const EQ50_DG = new RegExp(EQ50_D, 'g');
 function eq50CleanType(s){
   return String(s||'').replace(/[|•_ـ]+/g,' ').replace(/(^|\s)(ا|إ)يجار(?=\s|$)/g,' ').replace(/عدد\s*\d+/g,' ').replace(/باجمال[يى]\S*/g,' ')
-    .replace(/حمول[ةه]/g,' ').replace(/طنا(?=\s|$)/g,'طن').replace(/\b\d+(\.\d+)?\s*يومي?[ةه]?\b/g,' ').replace(/(^|\s)[\-–:.,]+(?=\s|$)/g,' ').replace(/\s{2,}/g,' ').trim();
+    .replace(/حمول[ةه]/g,' ').replace(/طنا(?=\s|$)/g,'طن').replace(/\s*\([^)]*$/,'').replace(/\b\d+(\.\d+)?\s*يومي?[ةه]?\b/g,' ').replace(/(^|\s)[\-–:.,]+(?=\s|$)/g,' ').replace(/\s{2,}/g,' ').trim()
+    // reading slips: «كا وتش» → «كاوتش»; «ونش على كاوتش» → «ونش كاوتش»; a capacity left without «طن» («60/|») gets it back
+    .replace(/كا\s+وتش/g,'كاوتش').replace(/(ونش)\s+عل[يى]\s+(كاوتش|جنزير)/g,'$1 $2').replace(/\s*[\/|]+\s*$/,'')
+    .replace(/^(.*(?:ونش|لودر|كلارك|فورك|شوك)\D*\d+)$/, (m, a)=>/طن/.test(a) ? m : a + ' طن');
 }
 const eq50Wordy = s=>(String(s).match(/[ء-ي]{2,}/g)||[]).filter(w=>!/^(ال|من|في|على|الى|حتى)$/.test(w)).length >= 1;
 /* text  = the PDF's own text + English OCR (numbers are reliable here)
@@ -20167,10 +20566,19 @@ const eq50Wordy = s=>(String(s).match(/[ء-ي]{2,}/g)||[]).filter(w=>!/^(ال|م
 function eq50Parse(text, ara){
   const T = eq50Digits(text||''), A = eq50Digits(ara||'');
   const out = {items:[], groups:[], notes:[]};
-  // 1) the order period: every year-first date pair in the file → earliest «من» and latest «إلى»
-  const pairs = [];
-  for(const src of [T, A]) for(const ln of src.split(/\n/)){ const ds = [...ln.matchAll(/(20\d{2})\s*\/\s*(\d{1,2})\s*\/\s*(\d{1,2})/g)].map(m=>eq50Ymd(m[0])).filter(Boolean); if(ds.length>=2){ ds.sort((a,b)=>a.t-b.t); pairs.push([ds[0], ds[ds.length-1]]); } }
-  if(pairs.length){ const f = pairs.reduce((m,p)=>p[0].t<m.t?p[0]:m, pairs[0][0]), t = pairs.reduce((m,p)=>p[1].t>m.t?p[1]:m, pairs[0][1]); out.from = f.dmy; out.to = t.dmy; out.fromT = f.t; out.toT = t.t; }
+  // 1) the order period: every date written with slashes (year-first or day-first) → earliest «من» and latest «إلى»
+  //    (the order's own date is written with dots, 17.11.2026, so it is not one of them)
+  const all = [];
+  for(const src of [T, A]) for(const m of src.matchAll(EQ50_DG)){ const d = eq50AnyDate(m[0]); if(d) all.push(d); }
+  if(all.length>=2){ all.sort((a,b)=>a.t-b.t); const f = all[0], t = all[all.length-1]; if(t.t>f.t){ out.from = f.dmy; out.to = t.dmy; out.fromT = f.t; out.toT = t.t; } }
+  // the PDF's own lines «2026/10/01   92» + next line «2026/12/31» = a group's period and days (when the Arabic reading split the line)
+  const TL = T.split(/\n/), layerPer = [];
+  TL.forEach((l, i)=>{ const ds = [...l.matchAll(EQ50_DG)].map(m=>eq50AnyDate(m[0])).filter(Boolean); if(ds.length!==1) return;
+    const nx = (TL[i+1]||'').match(EQ50_DG); const to = nx && eq50AnyDate(nx[0]); if(!to || to.t<=ds[0].t) return;
+    const days = (l.replace(EQ50_DG,' ').match(/\b(\d{1,4})\b/)||[])[1]; layerPer.push({from:ds[0], to, days: days ? +days : null}); });
+  // the shift written in the order: «اليومية 10 ساعات عمل»
+  const sh = A.match(/اليومي[ةه]\s*:?\s*(\d{1,2})\s*ساع/) || T.match(/اليومي[ةه]\s*:?\s*(\d{1,2})\s*ساع/);
+  if(sh && (sh[1]==='8' || sh[1]==='10')) out.shift = sh[1];
   // 2) the contractor's name, as written after «السادة :» (the vendor number follows it)
   const sl = A.split(/\n/).find(l=>/السا?د[ةه]/.test(l));
   if(sl){ let nm = sl.replace(/.*?السا?د[ةه]\s*[:：]?/, '').replace(/[-–]?\s*110\d{7}[\s\S]*$/, '').replace(/[|•_ـ:]+/g,' ').replace(/\s{2,}/g,' ').trim(); if(eq50Wordy(nm) && nm.length<=60) out.ctrName = nm; }
@@ -20188,19 +20596,22 @@ function eq50Parse(text, ara){
   });
   // 4) the order's notes: «ايجار عدد 3 ونش 50 طن باجمالي 276 يومية» + «الفترة من … حتى …» (on its line, the next, or the one before)
   const L = A.split(/\n/).map(s=>s.trim()).filter(Boolean);
-  const perOf = l=>{ const m = l.match(EQ50_PER); if(!m) return null; const a = eq50Ymd(m[1]), b = eq50Ymd(m[2]); return a && b ? {from:a, to:b, pd:eq50Days(a.t, b.t)} : null; };
+  const perOf = l=>{ const m = l.match(EQ50_PER); if(!m) return null; const a = eq50AnyDate(m[1]), b = eq50AnyDate(m[2]); return a && b && b.t>=a.t ? {from:a, to:b, pd:eq50Days(a.t, b.t)} : null; };
+  // «… من 2026/10/01 حتى» with the end date lost by the reading → the PDF's own pair with that start, else the order's end
+  const halfOf = l=>{ const m = l.match(new RegExp('من\\s*:?\\s*(' + EQ50_D + ')\\s*(?:حتى|حتي|الى|إلى|الي)?\\s*$')); if(!m) return null; const a = eq50AnyDate(m[1]); if(!a) return null;
+    const lp = layerPer.find(x=>x.from.t===a.t); const b = lp ? lp.to : (out.toT!=null ? {t:out.toT, dmy:out.to} : null); return b && b.t>=a.t ? {from:a, to:b, pd:eq50Days(a.t, b.t)} : null; };
   const isGroup = l=>/(ا|إ)يجار/.test(l) && /(\d+)\s*يومي/.test(l) && !/^\s*\d{1,2}\s*[.,]\s*\d\s/.test(l);
   L.forEach((l, i)=>{
     if(!isGroup(l)) return;
     const days = +l.match(/(\d+)\s*يومي/)[1], wn = (l.match(/عدد\s*(\d+)/)||[])[1];
     const cands = [];
-    const own = perOf(l); if(own) cands.push([own, 0]);
+    const own = perOf(l) || halfOf(l); if(own) cands.push([own, 0]);
     for(let k=i+1; k<L.length && k<=i+1; k++){ const p = perOf(L[k]); if(p && !isGroup(L[k])) cands.push([p, 1]); }
     for(let k=i-1; k>=0 && k>=i-3; k--){ if(isGroup(L[k])) continue; const p = perOf(L[k]); if(p){ cands.push([p, 2]); break; } }
     let best = null;
     cands.forEach(([p, pri])=>{ const c = eq50Count(days, p.pd, wn ? +wn : null); const sc = (c.ok?0:1000) + (c.err==null?999:c.err)*10 + pri; if(!best || sc < best.sc) best = {p, c, sc}; });
     if(!best && out.fromT!=null){ const pd = eq50Days(out.fromT, out.toT); best = {p:{from:{dmy:out.from}, to:{dmy:out.to}, pd}, c:eq50Count(days, pd, wn ? +wn : null)}; }
-    let desc = l.replace(EQ50_PER, ' ').replace(/(\d+)\s*يومي?[ةه]?/,' ');
+    let desc = l.replace(EQ50_PER, ' ').replace(/\s*(خلال|الفترة|من\s*:?\s*\d).*$/, '').replace(/(\d+)\s*يومي?[ةه]?/,' ');
     desc = eq50CleanType(desc.replace(/^.*?(ا|إ)يجار/, ''));
     out.groups.push({days, written: wn ? +wn : null, desc, from: best && best.p.from.dmy, to: best && best.p.to.dmy, pd: best && best.p.pd, n: best && best.c.n, ok: !!(best && best.c.ok)});
   });
@@ -20259,6 +20670,7 @@ function eq50Apply(o, P, auto, override){
   // the period written year-first in the order wins over an earlier guess (override = the bulk upload, where the old reading may have picked the wrong dates)
   if(P.from && P.to && (!o.from || override)){ o.from = P.from; o.to = P.to; if(!auto.includes('from')) auto.push('from'); if(!auto.includes('to')) auto.push('to'); }
   set('qtyDays', P.qtyDays); set('qtyOT', P.qtyOT); set('works', P.works);
+  if(P.shift && (override || !o.shift) && o.shift!==P.shift){ o.shift = P.shift; auto.push('shift'); } else if(P.shift && override) auto.push('shift');
   // the contractor: known vendor → its name; new vendor → registered now with the name read from the order (or «مقاول <vendor>»)
   if(!o.contractor && o.vendor){
     let c = eqContractors.find(x=>String(x.vendor||'')===String(o.vendor));
@@ -20291,7 +20703,7 @@ function eq50Summary(o){
       eqCollectOrder();
       const o = eqOrdCur; o.review = o.review || null;
       const auto = eq50Apply(o, P, []);
-      ['from','to','qtyDays','qtyOT','works','contractor'].forEach(k=>{ if(auto.includes(k)){ eqSetVal('eqOrd_'+k, o[k]); const el = document.getElementById('eqOrd_'+k); if(el) el.classList.add('eq-auto'); } });
+      ['from','to','qtyDays','qtyOT','works','contractor','shift'].forEach(k=>{ if(auto.includes(k)){ eqSetVal('eqOrd_'+k, o[k]); const el = document.getElementById('eqOrd_'+k); if(el) el.classList.add('eq-auto'); } });
       if(auto.includes('equipment')) eqRenderOrdEquip();
       const s = eq50Summary(o);
       eqStatus('eqOrdFileStatus', ['اتقرا الأمر — الخانات الصفرا اتملت من الملف، راجعها على صورة الأمر وبعدين «حفظ».', s, ...P.notes.map(n=>'⚠️ '+n)].filter(Boolean).join(' — '), P.notes.length ? 'err' : 'ok');
@@ -20361,7 +20773,7 @@ async function eq50DeleteMany(ids){
         const st = document.getElementById('eqOrdFileStatus'); if(!st || st.querySelector('.eq50-notes')) return;
         const extra = [eq50Summary(o), ...(o.review.notes||[]).map(n=>'⚠️ '+n)].filter(Boolean);
         if(extra.length){ const d = document.createElement('div'); d.className = 'eq50-notes'; d.innerHTML = extra.map(x=>`<div>${escapeHtml(x)}</div>`).join(''); st.appendChild(d); }
-        ['from','to','qtyDays','qtyOT','works','contractor'].forEach(k=>{ if((o.review.auto||[]).includes(k)){ const el = document.getElementById('eqOrd_'+k); if(el) el.classList.add('eq-auto'); } });
+        ['from','to','qtyDays','qtyOT','works','contractor','shift'].forEach(k=>{ if((o.review.auto||[]).includes(k)){ const el = document.getElementById('eqOrd_'+k); if(el) el.classList.add('eq-auto'); } });
       }, 0);
     }catch(e){ console.warn(e); }
     return r;
@@ -20757,14 +21169,17 @@ async function eqOrdBulk(files){
       // 9 Dec: a number already in the program is skipped only when it really is the same order (same PO and value);
       // a different PO / value with the same number = probably a misread number → it is added, with a note
       let dupNote = '';
-      const same = got.no && eqOrders.find(x=>eqOrdNoKey(x.no)===eqOrdNoKey(got.no));
+      // 9 Dec: the PO is never repeated in SAP → the same PO = the same order (skipped), whatever was edited on it since;
+      // the same number with ANOTHER PO = probably a misread number → uploaded, with a note
+      const sameNo = got.no && eqOrders.find(x=>eqOrdNoKey(x.no)===eqOrdNoKey(got.no));
+      const samePo = got.po && eqOrders.find(x=>String(x.po||'').trim()===String(got.po));
+      const same = samePo || (sameNo && (!got.po || !sameNo.po) ? sameNo : null);
       if(same){
-        const dPo = !!(got.po && same.po && got.po!==same.po), dVal = !!(got.total && same.totalValue && Math.abs(parseFloat(got.total) - (eqNum(same.totalValue)||0)) > 0.01);
-        if(!dPo && !dVal){
-          await eqFileDel(o.fileId); for(const p of pages) await eqFileDel(p);
-          out.dup.push(`${f.name} ← نفس أمر ${got.no} (${same.contractor||'مقاول مش مكتوب'}${same.po?`، PO ${same.po}`:''}) المتسجل قبل كده`); continue;
-        }
-        dupNote = `رقم الأمر ${got.no} اتقرا زي أمر موجود (${same.contractor||'—'}) بس ${[dPo?'الـPO':'', dVal?'القيمة':''].filter(Boolean).join(' و')} مختلف — راجع رقم الأمر على الصورة.`;
+        await eqFileDel(o.fileId); for(const p of pages) await eqFileDel(p);
+        out.dup.push(`${f.name} ← نفس أمر ${same.no||got.no} (${same.contractor||'مقاول مش مكتوب'}${same.po?`، PO ${same.po}`:''}) المتسجل قبل كده`); continue;
+      }
+      if(sameNo){
+        dupNote = `رقم الأمر ${got.no} اتقرا زي أمر موجود (${sameNo.contractor||'—'}، PO ${sameNo.po}) بس الـPO هنا ${got.po} — راجع رقم الأمر على الصورة.`;
         out.dupDiff.push(`${f.name} (${got.no})`);
       }
       o.pages = pages; const auto = [];
@@ -20779,8 +21194,8 @@ async function eqOrdBulk(files){
     eqRenderOrders();
   }
   const msg = [`✓ اترفع ${out.add.length} أمر إسناد — كلهم عليهم «محتاج مراجعة».`];
-  if(out.dup.length) msg.push(`اتخطّى ${out.dup.length} — نفس الأمر متسجل قبل كده (نفس الرقم والـPO والقيمة، يعني ملف مكرر أو أمر رفعته قبل كده): ${out.dup.join('، ')}`);
-  if(out.dupDiff.length) msg.push(`⚠️ ${out.dupDiff.length} رقمهم زي أوامر موجودة بس بياناتهم مختلفة — اترفعوا وعليهم تنبيه راجع الرقم: ${out.dupDiff.join('، ')}`);
+  if(out.dup.length) msg.push(`اتخطّى ${out.dup.length} — نفس الأمر متسجل قبل كده (نفس الـPO، يعني ملف مكرر أو أمر رفعته قبل كده): ${out.dup.join('، ')}`);
+  if(out.dupDiff.length) msg.push(`⚠️ ${out.dupDiff.length} رقمهم زي أوامر موجودة بس الـPO مختلف — اترفعوا وعليهم تنبيه راجع الرقم: ${out.dupDiff.join('، ')}`);
   if(out.bad.length) msg.push(`⚠️ ${out.bad.join('، ')}`);
   eqStatus('eqOrdBulkStatus', msg.join(' — '), out.add.length ? 'ok' : 'err');
   eqRenderOrders();
