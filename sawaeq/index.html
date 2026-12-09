@@ -8643,6 +8643,7 @@ document.getElementById('eqInvSave').addEventListener('click', async ()=>{
 });
 document.querySelectorAll('.eq-st').forEach(b=>b.addEventListener('click', ()=>eqSwitchInvTab(b.dataset.st)));
 function eqSwitchInvTab(t){
+  if(!eqInvCur) return;
   if(eqInvTab==='letters' && t!=='letters') eqLetterCollect();
   eqInvTab = t;
   document.querySelectorAll('.eq-st').forEach(b=>b.classList.toggle('active', b.dataset.st===t));
@@ -10021,11 +10022,9 @@ function uiWireSwipe(){
     const from = x0; x0 = null;
     if(Math.abs(dx) < 60 || Math.abs(dy) > 45 || !fast) return;
     if(document.documentElement.clientWidth <= 820){
-      if(edge && dx < 0){ document.body.classList.add('ui-nav-open'); return; }
       if(document.body.classList.contains('ui-nav-open')){ if(dx > 0) document.body.classList.remove('ui-nav-open'); return; }
     }
-    if(skip || edge) return;
-    uiStepTab(dx > 0 ? 1 : -1);   // right-to-left program: swipe right = next
+    return;   // 9 Dec: a swipe never changes the page (only the menu, tabs and icons do)
   }, {passive:true});
 }
 function uiWireKeys(){
@@ -19779,6 +19778,11 @@ let mhPrinting = false;
 .mh-inc-btns{display:flex;gap:8px;}
 body.theme-dark .mh-inc-pop{background:#152131;color:#E6E1D6;border-color:#26364A;} body.theme-dark .mh-inc-pop label:hover{background:#172433;}
 body.theme-dark .mh-inc-pop .mh-inc-q{background:#0F1A26;color:#E6E1D6;border-color:#26364A;}
+
+/* 9 Dec: on a phone the window is a sheet from the bottom; the list scrolls inside, the buttons stay in view */
+.mh-inc-pop.mh-inc-sheet{border-radius:14px;box-shadow:0 -8px 40px rgba(18,33,58,.28);}
+.mh-inc-pop .mh-inc-btns{flex:none;} .mh-inc-pop .mh-inc-btns .btn{flex:1;min-height:42px;}
+.mh-inc-pop .mh-inc-list{min-height:80px;}
 </style>
 <script id="mh46js">
 /* ============ صرف المهمات: «🔽 فلتر الأصناف» زي فلتر الإكسل (7 ديسمبر 2026) ============
@@ -19812,8 +19816,23 @@ function mhIncDlg(anchor){
     <div class="mh-inc-btns"><button type="button" class="btn viewer-ok mh-inc-ok">تمام</button><button type="button" class="btn ghost viewer-ok mh-inc-no">إلغاء</button></div>`;
   document.body.appendChild(pop);
   const r = anchor.getBoundingClientRect(), w = Math.min(380, innerWidth - 16);
-  pop.style.width = w + 'px'; pop.style.top = (r.bottom + 4) + 'px';
-  pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px';
+  // 9 Dec: the window always fits the screen. It opened under the box and ran off the bottom, hiding «تمام / إلغاء».
+  // On a phone it is a sheet from the bottom of the screen (above the keyboard); on a computer it opens under the box,
+  // or above it / higher up when there is no room below.
+  const place = ()=>{
+    const vv = window.visualViewport, H = vv ? vv.height : innerHeight, top0 = vv ? vv.offsetTop : 0;
+    if(innerWidth <= 820){
+      pop.classList.add('mh-inc-sheet'); pop.style.width = ''; pop.style.left = '8px'; pop.style.right = '8px';
+      pop.style.maxHeight = Math.max(240, Math.round(H*0.82)) + 'px'; pop.style.top = ''; pop.style.bottom = Math.max(0, innerHeight - (top0 + H)) + 8 + 'px';
+      return;
+    }
+    const rr = anchor.getBoundingClientRect();
+    pop.style.width = w + 'px'; pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, rr.left)) + 'px';
+    pop.style.maxHeight = Math.min(560, H - 16) + 'px';
+    const h = pop.offsetHeight, below = H - rr.bottom - 12, above = rr.top - 12;
+    let t = (h <= below || below >= above) ? rr.bottom + 4 : rr.top - 4 - h;
+    pop.style.top = Math.max(8, Math.min(t, H - h - 8)) + 'px';
+  };
   const $ = q=>pop.querySelector(q), q = ()=>normName($('.mh-inc-q').value.trim()).toLowerCase();
   const shown = ()=>{ const s = q(); return s ? rows.filter(r=>normName(r.code+' '+r.spec).toLowerCase().includes(s)) : rows; };
   let sOn = null;   // while searching: the ticks of the search results (all ticked, like Excel)
@@ -19827,7 +19846,8 @@ function mhIncDlg(anchor){
   };
   $('.mh-inc-q').addEventListener('input', ()=>{ sOn = new Set(shown().map(r=>r.k)); draw(); });
   $('.mh-inc-all input').addEventListener('change', e=>{ const set = q() ? sOn : on; shown().forEach(r=>{ if(e.target.checked) set.add(r.k); else set.delete(r.k); }); draw(); });
-  const close = ()=>{ pop.remove(); document.removeEventListener('mousedown', out, true); };
+  const close = ()=>{ pop.remove(); document.removeEventListener('mousedown', out, true); if(window.visualViewport) visualViewport.removeEventListener('resize', place); };
+  if(window.visualViewport) visualViewport.addEventListener('resize', place);
   const out = e=>{ if(!pop.contains(e.target) && e.target!==anchor) close(); };
   setTimeout(()=>document.addEventListener('mousedown', out, true), 0);
   $('.mh-inc-no').onclick = close;
@@ -19837,7 +19857,9 @@ function mhIncDlg(anchor){
     mhRInc = keys.size===rows.length && !word ? null : {keys:new Set(keys), label: word && keys.size===shown().length ? word : `${keys.size} صنف`};
     close(); mhRRender();
   };
-  draw(); setTimeout(()=>{ try{ $('.mh-inc-q').focus(); }catch(e){} }, 30);
+  draw(); place();
+  // on a phone the keyboard is not opened by itself (it would cover the list); tapping «بحث» opens it
+  if(innerWidth > 820) setTimeout(()=>{ try{ $('.mh-inc-q').focus(); }catch(e){} }, 30);
 }
 {
   const _r = mhRRender;
@@ -19860,6 +19882,499 @@ function mhIncDlg(anchor){
     return o; };
 }
 </script>
+<style id="eq50css">.eq50-bar{align-items:center;gap:10px;margin:0 0 8px;min-height:38px;flex-wrap:wrap;}
+.eq50-bar b{color:#A8442A;}
+.eq50-cb, .eq50-all{width:18px;height:18px;cursor:pointer;accent-color:#12213A;}
+.eq50-notes{margin-top:6px;display:flex;flex-direction:column;gap:3px;font-size:13px;line-height:1.6;}
+body.theme-dark .eq50-bar b{color:#FF9C8E;}
+</style>
+<script id="eq50js">
+/* ============ المعدات — 9 ديسمبر 2026 ============
+   المستخدم: «عاوز زرار المسح أعلّم على كذا أمر إسناد أمسحهم … رافع 16 أمر قرا منهم 11 عاوز أعرف السبب … لما بدخل على أمر الإسناد
+   مش بينزل البيانات كلها: المدة من وإلى، المقاول لو اسمه مش متسجل يتسجل برقم الفيندور، الأيام والسهر، وبيان المعدة …
+   ولما أسكّن التايم شيت أسجل الموديل ورقم الشاسيه … قاعدة عدد الأيام: لو المعدة مكتوب 60 أو 61 أو 62 يوم والفترة شهرين يبقى
+   معدة واحدة، لو الفترة شهر يبقى معدتين — وبتختلف لو الشهر 30 أو 31 أو 29 يوم». (وافق على الخطة: «تمام نفذ كله»)
+   • الأمر من الساب: الأرقام بتتقري من الـPDF نفسه، لكن الكلام العربي متشفّر بخط الساب (كل ملف بشفرة مختلفة) ← بيتقري بقراية
+     الصور بالعربي (OCR) للصفحتين الأولانيين.
+   • عدد المعدات: لو البيان كاتب «عدد N» بياخده ويتأكد منه بالقاعدة؛ لو مش كاتب: أيام البند ÷ أيام الفترة الفعلية (من/إلى، بأيام كل
+     شهر الحقيقية) لأقرب رقم صحيح، بشرط الفرق ميزيدش عن يومين لكل معدة — غير كده الأمر «محتاج مراجعة» ومعاه السبب. */
+const EQ50_DAY = 86400000;
+function eq50Digits(s){ return String(s||'').replace(/[٠-٩]/g, d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)); }
+function eq50Ymd(s){ const m = String(s).match(/(20\d{2})\s*\/\s*(\d{1,2})\s*\/\s*(\d{1,2})/); if(!m) return null; const t = Date.UTC(+m[1], +m[2]-1, +m[3]); return isNaN(t) ? null : {t, dmy:`${m[3].padStart(2,'0')}/${m[2].padStart(2,'0')}/${m[1]}`}; }
+function eq50Dmy(s){ const m = String(s||'').match(/(\d{1,2})\/(\d{1,2})\/(20\d{2})/); return m ? Date.UTC(+m[3], +m[2]-1, +m[1]) : null; }
+function eq50Days(a, b){ return a!=null && b!=null && b>=a ? Math.round((b-a)/EQ50_DAY)+1 : null; }   // من/إلى شاملين
+// how many machines: N = days ÷ period days (or the written «عدد N»), allowed difference 2 days a machine
+function eq50Count(days, pd, written){
+  if(!(days>0) || !(pd>0)) return {n:written||null, ok:false, err:null};
+  const n = written || Math.max(1, Math.round(days/pd)), err = Math.abs(days - n*pd);
+  return {n, ok: err <= 2*n, err};
+}
+// the period lines: «من 2026/10/01 حتى 2026/12/31» (year first, as the SAP order writes it)
+const EQ50_PER = /من\s*:?\s*(20\d{2}\s*\/\s*\d{1,2}\s*\/\s*\d{1,2})\s*(?:حتى|حتي|الى|إلى|الي|لـ|ل|-)\s*(20\d{2}\s*\/\s*\d{1,2}\s*\/\s*\d{1,2})/;
+function eq50CleanType(s){
+  return String(s||'').replace(/[|•_ـ]+/g,' ').replace(/(^|\s)(ا|إ)يجار(?=\s|$)/g,' ').replace(/عدد\s*\d+/g,' ').replace(/باجمال[يى]\S*/g,' ')
+    .replace(/حمول[ةه]/g,' ').replace(/طنا(?=\s|$)/g,'طن').replace(/\b\d+(\.\d+)?\s*يومي?[ةه]?\b/g,' ').replace(/(^|\s)[\-–:.,]+(?=\s|$)/g,' ').replace(/\s{2,}/g,' ').trim();
+}
+const eq50Wordy = s=>(String(s).match(/[ء-ي]{2,}/g)||[]).filter(w=>!/^(ال|من|في|على|الى|حتى)$/.test(w)).length >= 1;
+/* text  = the PDF's own text + English OCR (numbers are reliable here)
+   ara   = Arabic OCR of the first pages (words: يوم / ساعة / ونش / السادة …) */
+function eq50Parse(text, ara){
+  const T = eq50Digits(text||''), A = eq50Digits(ara||'');
+  const out = {items:[], groups:[], notes:[]};
+  // 1) the order period: every year-first date pair in the file → earliest «من» and latest «إلى»
+  const pairs = [];
+  for(const src of [T, A]) for(const ln of src.split(/\n/)){ const ds = [...ln.matchAll(/(20\d{2})\s*\/\s*(\d{1,2})\s*\/\s*(\d{1,2})/g)].map(m=>eq50Ymd(m[0])).filter(Boolean); if(ds.length>=2){ ds.sort((a,b)=>a.t-b.t); pairs.push([ds[0], ds[ds.length-1]]); } }
+  if(pairs.length){ const f = pairs.reduce((m,p)=>p[0].t<m.t?p[0]:m, pairs[0][0]), t = pairs.reduce((m,p)=>p[1].t>m.t?p[1]:m, pairs[0][1]); out.from = f.dmy; out.to = t.dmy; out.fromT = f.t; out.toT = t.t; }
+  // 2) the contractor's name, as written after «السادة :» (the vendor number follows it)
+  const sl = A.split(/\n/).find(l=>/السا?د[ةه]/.test(l));
+  if(sl){ let nm = sl.replace(/.*?السا?د[ةه]\s*[:：]?/, '').replace(/[-–]?\s*110\d{7}[\s\S]*$/, '').replace(/[|•_ـ:]+/g,' ').replace(/\s{2,}/g,' ').trim(); if(eq50Wordy(nm) && nm.length<=60) out.ctrName = nm; }
+  // 3) the items: «1.1 ايجار ونش كاوتش حمولة 50 طن | يوم 276» — the unit from the Arabic, the quantity from the file's own digits
+  const layerQ = {};
+  T.split(/\n/).forEach(l=>{ const m = l.match(/^\s*(\d{1,2})\s*\.\s*(\d)\b(.*)$/); if(!m) return; const q = (m[3].match(/(\d[\d,]*(?:\.\d+)?)\s*$/)||[])[1]; if(q) layerQ[`${+m[1]}.${m[2]}`] = parseFloat(q.replace(/,/g,'')); });
+  A.split(/\n/).forEach(l=>{
+    const m = l.match(/^\s*(\d{1,2})\s*[.,]\s*(\d)\s+(.+)$/); if(!m) return;
+    const rest = m[3], u = rest.match(/(يومي?[ةه]?|يوم|ساع[ةه]|ساعات)/); if(!u) return;
+    const unit = /ساع/.test(u[1]) ? 'ساعة' : 'يوم';
+    const qA = (rest.match(/(?:يوم\S*|ساع\S*)\s*[|:]?\s*(\d[\d,]*(?:\.\d+)?)/)||rest.match(/(\d[\d,]*(?:\.\d+)?)\s*(?:يوم|ساع)/)||[])[1];
+    const key = `${+m[1]}.${m[2]}`, q = layerQ[key]!=null ? layerQ[key] : (qA ? parseFloat(qA.replace(/,/g,'')) : null);
+    const desc = eq50CleanType(rest.split(/[|]/)[0].replace(/(يومي?[ةه]?|يوم|ساع[ةه]|ساعات)\s*[\d,.]*\s*$/,''));
+    out.items.push({key, unit, qty:q, desc});
+  });
+  // 4) the order's notes: «ايجار عدد 3 ونش 50 طن باجمالي 276 يومية» + «الفترة من … حتى …» (on its line, the next, or the one before)
+  const L = A.split(/\n/).map(s=>s.trim()).filter(Boolean);
+  const perOf = l=>{ const m = l.match(EQ50_PER); if(!m) return null; const a = eq50Ymd(m[1]), b = eq50Ymd(m[2]); return a && b ? {from:a, to:b, pd:eq50Days(a.t, b.t)} : null; };
+  const isGroup = l=>/(ا|إ)يجار/.test(l) && /(\d+)\s*يومي/.test(l) && !/^\s*\d{1,2}\s*[.,]\s*\d\s/.test(l);
+  L.forEach((l, i)=>{
+    if(!isGroup(l)) return;
+    const days = +l.match(/(\d+)\s*يومي/)[1], wn = (l.match(/عدد\s*(\d+)/)||[])[1];
+    const cands = [];
+    const own = perOf(l); if(own) cands.push([own, 0]);
+    for(let k=i+1; k<L.length && k<=i+1; k++){ const p = perOf(L[k]); if(p && !isGroup(L[k])) cands.push([p, 1]); }
+    for(let k=i-1; k>=0 && k>=i-3; k--){ if(isGroup(L[k])) continue; const p = perOf(L[k]); if(p){ cands.push([p, 2]); break; } }
+    let best = null;
+    cands.forEach(([p, pri])=>{ const c = eq50Count(days, p.pd, wn ? +wn : null); const sc = (c.ok?0:1000) + (c.err==null?999:c.err)*10 + pri; if(!best || sc < best.sc) best = {p, c, sc}; });
+    if(!best && out.fromT!=null){ const pd = eq50Days(out.fromT, out.toT); best = {p:{from:{dmy:out.from}, to:{dmy:out.to}, pd}, c:eq50Count(days, pd, wn ? +wn : null)}; }
+    let desc = l.replace(EQ50_PER, ' ').replace(/(\d+)\s*يومي?[ةه]?/,' ');
+    desc = eq50CleanType(desc.replace(/^.*?(ا|إ)يجار/, ''));
+    out.groups.push({days, written: wn ? +wn : null, desc, from: best && best.p.from.dmy, to: best && best.p.to.dmy, pd: best && best.p.pd, n: best && best.c.n, ok: !!(best && best.c.ok)});
+  });
+  // 5) totals for the order: days and overtime hours
+  const dayItems = out.items.filter(x=>x.unit==='يوم' && x.qty>0), hourItems = out.items.filter(x=>x.unit==='ساعة' && x.qty>0);
+  if(dayItems.length) out.qtyDays = String(dayItems.reduce((s,x)=>s+x.qty, 0));
+  if(hourItems.length) out.qtyOT = String(hourItems.reduce((s,x)=>s+x.qty, 0));
+  const works = [...new Set(dayItems.concat(hourItems).map(x=>x.desc).filter(eq50Wordy))];
+  if(works.length) out.works = 'ايجار ' + works.join('، ');
+  // 6) the machines
+  const eq = [], pdO = out.fromT!=null ? eq50Days(out.fromT, out.toT) : null;
+  // a machine's name: the order's item line names it in full («ونش كاوتش 50 طن»), the notes only shortly («ونش 50 طن») →
+  // the item with the same capacity and kind gives the name; otherwise the item with the same days; otherwise the note's words
+  const kw = ['ونش','لودر','شوك','كلارك','فورك','كاوتش','جنزير','مان','كمبروسر','حفار','بلدوزر','جريدر','هراس','تريلا','كساح','سيار','اتوبيس','ميكروباص','نقل','جرار','مولد','بوم','سلة'];
+  const sim = (a, b)=>{ const na = (String(a).match(/\d+/g)||[]), nb = (String(b).match(/\d+/g)||[]); let sc = 0;
+    na.forEach(n=>{ if(nb.includes(n)) sc += 3; }); kw.forEach(k=>{ if(String(a).includes(k) && String(b).includes(k)) sc += 2; else if(String(a).includes(k) !== String(b).includes(k) && String(a).includes(k)) sc -= 1; }); return sc; };
+  const typeFor = (desc, days)=>{
+    const named = dayItems.filter(x=>eq50Wordy(x.desc));
+    if(eq50Wordy(desc)){ const best = named.map(x=>({x, sc:sim(desc, x.desc)})).sort((a,b)=>b.sc-a.sc)[0]; if(best && best.sc >= 3) return best.x.desc; return desc; }
+    const it = named.find(x=>x.qty===days); return it ? it.desc : '';
+  };
+  if(out.groups.length){
+    out.groups.forEach(g=>{
+      const type = typeFor(g.desc, g.days) || 'معدة';
+      if(!g.n){ out.notes.push(`«${type}» ${g.days} يوم: مقدرتش أعرف الفترة بتاعتها — اتكتبت معدة واحدة، راجع العدد.`); eq.push({type, from:g.from||out.from||'', to:g.to||out.to||'', days:g.days}); return; }
+      if(!g.ok) out.notes.push(`«${type}»: ${g.days} يوم على فترة ${g.pd} يوم${g.written?` والبيان كاتب عدد ${g.written}`:''} — القسمة مش مظبوطة (الفرق أكتر من يومين للمعدة)، اتكتب ${g.n} وراجع.`);
+      for(let k=0;k<g.n;k++) eq.push({type, from:g.from||'', to:g.to||'', days:Math.round(g.days/g.n)});
+    });
+    const gSum = out.groups.reduce((s,g)=>s+g.days, 0), iSum = dayItems.reduce((s,x)=>s+x.qty, 0);
+    if(iSum && Math.abs(gSum - iSum) > 0.01) out.notes.push(`مجموع الأيام في بيان المعدات (${gSum}) مش زي مجموع بنود الأمر (${iSum}) — راجع عدد المعدات على صورة الأمر.`);
+  } else if(dayItems.length){
+    dayItems.forEach(x=>{
+      const type = eq50Wordy(x.desc) ? x.desc : 'معدة';
+      const c = eq50Count(x.qty, pdO, null);
+      if(!c.n){ out.notes.push(`«${type}» ${x.qty} يوم: مفيش مدة للأمر أحسب بيها — اتكتبت معدة واحدة.`); eq.push({type, from:out.from||'', to:out.to||'', days:x.qty}); return; }
+      if(!c.ok) out.notes.push(`«${type}»: ${x.qty} يوم على فترة ${pdO} يوم — القسمة مش مظبوطة (الفرق أكتر من يومين للمعدة)، اتكتب ${c.n} وراجع.`);
+      for(let k=0;k<c.n;k++) eq.push({type, from:out.from||'', to:out.to||'', days:Math.round(x.qty/c.n)});
+    });
+  }
+  out.equipment = eq;
+  return out;
+}
+// the Arabic OCR of the first pages (the words the SAP font hides)
+async function eq50Arabic(rec, say){
+  let ara = '';
+  try{
+    const w = await eqTess('ara');
+    await eqEachPage(rec, async (cv, i, n)=>{ if(say) say(`قراية عربي صفحة ${i} من ${n}`); await w.setParameters({tessedit_pageseg_mode:'6', tessedit_char_whitelist:''}); const r = await w.recognize(cv); ara += '\n' + r.data.text; }, {dpi:300, maxPages:2});
+  }catch(e){ console.warn(e); }
+  return ara;
+}
+// put what was read into an order (only empty fields; marks what came from the file)
+function eq50Apply(o, P, auto, override){
+  auto = auto || [];
+  const set = (k, v)=>{ if(v!=null && v!=='' && !o[k]){ o[k] = v; auto.push(k==='totalValue'?'total':k); } };
+  // the period written year-first in the order wins over an earlier guess (override = the bulk upload, where the old reading may have picked the wrong dates)
+  if(P.from && P.to && (!o.from || override)){ o.from = P.from; o.to = P.to; if(!auto.includes('from')) auto.push('from'); if(!auto.includes('to')) auto.push('to'); }
+  set('qtyDays', P.qtyDays); set('qtyOT', P.qtyOT); set('works', P.works);
+  // the contractor: known vendor → its name; new vendor → registered now with the name read from the order (or «مقاول <vendor>»)
+  if(!o.contractor && o.vendor){
+    let c = eqContractors.find(x=>String(x.vendor||'')===String(o.vendor));
+    if(!c){ c = eqRememberContractor(P.ctrName || `مقاول ${o.vendor}`, o.vendor); if(c) c.fromOrder = true; if(!P.ctrName) ((o.review && o.review.notes) || P.notes).push(`اسم المقاول ماتقراش — اتسجل «مقاول ${o.vendor}»، عدّل الاسم.`); }
+    if(c){ o.contractor = c.name; o.contractorId = c.id; auto.push('contractor'); }
+  }
+  const real = (o.equipment||[]).filter(e=>e.type||e.code||e.operator);
+  if(!real.length && P.equipment.length){ o.equipment = P.equipment.map(e=>({id:uid(), type:e.type, code:'', model:'', operator:'', shift:'', from:e.from, to:e.to, days:e.days, fromOrder:true})); auto.push('equipment'); }
+  return auto;
+}
+// a short line for the review: what the machines are and why that many
+function eq50Summary(o){
+  const E = (o.equipment||[]).filter(e=>e.fromOrder); if(!E.length) return '';
+  const g = {}; E.forEach(e=>{ const k = `${e.type}|${e.from}|${e.to}`; g[k] = g[k] || {type:e.type, from:e.from, to:e.to, n:0, days:0}; g[k].n++; g[k].days += +e.days||0; });
+  return 'المعدات من الأمر: ' + Object.values(g).map(x=>`${x.n} × ${x.type}${x.from?` (${x.from} ← ${x.to})`:''}`).join('، ');
+}
+
+/* ---------- reading one order in the editor («قراءة البيانات من الملف» / uploading its file) ---------- */
+{
+  const _rf = eqReadOrderFile;
+  eqReadOrderFile = async function(){
+    const r = await _rf.apply(this, arguments);
+    try{
+      if(!eqOrdCur || !eqOrdCur.fileId) return r;
+      const rec = await eqFileGet(eqOrdCur.fileId); if(!rec) return r;
+      eqStatus('eqOrdFileStatus', 'بقرا الكلام العربي في الأمر (المقاول والبنود والمعدات)…');
+      let text = ''; try{ if(eqIsPdf(rec)) text = await eqPdfTextLayer(rec); }catch(e){}
+      const ara = await eq50Arabic(rec, t=>eqStatus('eqOrdFileStatus', `بقرا ${t}…`));
+      const P = eq50Parse(text, ara);
+      eqCollectOrder();
+      const o = eqOrdCur; o.review = o.review || null;
+      const auto = eq50Apply(o, P, []);
+      ['from','to','qtyDays','qtyOT','works','contractor'].forEach(k=>{ if(auto.includes(k)){ eqSetVal('eqOrd_'+k, o[k]); const el = document.getElementById('eqOrd_'+k); if(el) el.classList.add('eq-auto'); } });
+      if(auto.includes('equipment')) eqRenderOrdEquip();
+      const s = eq50Summary(o);
+      eqStatus('eqOrdFileStatus', ['اتقرا الأمر — الخانات الصفرا اتملت من الملف، راجعها على صورة الأمر وبعدين «حفظ».', s, ...P.notes.map(n=>'⚠️ '+n)].filter(Boolean).join(' — '), P.notes.length ? 'err' : 'ok');
+    }catch(e){ console.warn(e); }
+    return r;
+  };
+  const b = document.getElementById('eqOrdRead');
+  if(b){ b.removeEventListener('click', _rf); b.addEventListener('click', ()=>eqReadOrderFile()); }
+}
+
+/* ---------- the orders list: tick several, delete them together ---------- */
+{
+  const _ro = eqRenderOrders;
+  eqRenderOrders = function(){
+    const r = _ro.apply(this, arguments);
+    try{
+      const box = document.getElementById('eqOrdList'), tb = box && box.querySelector('table.list'); if(!tb || !eqCanEdit()) return r;
+      const keep = new Set(window.eq50Sel || []);
+      const th = tb.querySelector('thead tr'); if(th && !th.querySelector('.eq50-all')) th.insertAdjacentHTML('afterbegin', '<th style="width:34px;"><input type="checkbox" class="eq50-all" title="تحديد الكل"></th>');
+      tb.querySelectorAll('tbody tr').forEach(tr=>{ const id = (tr.querySelector('.eq-ord-open')||{}).dataset?.id; if(!id || tr.querySelector('.eq50-cb')) return;
+        tr.insertAdjacentHTML('afterbegin', `<td><input type="checkbox" class="eq50-cb" data-id="${id}"${keep.has(id)?' checked':''}></td>`); });
+      let bar = document.getElementById('eq50Bar');
+      if(!bar){ bar = document.createElement('div'); bar.id = 'eq50Bar'; bar.className = 'row eq50-bar'; tb.insertAdjacentElement('beforebegin', bar); }
+      const sync = ()=>{
+        const ids = [...tb.querySelectorAll('.eq50-cb:checked')].map(x=>x.dataset.id); window.eq50Sel = ids;
+        const all = tb.querySelectorAll('.eq50-cb'), a = tb.querySelector('.eq50-all');
+        if(a){ a.checked = ids.length && ids.length===all.length; a.indeterminate = ids.length>0 && ids.length<all.length; }
+        bar.innerHTML = ids.length ? `<span><b>${ids.length}</b> أمر متعلّم عليه</span><button type="button" class="btn danger" id="eq50Del">🗑️ امسح المحدد (${ids.length})</button><button type="button" class="btn ghost" id="eq50None">إلغاء التحديد</button>` : '<span class="hint" style="margin:0;">علّم على الأوامر اللي عاوز تمسحها (المربع اللي جنب كل أمر، أو اللي فوق للكل).</span>';
+        const d = bar.querySelector('#eq50Del'); if(d) d.onclick = ()=>eq50DeleteMany(ids);
+        const n = bar.querySelector('#eq50None'); if(n) n.onclick = ()=>{ tb.querySelectorAll('.eq50-cb').forEach(x=>x.checked=false); sync(); };
+      };
+      tb.querySelectorAll('.eq50-cb').forEach(cb=>cb.addEventListener('change', sync));
+      const a = tb.querySelector('.eq50-all'); if(a) a.onchange = ()=>{ tb.querySelectorAll('.eq50-cb').forEach(x=>x.checked = a.checked); sync(); };
+      sync();
+    }catch(e){ console.warn(e); }
+    return r;
+  };
+}
+async function eq50DeleteMany(ids){
+  const O = ids.map(id=>eqOrders.find(x=>x.id===id)).filter(Boolean); if(!O.length) return;
+  const withInv = O.filter(o=>eqInvoices.some(i=>i.orderId===o.id)), go = O.filter(o=>!withInv.includes(o));
+  if(!go.length){ alert(`مفيش حاجة هتتمسح: ${withInv.map(o=>o.no||'—').join('، ')} عليهم مستخلصات.\nالأمر اللي عليه مستخلص بيتمسح لوحده من زرار «مسح» اللي جنبه (وهيقولك المستخلصات اللي هتتمسح معاه).`); return; }
+  const msg = `مسح ${go.length} أمر إسناد؟\n- ${go.map(o=>`${o.no||'—'} ${o.contractor?'('+o.contractor+')':''}`).join('\n- ')}`
+    + (withInv.length ? `\n\nمش هيتمسحوا (عليهم مستخلصات): ${withInv.map(o=>o.no||'—').join('، ')}` : '') + '\n\nالمسح مش بيرجع.';
+  if(!confirm(msg)) return;
+  for(const o of go){
+    if(o.fileId) await eqFileDel(o.fileId);
+    for(const p of o.pages||[]) await eqFileDel(p);
+  }
+  const del = new Set(go.map(o=>o.id));
+  eqOrders = eqOrders.filter(x=>!del.has(x.id));
+  await eqSave('eq-orders');
+  if(eqOrdCur && del.has(eqOrdCur.id)){ eqOrdCur = null; document.getElementById('eqOrdEditor').style.display = 'none'; }
+  window.eq50Sel = [];
+  eqRenderOrders();
+  eqStatus('eqOrdBulkStatus', `🗑️ اتمسح ${go.length} أمر إسناد.` + (withInv.length ? ` ومامسحتش ${withInv.map(o=>o.no||'—').join('، ')} عشان عليهم مستخلصات.` : ''), 'ok');
+}
+
+/* ---------- the review, when opening an order read from its file: the notes and the machines ---------- */
+{
+  const _oo = eqOpenOrder;
+  eqOpenOrder = function(id){
+    const r = _oo.apply(this, arguments);
+    try{
+      const o = id && eqOrders.find(x=>x.id===id);
+      if(o && o.review) setTimeout(()=>{   // after the review line of the upload module is written
+        const st = document.getElementById('eqOrdFileStatus'); if(!st || st.querySelector('.eq50-notes')) return;
+        const extra = [eq50Summary(o), ...(o.review.notes||[]).map(n=>'⚠️ '+n)].filter(Boolean);
+        if(extra.length){ const d = document.createElement('div'); d.className = 'eq50-notes'; d.innerHTML = extra.map(x=>`<div>${escapeHtml(x)}</div>`).join(''); st.appendChild(d); }
+        ['from','to','qtyDays','qtyOT','works','contractor'].forEach(k=>{ if((o.review.auto||[]).includes(k)){ const el = document.getElementById('eqOrd_'+k); if(el) el.classList.add('eq-auto'); } });
+      }, 0);
+    }catch(e){ console.warn(e); }
+    return r;
+  };
+}
+
+/* ---------- placing a time sheet on a machine of the order: model and chassis from the sheet ---------- */
+{
+  const _pl = eqTsPlace;
+  eqTsPlace = async function(id, orderId, eqId){
+    try{
+      const s = eqTsIn.find(x=>x.id===id), o = eqOrders.find(x=>x.id===orderId), e = o && (o.equipment||[]).find(x=>x.id===eqId);
+      if(s && e){
+        let ch = false;
+        if(!e.code && s.chassis){ e.code = s.chassis; ch = true; }
+        if(!e.model && s.model){ e.model = s.model; ch = true; }
+        if(!e.type && s.type){ e.type = s.type; ch = true; }
+        if(ch) await eqSave('eq-orders');
+      }
+    }catch(err){ console.warn(err); }
+    return _pl.apply(this, arguments);
+  };
+  // the order's own machines (read from the file, still without a chassis) come before «+ معدة جديدة»: the closest type is chosen
+  const key = s=>{ s = normName(String(s||'')); const nums = (s.match(/\d+/g)||[]).join(' '); const w = ['ونش','لودر','شوك','كلارك','فورك','كاوتش','جنزير','مان','كمبروسر','حفار','بلدوزر','جريدر','هراس','تريلا','كساح','سيار','اتوبيس','ميكروباص','نقل','جرار','مولد'].filter(k=>s.includes(k)); return {nums, w}; };
+  const score = (a, b)=>{ const A = key(a), B = key(b); let sc = 0; A.w.forEach(x=>{ if(B.w.includes(x)) sc += 2; }); A.nums.split(' ').filter(Boolean).forEach(n=>{ if(B.nums.split(' ').includes(n)) sc += 3; }); return sc; };
+  const _pd = eqTsPlaceDlg;
+  eqTsPlaceDlg = function(id){
+    const r = _pd.apply(this, arguments);
+    try{
+      const s = eqTsIn.find(x=>x.id===id), sel = document.getElementById('eqTsPlEq'), ord = document.getElementById('eqTsPlOrd');
+      if(!s || !sel || !ord) return r;
+      const pick = ()=>{
+        const o = eqOrders.find(x=>x.id===ord.value); if(!o) return;
+        const free = (o.equipment||[]).filter(e=>e.fromOrder && e.type && !e.code && !eqTsIn.some(t=>t.status==='placed' && t.eqId===e.id));   // only machines read from the order's file (not the «works» placeholder a saved order gets)
+        if(!free.length) return;
+        const best = free.map(e=>({e, sc:score(e.type, s.type)})).sort((a,b)=>b.sc-a.sc)[0];
+        if(best && sel.querySelector(`option[value="${best.e.id}"]`)) sel.value = best.e.id;
+      };
+      new MutationObserver(()=>setTimeout(pick, 0)).observe(sel, {childList:true}); setTimeout(pick, 0);
+    }catch(e){ console.warn(e); }
+    return r;
+  };
+}
+</script>
+<script id="pr49js">
+/* ===== 9 Dec — printing from a phone = printing from a computer =====
+   The papers are fitted to the page by measuring them on the screen. On a phone the screen is narrow, so a form
+   looked «too long» and was shrunk to half a page, a mirror page was squeezed under its cover, and the monthly
+   sheets came out a different size. Now, when you press print on a narrow screen, the page is laid out like a
+   1280px computer screen for the moment of printing (the fitting runs again on that layout), then it goes back
+   to the phone layout when you come back from the print screen. On a computer nothing changes. */
+(function(){
+  if(window.__pr49) return; window.__pr49 = true;
+  const DESK = 1280, NARROW = 1000;
+  const meta = ()=>document.querySelector('meta[name=viewport]');
+  const PHONE_VP = (meta() && meta().getAttribute('content')) || 'width=device-width, initial-scale=1.0';
+  const _print = window.print.bind(window);
+  let busy = false, wide = false, restoreArmed = false;
+  const frame = ()=>new Promise(r=>requestAnimationFrame(()=>r()));
+  const sleep = ms=>new Promise(r=>setTimeout(r, ms));
+  function refit(){
+    try{ if(typeof fitFormToPage==='function') fitFormToPage(); }catch(e){}
+    try{ if(typeof fitBatchToPage==='function') fitBatchToPage(); }catch(e){}
+    try{ const ov = document.getElementById('mhOverlay'); if(ov && getComputedStyle(ov).display!=='none' && typeof mhFitChunks==='function') mhFitChunks(); }catch(e){}
+    try{ if(typeof xpFixWraps==='function') document.querySelectorAll('#hafzaArea, #eqHzArea').forEach(a=>{ if(a.querySelector('.xp-sheet')) xpFixWraps(a); }); }catch(e){}
+  }
+  function goWide(){ const m = meta(); if(!m) return false; m.setAttribute('content', `width=${DESK}, initial-scale=${(innerWidth/DESK).toFixed(4)}`); document.documentElement.classList.add('pr49-wide'); wide = true; return true; }
+  function goBack(){ if(!wide) return; const m = meta(); if(m) m.setAttribute('content', PHONE_VP); document.documentElement.classList.remove('pr49-wide'); wide = false; restoreArmed = false;
+    // the screen is a phone again: the on-screen papers get their phone fitting back
+    setTimeout(()=>{ try{ const ov = document.getElementById('mhOverlay'); if(ov && getComputedStyle(ov).display!=='none' && typeof mhFitChunks==='function') mhFitChunks(); }catch(e){} }, 120);
+  }
+  // back to the phone layout once you are back from the print screen (a touch, or the page shown again),
+  // never in the middle of printing
+  function armRestore(){
+    if(restoreArmed) return; restoreArmed = true;
+    const t0 = Date.now();
+    const back = ()=>{ if(Date.now() - t0 < 1200) return; ['touchstart','pointerdown','keydown','focus'].forEach(ev=>window.removeEventListener(ev, back, true)); document.removeEventListener('visibilitychange', vis); goBack(); };
+    const vis = ()=>{ if(document.visibilityState==='visible') setTimeout(back, 1300); };
+    ['touchstart','pointerdown','keydown','focus'].forEach(ev=>window.addEventListener(ev, back, true));
+    document.addEventListener('visibilitychange', vis);
+  }
+  window.print = function(){
+    if(busy) return;
+    if(Math.min(innerWidth, document.documentElement.clientWidth) > NARROW && !wide) return _print();
+    busy = true;
+    (async ()=>{
+      try{
+        if(!wide) goWide();
+        await frame(); await frame();
+        if(document.fonts && document.fonts.ready){ try{ await document.fonts.ready; }catch(e){} }
+        await sleep(150); refit(); await frame(); await sleep(60); refit();
+        _print();
+      } finally { busy = false; armRestore(); }
+    })();
+  };
+  window.pr49 = {goWide, goBack, state:()=>({wide, busy})};
+})();
+</script>
+<script id="nav49js">
+/* ===== 9 Dec — the phone's back button (the browser's back too) =====
+   • a window / the side menu / the filter is open  → back closes it (its own ✕ / إلغاء button), the page stays
+   • otherwise                                     → back goes to the page you were on before
+   • on the first page                              → «دوس رجوع تاني عشان تخرج»; a 2nd press within 2 seconds leaves.
+     If you don't press again, the next back will not leave by surprise. */
+(function(){
+  if(window.__nav49) return; window.__nav49 = true;
+  const LAYERS = '.mh-inc-pop, .eq-viewer, .mg-modal, .ext-search, #crOverlay, .perm-modal, #ecrOverlay, #awOverlay, #mhOverlay, .mh-rvw, #eqTsRepOv';
+  let cur = null, ready = false, internal = false, atBase = false, baseT = 0, exitTry = 0;
+  const panelNow = ()=>{ const p = document.querySelector('main .panel.active'); return p ? p.id.replace(/^panel-/, '') : null; };
+  const shown = e=>{ if(!e || !e.isConnected) return false; const cs = getComputedStyle(e); if(cs.display==='none' || cs.visibility==='hidden' || +cs.opacity===0) return false; const r = e.getBoundingClientRect(); return r.width>0 && r.height>0; };
+  function topLayer(){
+    const L = [...document.querySelectorAll(LAYERS)].filter(shown);
+    if(!L.length) return null;
+    const z = e=>{ const v = parseInt(getComputedStyle(e).zIndex, 10); return isNaN(v) ? 0 : v; };
+    return L.sort((a,b)=> z(a)-z(b) || (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)).pop();
+  }
+  const clean = t=>String(t||'').replace(/\s+/g,' ').trim().replace(/^[✕×✖←→↩⟵\s]+/, '');
+  function closeTop(){
+    if(document.body.classList.contains('ui-nav-open')){ document.body.classList.remove('ui-nav-open'); return true; }
+    const L = topLayer(); if(!L) return false;
+    const B = [...L.querySelectorAll('button, [role=button], a.close, .x')].filter(shown).filter(b=>!b.disabled);
+    const pick = B.find(b=>/^[✕×✖xX]$/.test(String(b.textContent).trim()))
+      || B.find(b=>b.matches('[data-close], .close, .x, .mg-close, .eq-viewer-close, .mh-inc-no, [aria-label*="close" i], [title*="إغلاق"], [title*="اقفل"], [title*="قفل"]'))
+      || B.find(b=>/^(إغلاق|اغلاق|اقفل|قفل|إلغاء|الغاء|رجوع|لا\b|مش دلوقتي|خروج)/.test(clean(b.textContent)));
+    if(pick) pick.click();
+    else document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', code:'Escape', keyCode:27, bubbles:true}));
+    if(shown(L) && L.matches('.mh-inc-pop')) L.remove();
+    return true;   // the press is used up either way: a page never changes under an open window
+  }
+  function push(p){ try{ history.pushState({sw49:1, p}, ''); }catch(e){} atBase = false; clearTimeout(baseT); }
+  function start(){
+    if(ready) return; cur = panelNow(); if(!cur) return;
+    ready = true;
+    try{ history.replaceState({sw49base:1, p:cur}, ''); }catch(e){}
+    push(cur);
+  }
+  // every page change you make = one step back
+  const orig = window.switchTab;
+  if(typeof orig === 'function'){
+    window.switchTab = function(p){
+      const r = orig.apply(this, arguments);
+      if(!ready){ start(); return r; }
+      if(!internal && p && p !== cur){ cur = p; push(p); }
+      else if(internal) cur = p;
+      return r;
+    };
+  }
+  window.addEventListener('popstate', e=>{
+    if(!ready) return;
+    const st = e.state || {};
+    if(closeTop()){ push(cur); return; }
+    if(st.sw49 && st.p){
+      if(st.p !== cur){
+        const b = document.querySelector(`nav.tabs .tab-btn[data-panel="${st.p}"]`);
+        internal = true; try{ if(b) b.click(); else switchTab(st.p); } finally{ internal = false; }
+        cur = st.p; window.scrollTo(0, 0);
+      }
+      return;
+    }
+    // the first page: the next press leaves (within 2 seconds); otherwise we stay
+    const now = Date.now();
+    exitTry = now; atBase = true;
+    if(typeof uiToast === 'function') uiToast('دوس رجوع تاني عشان تخرج من البرنامج', '', 2000);
+    clearTimeout(baseT);
+    baseT = setTimeout(()=>{ if(atBase) push(cur); }, 2000);
+  });
+  // start once the program is open (after the login)
+  const tick = setInterval(()=>{ const app = document.getElementById('appRoot'); if(app && app.style.display!=='none' && panelNow()){ start(); if(ready) clearInterval(tick); } }, 400);
+  window.nav49 = {closeTop, topLayer, state:()=>({cur, ready, atBase})};
+})();
+</script>
+<style id="rv48css">/* full review (8 Dec 2026) — dark mode only, screen only: places where light text sat on a light box
+   (or dark text on a dark box). Light mode and every printed paper are untouched. */
+@media screen{
+  /* red «حذف / مسح» buttons: dark red on navy (2.2:1) → lighter red */
+  html body.theme-dark button.btn.danger, html body.look-v3.theme-dark .panel button.btn.danger{color:#FF9C8E !important;border-color:#E06A5A !important;}
+  body.theme-dark.look-act button.btn.danger{color:#fff !important;}
+  /* البصمة / الشئون: the «ملف البصمة / ملف الشئون» box and the Friday / changed rows were light with light text (1.2:1) */
+  body.theme-dark .dv-file{background:#1B2A3D !important;border:1px solid #2C3E57;}
+  body.theme-dark .dv-file span[style*="color"]{color:#AEB9C7 !important;}
+  body.theme-dark .dv-tbl tr.fri td{background:#22324A !important;}
+  body.theme-dark .dv-tbl tr.diff td{background:#3A2F1A !important;}
+  body.theme-dark .dv-tbl td span[style*="color"], body.theme-dark .dv-tbl td[style*="color"]{color:#AEB9C7 !important;}
+  /* المطابقة: the «🛻 ورق المأموريات» box (inline light background) and the red warning rows (dark red on dark red, 1.6:1) */
+  body.theme-dark #drvLocalBox{background:#1E3027 !important;border-color:#2F5A44 !important;color:#E6E1D6 !important;}
+  body.theme-dark #drvLocalBox span[style*="A8442A"]{color:#FF9C8E !important;}
+  body.theme-dark #drvLocalBox span[style*="2E7D4F"]{color:#7FD1A0 !important;}
+  body.theme-dark .flag-row td, body.theme-dark .flag-row td *{color:#F5C2B3 !important;}
+  body.theme-dark [style*="#7A2E17"], body.theme-dark [style*="#7A2E17"] *:not([style*="color"]){color:#F5C2B3 !important;}
+  /* خطابات المستخلص: the small toolbar buttons (font size −/+) were white text on white */
+  body.theme-dark button.dl-tb, body.theme-dark button.eq-tb{color:#1B2E2E !important;}
+  /* صرف المهمات — الإحصائيات: the grey labels under the big numbers (2.3:1) */
+  body.theme-dark .mh-tile span{color:#C2CAD6 !important;}
+
+  /* small labels that were too faint on navy: الرئيسية tiles, the letters' tabs, the red «N تعارض» counter */
+  body.theme-dark .hm-st span{color:#A9B4C3 !important;}
+  body.theme-dark .eq-lettabs button.dl-lt:not(.active), body.theme-dark button.eq-lt:not(.active), body.theme-dark button.eq-st:not(.active){color:#AEB9C7 !important;}
+  body.theme-dark .badge-count{background:#C9473B !important;color:#fff !important;}
+  /* generated from the review scan: light chips / boxes keep their light colour and get dark text in dark mode */
+  html body.theme-dark .eq-daygrid tr.fri td{background-color:#F7F3EA !important;color:#1B2E2E !important;}
+  html body.theme-dark .td-banner.bad{background-color:#FDECEA !important;color:#1B2E2E !important;}
+  html body.theme-dark .td-st{background-color:#EEE !important;color:#1B2E2E !important;}
+  html body.theme-dark .td-st.on{background-color:#E3F4E6 !important;color:#1B2E2E !important;}
+  html body.theme-dark .td-st.soon{background-color:#E6EEF8 !important;color:#1B2E2E !important;}
+  html body.theme-dark .td-st.old{background-color:#F1EFEA !important;color:#1B2E2E !important;}
+  html body.theme-dark .aw-pill.ok{background-color:#E3F4E6 !important;color:#1B2E2E !important;}
+  html body.theme-dark .aw-pill.warn{background-color:#FFF3D6 !important;color:#1B2E2E !important;}
+  html body.theme-dark .aw-pill.bad{background-color:#FDECEA !important;color:#1B2E2E !important;}
+  html body.theme-dark .aw-raw{background-color:#F6F7F9 !important;color:#1B2E2E !important;}
+  html body.theme-dark .aw-q{background-color:#FFF8E5 !important;color:#1B2E2E !important;}
+  html body.theme-dark .aw-cond.bad{background-color:#FFF7F6 !important;color:#1B2E2E !important;}
+  html body.theme-dark .aw-gh{background-color:#F3F5F8 !important;color:#1B2E2E !important;}
+  html body.theme-dark .aw-r.bad{background-color:#FFF5F4 !important;color:#1B2E2E !important;}
+  html body.theme-dark .aw-r.warn{background-color:#FFFBEF !important;color:#1B2E2E !important;}
+  html body.theme-dark .eq-tsprev th{background-color:#F3F5F8 !important;color:#1B2E2E !important;}
+  html body.theme-dark .mh-drop{background-color:#FAFBFC !important;color:#1B2E2E !important;}
+  html body.theme-dark .mh-log tr.mh-rev td{background-color:#FFFBEF !important;color:#1B2E2E !important;}
+  html body.theme-dark .mh-rv{background-color:#FFFCF3 !important;color:#1B2E2E !important;}
+  html body.theme-dark .hm-sync{background-color:#EEF1F5 !important;color:#1B2E2E !important;}
+  html body.theme-dark .hm-sync.ok{background-color:#E3F4E6 !important;color:#1B2E2E !important;}
+  html body.theme-dark .hm-sync.warn{background-color:#FFF3D6 !important;color:#1B2E2E !important;}
+  html body.theme-dark .hm-chip.ok{background-color:#E3F4E6 !important;color:#1B2E2E !important;}
+  html body.theme-dark .hm-chip.no{background-color:#FDECEA !important;color:#1B2E2E !important;}
+  html body.theme-dark .hm-a-sys{background-color:#EEF1F5 !important;color:#1B2E2E !important;}
+  html body.theme-dark .hm-a-sys.drv{background-color:#E4F2EE !important;color:#1B2E2E !important;}
+  html body.theme-dark .hm-a-sys.eq{background-color:#FBEEDD !important;color:#1B2E2E !important;}
+  html body.theme-dark .hm-a-sys.mh{background-color:#EFE9F8 !important;color:#1B2E2E !important;}
+  html body.theme-dark .mh-tile.bad{background-color:#FDECEA !important;color:#1B2E2E !important;}
+  html body.theme-dark .mh-totrow td{background-color:#F6ECDB !important;color:#1B2E2E !important;}
+  html body.theme-dark .mh-bulk{background-color:#FFF8E5 !important;color:#1B2E2E !important;}
+  html body.theme-dark .mh-view{background-color:#fff !important;color:#1B2E2E !important;}
+  html body.theme-dark .mh-pendbar{background-color:#FFF6DD !important;color:#1B2E2E !important;}
+  html body.theme-dark .mh-rvw{background-color:#EEF1F6 !important;color:#1B2E2E !important;}
+  html body.theme-dark .mh-rvw-doc{background-color:#fff !important;color:#1B2E2E !important;}
+  html body.theme-dark .mh-rvw-data{background-color:#fff !important;color:#1B2E2E !important;}
+  html body.theme-dark .mh-rvw-f div{background-color:#F6F8FB !important;color:#1B2E2E !important;}
+  html body.theme-dark .mh-mx2 tr.mh-tot td{background-color:#F6ECDB !important;color:#1B2E2E !important;}
+  html body.theme-dark .ts-banner{background-color:#E8F3FF !important;color:#1B2E2E !important;}
+  html body.theme-dark .ts-rv td.u{background-color:#F1F7EE !important;color:#1B2E2E !important;}
+  html body.theme-dark .ts-rv tr.flag td.u{background-color:#FFE9C7 !important;color:#1B2E2E !important;}
+  html body.theme-dark .ts-raw{background-color:#F6F8FB !important;color:#1B2E2E !important;}
+  html body.theme-dark .ts-pl-warn{background-color:#FFF6DD !important;color:#1B2E2E !important;}
+  html body.theme-dark .mh-ex-list tr.off td{background-color:#FDECEC !important;color:#1B2E2E !important;}
+  html body.theme-dark .mh-pr-from{background-color:#F6F8FB !important;color:#1B2E2E !important;}
+  html body.theme-dark .mh-brain{background-color:#EEE8FF !important;color:#1B2E2E !important;}
+  html body.theme-dark .mh-brain-box{background-color:#F5F1FF !important;color:#1B2E2E !important;}
+  html body.theme-dark .dv-side > div{background-color:#F6F8FB !important;color:#1B2E2E !important;}
+  html body.theme-dark .dl-err-box{background-color:#FDF0EC !important;color:#1B2E2E !important;}
+  html body.theme-dark table.mh-shape thead th{background-color:#DDEBF7 !important;color:#1B2E2E !important;}
+  html body.theme-dark table.mh-shape td.pr{background-color:#DDEBF7 !important;color:#1B2E2E !important;}
+  html body.theme-dark .mh-mo-tiles .stat{background-color:#F6F8FB !important;color:#1B2E2E !important;}
+  html body.theme-dark .mh-bar{background-color:#EEF1F5 !important;color:#1B2E2E !important;}
+  html body.theme-dark .mh-cust tr.mh-ret td{background-color:#F7FAF7 !important;color:#1B2E2E !important;}
+  html body.theme-dark .ts-rv tr.ts-edited td.u{background-color:#E6F0FB !important;color:#1B2E2E !important;}
+  html body.theme-dark .mh-inc-btn.on{background-color:#FFF6E3 !important;color:#1B2E2E !important;}
+  /* hover on a light-only colour turned the row light with light text */
+  html body.theme-dark :is(.hre-chip:hover, .mh-mx2 tbody tr:hover td, .mh-rtab:hover, .rep-undo:hover, table.list tr:hover){background-color:rgba(232,190,106,.14) !important;}
+}
+</style>
 <style id="pwa47css">/* the sign-in screen on a phone (8 Dec): the brand is a short band on top, the form full width under it
    (the 860px rule was beaten by «body #authGate.pro-gate», so the two columns stayed side by side and cut the form) */
 @media screen and (max-width:860px){
@@ -19889,14 +20404,35 @@ function mhIncDlg(anchor){
   /* the closed side menu sat just past the right edge and its shadow showed as a grey strip there */
   body:not(.ui-nav-open) nav.tabs{box-shadow:none !important;}
 }
+
+/* full review (8 Dec), phone only:
+   1) on the drivers pages the «شهر المطابقة» picker was a 5th item in the top bar and fell off the left edge
+      → it gets its own full-width row under the bar (same picker, same behaviour);
+   2) the paper previews (حافظة التسليم, خطابات المستخلص, …) are A4 wide and were cut on both sides
+      → their box scrolls sideways with the finger. Printing is untouched (screen rules only). */
+@media screen and (max-width:820px){
+  html body header.app, html body.look-act header.app{flex-wrap:wrap !important;row-gap:8px;height:auto !important;min-height:60px;padding-top:9px !important;padding-bottom:9px !important;padding-left:10px !important;padding-right:10px !important;}
+  html body header.app .month-box.pro-month{order:99;flex:1 1 100% !important;display:flex;align-items:center;gap:8px;}
+  html body header.app .month-box.pro-month label{display:block !important;color:#C9D4E3;font-size:12.5px;white-space:nowrap;margin:0 !important;}
+  html body header.app .month-box.pro-month input{flex:1;min-width:0;width:auto !important;}
+  html body.pro-on-eq header.app .month-box.pro-month{display:none !important;}
+  /* a select as wide as its longest name (المشرف in «بحث وتقارير») stuck out of its card */
+  main select{max-width:100% !important;}
+  main .field > select{min-width:0 !important;width:100% !important;}
+  main [id$=Area]:not(:empty), main .eq-letter-wrap{overflow-x:auto !important;-webkit-overflow-scrolling:touch;max-width:100%;}
+}
 @media screen and (max-width:360px){
   html body header.app, html body header.app .pro-right{gap:4px !important;}
-  html body header.app{padding-left:6px !important;padding-right:6px !important;}
+  html body header.app, html body.look-act header.app{padding-left:6px !important;padding-right:6px !important;}
   html body header.app .pro-icons{padding:2px !important;}
   html body header.app .pro-icons button.pro-x{width:32px !important;min-width:0 !important;padding:0 !important;}
   html body header.app button.pro-search{width:36px !important;min-width:0 !important;padding:0 !important;justify-content:center !important;}
   html body.look-act header.app #globalSaveBtn.pro-save, html body header.app #globalSaveBtn.pro-save{padding:0 9px !important;}
   html body.look-act header.app .pro-user-btn, html body header.app .pro-user-btn{padding:0 4px !important;}
+}
+/* very narrow phones (≤340px): the moon button leaves the bar (the same switch is in الإعدادات ← شكل البرنامج ← الألوان) */
+@media screen and (max-width:340px){
+  html body header.app #uiThemeBtn{display:none !important;}
 }
 </style>
 <script id="pwa47js">
@@ -19962,31 +20498,43 @@ const eqOrdNoKey = s=>String(s||'').replace(/\s/g,'').replace(/[\\]/g,'/');
 async function eqOrdBulk(files){
   files = [...files].filter(f=>/\.pdf$/i.test(f.name) || /^image\//.test(f.type)); if(!files.length) return;
   const st = id=>document.getElementById(id);
-  const out = {add:[], dup:[], bad:[]};
+  const out = {add:[], dup:[], dupDiff:[], bad:[]};
   for(let k=0;k<files.length;k++){
     const f = files[k], head = `(${k+1} من ${files.length}) «${f.name}»`;
     eqStatus('eqOrdBulkStatus', `${head} — برفعه…`);
     try{
       const o = eqNewOrder(); o.fileId = await eqFilePut(f, f.name);
-      let got = {}, pages = [];
-      try{ const rec = await eqFileGet(o.fileId); const r = await eqOrdReadRec(rec, t=>eqStatus('eqOrdBulkStatus', `${head} — بقرا ${t}…`)); pages = r.pages; got = eqParsePOText(r.text) || {}; }
+      let got = {}, pages = [], text = '', ara = '';
+      try{ const rec = await eqFileGet(o.fileId); const r = await eqOrdReadRec(rec, t=>eqStatus('eqOrdBulkStatus', `${head} — بقرا ${t}…`)); pages = r.pages; text = r.text; got = eqParsePOText(r.text) || {};
+        ara = await eq50Arabic(rec, t=>eqStatus('eqOrdBulkStatus', `${head} — بقرا ${t}…`)); }
       catch(e){ out.bad.push(`${f.name} (مقدرتش أقراه — اتحفظ فاضي تكمّله بإيدك)`); }
-      if(got.no && eqOrders.some(x=>eqOrdNoKey(x.no)===eqOrdNoKey(got.no))){
-        await eqFileDel(o.fileId); for(const p of pages) await eqFileDel(p);
-        out.dup.push(`${f.name} ← أمر ${got.no} متسجل قبل كده`); continue;
+      // 9 Dec: a number already in the program is skipped only when it really is the same order (same PO and value);
+      // a different PO / value with the same number = probably a misread number → it is added, with a note
+      let dupNote = '';
+      const same = got.no && eqOrders.find(x=>eqOrdNoKey(x.no)===eqOrdNoKey(got.no));
+      if(same){
+        const dPo = !!(got.po && same.po && got.po!==same.po), dVal = !!(got.total && same.totalValue && Math.abs(parseFloat(got.total) - (eqNum(same.totalValue)||0)) > 0.01);
+        if(!dPo && !dVal){
+          await eqFileDel(o.fileId); for(const p of pages) await eqFileDel(p);
+          out.dup.push(`${f.name} ← نفس أمر ${got.no} (${same.contractor||'مقاول مش مكتوب'}${same.po?`، PO ${same.po}`:''}) المتسجل قبل كده`); continue;
+        }
+        dupNote = `رقم الأمر ${got.no} اتقرا زي أمر موجود (${same.contractor||'—'}) بس ${[dPo?'الـPO':'', dVal?'القيمة':''].filter(Boolean).join(' و')} مختلف — راجع رقم الأمر على الصورة.`;
+        out.dupDiff.push(`${f.name} (${got.no})`);
       }
       o.pages = pages; const auto = [];
       Object.entries(EQ_ORD_AUTO).forEach(([k, f2])=>{ if(got[k]){ o[f2] = got[k]; auto.push(k); } });
       if(got.vendor){ const c = eqContractors.find(x=>x.vendor===got.vendor); if(c){ o.contractor = c.name; o.contractorId = c.id; auto.push('contractor'); } }
       o.equipment = [];
-      o.review = {file:f.name, at:Date.now(), auto};
+      o.review = {file:f.name, at:Date.now(), auto, notes: dupNote ? [dupNote] : []};
+      try{ const P = eq50Parse(text, ara); eq50Apply(o, P, auto, true); o.review.notes.push(...P.notes); }catch(e){ console.warn(e); }
       eqOrders.push(o); await eqSave('eq-orders');
       out.add.push(o);
     }catch(e){ out.bad.push(`${f.name}: ${e && e.message || e}`); }
     eqRenderOrders();
   }
   const msg = [`✓ اترفع ${out.add.length} أمر إسناد — كلهم عليهم «محتاج مراجعة».`];
-  if(out.dup.length) msg.push(`اتخطّى ${out.dup.length} (متسجلين قبل كده): ${out.dup.join('، ')}`);
+  if(out.dup.length) msg.push(`اتخطّى ${out.dup.length} — نفس الأمر متسجل قبل كده (نفس الرقم والـPO والقيمة، يعني ملف مكرر أو أمر رفعته قبل كده): ${out.dup.join('، ')}`);
+  if(out.dupDiff.length) msg.push(`⚠️ ${out.dupDiff.length} رقمهم زي أوامر موجودة بس بياناتهم مختلفة — اترفعوا وعليهم تنبيه راجع الرقم: ${out.dupDiff.join('، ')}`);
   if(out.bad.length) msg.push(`⚠️ ${out.bad.join('، ')}`);
   eqStatus('eqOrdBulkStatus', msg.join(' — '), out.add.length ? 'ok' : 'err');
   eqRenderOrders();
@@ -20069,7 +20617,7 @@ eqOrdBulkWire();
         if(!sel.querySelector('option[value="__new"]')) sel.insertAdjacentHTML('beforeend', `<option value="__new">${escapeHtml(lab)}</option>`);
         const o = eqOrders.find(x=>x.id===ord.value);
         // an order with no real machine yet (read from its file, or only the default one): the new one is the choice
-        if(o && !(o.equipment||[]).some(e=>e.code || e.operator || eqTsIn.some(t=>t.status==='placed' && t.eqId===e.id))) sel.value = '__new';
+        if(o && !(o.equipment||[]).some(e=>e.code || e.operator || e.fromOrder || eqTsIn.some(t=>t.status==='placed' && t.eqId===e.id))) sel.value = '__new';   // (9 Dec: machines read from the order's file come first)
       };
       new MutationObserver(add).observe(sel, {childList:true}); add();
       go.addEventListener('click', ev=>{   // runs before the dialog's own «سكّن» (capture), and without waiting: the choice is set first
