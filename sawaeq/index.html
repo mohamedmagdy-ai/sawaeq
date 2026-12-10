@@ -6138,7 +6138,9 @@ async function rememberContractor(){
   let c = contractors.find(x=>normName(x.name)===key);
   const isNew = !c;
   if(isNew){ c = {name}; contractors.push(c); }
-  Object.assign(c, {vendor:(deliveryDraft.B3||'').trim(), works:(deliveryDraft.B13||'').trim(), lastUsed:Date.now()});
+  const v0 = (deliveryDraft.B3||'').trim(), w0 = (deliveryDraft.B13||'').trim();
+  if(!isNew && (c.vendor||'')===v0 && (c.works||'')===w0){ c.lastUsed = Date.now(); return; }   // nothing new: the order of the list only
+  Object.assign(c, {vendor:v0, works:w0, lastUsed:Date.now()});
   await storageSet('contractors', contractors);
   if(isNew){ const st=document.getElementById('hzStatus'); st.textContent=`اتسجل المقاول "${name}" برقم الفيندور ${c.vendor||'—'} — هتلاقيه في القائمة المرة الجاية.`; st.className='status-line ok'; }
 }
@@ -10905,8 +10907,13 @@ function anPartsOn(){ try{ return UI_PREF.get('parts', 'on')!=='off'; }catch(e){
 function anSwitcher(panelId){
   const panel = document.getElementById(panelId), cfg = AN_SWITCH[panelId]; if(!panel) return;
   if(!anPartsOn()){ const b0 = panel.querySelector(':scope > .an-bar'); if(b0) b0.remove(); panel.classList.remove('an-switched'); panel.querySelectorAll(':scope > .card.an-hidden').forEach(c=>c.classList.remove('an-hidden')); return; }
-  const cards = [...panel.querySelectorAll(':scope > .card')].filter(c=>c.querySelector(':scope > h2') && c.id!=='mirrorAreaTitle' && !c.classList.contains('an-keep') && !c.classList.contains('perm-hide') && c.id!=='permNote');
-  if(cards.length < 2) return;
+  let cards = [...panel.querySelectorAll(':scope > .card')].filter(c=>c.querySelector(':scope > h2') && c.id!=='mirrorAreaTitle' && !c.classList.contains('an-keep') && !c.classList.contains('perm-hide') && !c.classList.contains('perm-gone') && c.id!=='permNote');
+  if(panelId==='panel-settings'){
+    try{ if(typeof navTagSettings==='function') navTagSettings(); }catch(e){}
+    const v = document.body.dataset.setv;
+    if(v==='eq') cards = cards.filter(c=>c.classList.contains('set-eq')); else if(v==='gen') cards = cards.filter(c=>!c.classList.contains('set-eq'));
+  }
+  if(cards.length < 2){ const b0 = panel.querySelector(':scope > .an-bar'); if(b0) b0.remove(); cards.forEach(c=>c.classList.remove('an-hidden')); return; }
   panel.classList.add('an-switched');
   let bar = panel.querySelector(':scope > .an-bar');
   if(!bar){ bar = document.createElement('div'); bar.className = 'an-bar no-print'; panel.insertBefore(bar, panel.firstChild); }
@@ -10934,6 +10941,8 @@ function anInit(){
   if(mb) new MutationObserver(()=>{ if(/تعديل/.test(mb.textContent)){ const p = document.getElementById('panel-missions'); if(p && p._anShow) p._anShow(/إضافة مأمورية/); } }).observe(mb, {childList:true, characterData:true, subtree:true});
   // settings get more cards later (online, timing…): rebuild its buttons when that happens
   const ps = document.getElementById('panel-settings');
+  // switching عام ↔ المواعيد (or another part) → the buttons of that part
+  if(!document.body._anSetv){ document.body._anSetv = new MutationObserver(()=>setTimeout(()=>anSwitcher('panel-settings'), 0)); document.body._anSetv.observe(document.body, {attributes:true, attributeFilter:['data-setv']}); }
   if(ps && !ps._anObs){ let t = null; ps._anObs = new MutationObserver(()=>{ clearTimeout(t); t = setTimeout(()=>anSwitcher('panel-settings'), 60); }); ps._anObs.observe(ps, {childList:true}); }
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', ()=>setTimeout(anInit, 0)); else setTimeout(anInit, 0);
@@ -17994,9 +18003,10 @@ function mhLimitHits(m){
     const max = +r.max; if(!(max>0) || !r.name) return;
     const match = it=>{ if(!r.item) return true; if(r.item.startsWith('g:')) return mhGroupOf(it.spec)===r.item.slice(2); return mhCodeKey(it.code)===mhCodeKey(r.item) || mhLow(it.spec).includes(mhLow(r.item)); };
     let q = 0;
-    if(r.who==='person') V.filter(v=>v.person===r.name).forEach(v=>v.items.forEach(it=>{ if(match(it)) q += +it.qty||0; }));
-    else L.filter(x=>x.v.project===r.name).forEach(x=>{ if(match(x.it)) q += +x.it.qty||0; });
-    if(q > max) R.push({r, q});
+    const ids = new Set();
+    if(r.who==='person') V.filter(v=>v.person===r.name).forEach(v=>v.items.forEach(it=>{ if(match(it)){ q += +it.qty||0; ids.add(v.id); } }));
+    else L.filter(x=>x.v.project===r.name).forEach(x=>{ if(match(x.it)){ q += +x.it.qty||0; ids.add(x.v.id); } });
+    if(q > max) R.push({r, q, ids:[...ids]});
   });
   return R;
 }
@@ -20013,6 +20023,243 @@ function mhIncDlg(anchor){
     return o; };
 }
 </script>
+<style id="mh56css">/* 9 Dec (mh56): «قبل الاعتماد» → buttons that take you to the spot */
+.mh56-acts{display:inline-flex;flex-wrap:wrap;gap:6px;margin-inline-start:8px;vertical-align:middle;}
+.mh56-acts .btn{padding:2px 10px;font-size:12.5px;min-height:0;line-height:1.6;}
+.mh56-box{max-width:980px;}
+.mh56-hd{display:flex;align-items:flex-start;gap:10px;justify-content:space-between;}
+.mh56-hd h2{font-size:17px;}
+.mh56-t td{vertical-align:top;}
+.mh56-st{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;white-space:nowrap;}
+.mh56-st.pend{background:#FFF3D6;color:#7A4E00;} .mh56-st.post{background:#E3F4EA;color:#1C6B3E;}
+.mh56-rv{font-size:12px;color:#8A4B00;margin-top:3px;}
+.mh56-flash{animation:mh56f 2.2s ease;}
+@keyframes mh56f{0%,60%{box-shadow:0 0 0 3px #C9973A;}100%{box-shadow:none;}}
+body.theme-dark .mh56-st.pend{background:#3A2E12;color:#F0C978;} body.theme-dark .mh56-st.post{background:#16392A;color:#8FD9AE;}
+body.theme-dark .mh56-rv{color:#F0C978;}
+@media (max-width:640px){ .mh56-acts{display:flex;margin:6px 0 0;} .mh56-box{padding:14px;} }
+</style>
+<script id="mh56js">
+/* ===== 9 Dec (mh56): «🗓️ حصر الشهر» ← «✅ قبل الاعتماد»: every note takes you to the spot to fix it =====
+   Each note gets buttons:
+   - notes about vouchers (محتاجين مراجعة، من غير مشروع، رقم متكرر، مشروع أول مرة، تجاوز حد): «🔍 الأذونات» = a list
+     of exactly those vouchers, each opens in the review screen (to fix it), and «اعرضهم في أذونات الصرف» = the
+     vouchers page with the filters set. After a voucher is closed, the list and the notes are worked out again.
+   - «صنف من غير سعر» → «أسعار الأصناف» with «من غير سعر بس» ticked.
+   - «الصرف العام بيتقسم على» → the «الصرف العام» card. «مشروع أول مرة» → also «المشاريع» (a new name may be a
+     misspelling of an old project). «تجاوز حد» → also «حدود الصرف».
+   Nothing is calculated differently: the notes are the same, only the buttons are new.                    */
+const MH56 = {acts:[]};
+function mh56Btn(label, act){ MH56.acts.push(act); return ` <button type="button" class="btn ghost viewer-ok no-print mh56-go" data-a="${MH56.acts.length-1}">${label}</button>`; }
+{
+  const _c = mhMonthChecks;
+  mhMonthChecks = function(m){
+    const C = _c.apply(this, arguments);
+    try{
+      const V = mhV.filter(v=>mhMonthOf(v)===m), ids = a=>[...new Set(a.map(v=>v.id))];
+      let hits = null, hi = 0;
+      C.forEach(c=>{
+        let t = c.t || '', b = '';
+        if(/إذن محتاجين مراجعة/.test(t)){
+          const I = ids(V.filter(v=>v.review && v.review.length)); b = mh56Btn(`🔍 الأذونات (${I.length})`, {list:I, title:'أذونات محتاجة مراجعة', f:{m}});
+        } else if(/صنف من غير سعر/.test(t)){
+          b = mh56Btn('💲 حط الأسعار', {go:'prices'});
+        } else if(/إذن من غير مشروع/.test(t)){
+          const I = ids(V.filter(v=>!v.project || v.project==='—')); b = mh56Btn(`🔍 الأذونات (${I.length})`, {list:I, title:'أذونات من غير مشروع', f:{m, p:'—'}});
+        } else if(/^رقم إذن متكرر/.test(t)){
+          const keys = new Set(V.map(v=>mhResKey(v.resNo)).filter(Boolean));
+          const cnt = new Map(); mhV.forEach(v=>{ if(/^قديم-/.test(String(v.resNo))) return; const k = mhResKey(v.resNo); if(k && keys.has(k)) cnt.set(k, (cnt.get(k)||0)+1); });
+          const dupK = [...cnt].filter(([k,n])=>n>1).map(([k])=>k);
+          dupK.forEach(k=>{ const I = ids(mhV.filter(v=>mhResKey(v.resNo)===k && !/^قديم-/.test(String(v.resNo)))); const no = (mhV.find(v=>v.id===I[0])||{}).resNo || k;
+            b += mh56Btn(`🔍 ${escapeHtml(no)} (${I.length})`, {list:I, title:`رقم الإذن ${no} — متكرر`, dup:true, f:{q:no}}); });
+        } else if(/^مشاريع أول مرة تظهر/.test(t)){
+          const names = [...t.matchAll(/«([^»]+)»/g)].map(x=>x[1]);
+          names.forEach(p=>{ const I = ids(V.filter(v=>v.project===p || (v.project===MH_ALL && (v.share||[]).includes(p))));
+            b += mh56Btn(`🔍 أذونات «${escapeHtml(p)}» (${I.length})`, {list:I, title:`أذونات «${p}» في ${mhMonName(m)}`, f:{m, p}}); });
+          b += mh56Btn('📋 المشاريع', {go:'projects'});
+        } else if(/^الصرف العام بيتقسم على/.test(t)){
+          if(typeof mh58Manual==='function' && mh58Manual(m)) c.t = t = t + ' — ✋ متحدد بإيدك للشهر ده';
+          b = mh56Btn('✏️ حدد المشاريع للشهر ده', {go:'shareMonth', m}) + mh56Btn('📋 الإعداد العام', {go:'shared'});
+        } else if(/^تجاوز حد/.test(t)){
+          if(!hits) hits = mhLimitHits(m); const h = hits[hi++];
+          if(h){ const I = (h.ids||[]).slice(); b = mh56Btn(`🔍 الأذونات (${I.length})`, {list:I, title:t, f:h.r.who==='person' ? {m, w:h.r.name} : {m, p:h.r.name}}); }
+          b += mh56Btn('🚦 الحدود', {go:'limits'});
+        }
+        if(b){ c.t = (c.html ? c.t : escapeHtml(t)) + `<span class="mh56-acts">${b}</span>`; c.html = true; }
+      });
+    }catch(e){ console.warn('mh56', e); }
+    return C;
+  };
+}
+// the month page draws the notes again → the old buttons' actions are dropped
+{
+  const _r = mhMonthRender;
+  mhMonthRender = function(){ MH56.acts = []; return _r.apply(this, arguments); };
+}
+function mh56Open(panel, after){
+  const b = document.querySelector(`nav.tabs .tab-btn[data-panel="${panel}"]`); if(b) b.click();
+  document.body.classList.remove('ui-nav-open');
+  setTimeout(()=>{ try{ after && after(); }catch(e){ console.warn(e); } }, 200);
+}
+function mh56Flash(el){ if(!el) return; el.classList.remove('ui-folded', 'an-hidden'); const hd = document.querySelector('header.app'); window.scrollTo({top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - ((hd && hd.offsetHeight) || 0) - 12), behavior:'auto'}); el.classList.add('mh56-flash'); setTimeout(()=>el.classList.remove('mh56-flash'), 2200); }
+function mh56Go(a){
+  if(a.go==='prices') return mh56Open('mh-lists', ()=>{ const q = document.getElementById('mhPriceQ'), x = document.getElementById('mhPriceMissing');
+    if(q && q.value){ q.value = ''; q.dispatchEvent(new Event('input', {bubbles:true})); }
+    if(x && !x.checked){ x.checked = true; x.dispatchEvent(new Event('change', {bubbles:true})); }
+    mh56Flash(document.getElementById('mhPrices') && document.getElementById('mhPrices').closest('.card')); });
+  if(a.go==='projects') return mh56Open('mh-lists', ()=>mh56Flash(document.getElementById('mhProjects') && document.getElementById('mhProjects').closest('.card')));
+  if(a.go==='shared') return mh56Open('mh-lists', ()=>mh56Flash(document.getElementById('mhShared') && document.getElementById('mhShared').closest('.card')));
+  if(a.go==='limits') return mh56Open('mh-lists', ()=>mh56Flash(document.getElementById('mhExtras')));
+  if(a.go==='shareMonth') return mh58Pick(a.m);
+  if(a.list) return mh56List(a);
+}
+// the vouchers page with the filters of that note
+function mh56Filter(a){
+  const f = a.f || {}, list = a.list.map(id=>mhV.find(v=>v.id===id)).filter(Boolean);
+  mh56Close();
+  mh56Open('mh-vouchers', ()=>{
+    mhLogView = list.some(v=>!v.posted) ? 'pend' : 'post';
+    try{ mhRenderVouchers(); }catch(e){}
+    const set = (id, v)=>{ const s = document.getElementById(id); if(s) s.value = v||''; };
+    set('mhF_month', f.m); set('mhF_project', f.p); set('mhF_person', f.w); set('mhF_q', f.q);
+    mhLogLimit = 300; mhRenderVouchers();
+    const h = document.getElementById('mhLog'); if(h) h.scrollIntoView({behavior:'smooth', block:'start'});
+  });
+}
+function mh56Close(){ const o = document.getElementById('mh56Ov'); if(o) o.remove(); if(MH56.obs){ MH56.obs.disconnect(); MH56.obs = null; } }
+function mh56List(a){
+  mh56Close();
+  const ov = document.createElement('div'); ov.id = 'mh56Ov'; ov.className = 'mg-modal no-print';
+  const draw = ()=>{
+    const list = a.list.map(id=>mhV.find(v=>v.id===id)).filter(Boolean);
+    const st = v=>v.posted ? '<span class="mh56-st post">اترحّل</span>' : '<span class="mh56-st pend">مستني مراجعة وترحيل</span>';
+    const rv = v=>(v.review && v.review.length) ? `<div class="mh56-rv">⚠️ ${v.review.map(x=>escapeHtml(typeof x==='string' ? x : (x.t||x.msg||x.why||''))).filter(Boolean).join(' · ')}</div>` : '';
+    ov.innerHTML = `<div class="mg-box mh56-box"><div class="mh56-hd"><h2>${escapeHtml(a.title)}</h2><button type="button" class="btn ghost viewer-ok mh56-x" title="إغلاق">✕</button></div>
+      <p class="hint" style="margin:0 0 10px;">دوس «🔍 افتح» على الإذن، صلّحه، واقفله — القايمة والتنبيهات بتتحسب تاني لوحدها.${a.dup ? ' لو الإذن متسجل مرتين بالغلط امسح النسخة الزيادة، ولو رقم الحجز اتقرا غلط صلّحه.' : ''}</p>
+      ${list.length ? `<div style="overflow:auto;"><table class="list mh56-t"><thead><tr><th>رقم الحجز</th><th>تاريخ الطلب</th><th>المشرف</th><th>المشروع</th><th>الأصناف</th><th>الحالة</th><th></th></tr></thead><tbody>${
+        list.map(v=>`<tr><td class="mono"><b>${escapeHtml(v.resNo||'—')}</b></td><td class="mono">${escapeHtml(mhDmy(v.reqDate)||'—')}</td><td>${escapeHtml(v.person||'—')}</td><td>${escapeHtml(v.project===MH_ALL ? (typeof MH_ALL_NAME!=='undefined' ? MH_ALL_NAME : 'صرف عام') : (v.project||'بدون مشروع'))}</td><td class="mono">${v.items.length}</td><td>${st(v)}${rv(v)}</td>
+          <td><button type="button" class="btn viewer-ok mh56-open" data-id="${escapeHtml(v.id)}">🔍 افتح</button></td></tr>`).join('')}</tbody></table></div>`
+        : '<div class="mh-done">✔ مفيش أذونات فاضلة في التنبيه ده.</div>'}
+      <div class="row" style="margin-top:12px;"><button type="button" class="btn ghost viewer-ok mh56-flt">📥 اعرضهم في «أذونات الصرف»</button><span style="flex:1"></span><button type="button" class="btn ghost viewer-ok mh56-x2">إغلاق</button></div></div>`;
+    ov.querySelectorAll('.mh56-x, .mh56-x2').forEach(b=>b.onclick = mh56Close);
+    ov.querySelector('.mh56-flt').onclick = ()=>mh56Filter(a);
+    ov.querySelectorAll('.mh56-open').forEach(b=>b.onclick = ()=>mhRvOpen(b.dataset.id));
+  };
+  draw(); document.body.appendChild(ov);
+  ov.addEventListener('click', e=>{ if(e.target===ov) mh56Close(); });
+  // the review screen closed → the list and the month notes again
+  MH56.obs = new MutationObserver(muts=>{
+    if(muts.some(mu=>[...mu.removedNodes].some(n=>n.id==='mhRvw')) && document.getElementById('mh56Ov')){
+      draw();
+      try{ const act = document.querySelector('nav.tabs .tab-btn.active'); if(act && act.dataset.panel==='mh-month') mhMonthRender(); }catch(e){}
+    }
+  });
+  MH56.obs.observe(document.body, {childList:true});
+}
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && document.getElementById('mh56Ov') && !document.getElementById('mhRvw')) mh56Close(); });
+document.addEventListener('click', e=>{
+  const b = e.target.closest && e.target.closest('.mh56-go'); if(!b) return;
+  const a = MH56.acts[+b.dataset.a]; if(a){ e.preventDefault(); mh56Go(a); }
+});
+</script>
+<style id="mh58css">/* 10 Dec (mh58): مشاريع الصرف العام للشهر */
+.mh58-box{max-width:560px;}
+.mh58-list{display:flex;flex-direction:column;gap:2px;max-height:52vh;overflow:auto;border:1px solid #E3E0D8;border-radius:8px;padding:6px;}
+.mh58-list label{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;cursor:pointer;}
+.mh58-list label:hover{background:#F6F3EC;}
+.mh58-list label span{flex:1;font-weight:600;} .mh58-list small{color:#6B7480;font-size:12px;}
+.mh58-list small.mh58-auto{background:#E3F4EA;color:#1C6B3E;border-radius:999px;padding:1px 8px;}
+.mh58-warn{background:#FFF3D6;color:#7A4E00;border-radius:8px;padding:6px 10px;margin-bottom:8px;font-size:13px;}
+.mh58-man{background:#EAF0FA;color:#1F3B6B;border-radius:8px;padding:6px 10px;margin-bottom:8px;font-size:13px;}
+body.theme-dark .mh58-list{border-color:#3A4556;} body.theme-dark .mh58-list label:hover{background:#243042;}
+body.theme-dark .mh58-list small{color:#AAB4C3;} body.theme-dark .mh58-list small.mh58-auto{background:#16392A;color:#8FD9AE;}
+body.theme-dark .mh58-warn{background:#3A2E12;color:#F0C978;} body.theme-dark .mh58-man{background:#1E2B44;color:#BFD3F5;}
+</style>
+<script id="mh58js">
+/* ===== 10 Dec (mh58): الصرف العام — بالتساوي بأرقام صحيحة، والباقي للأكتر سحبًا + تحديد مشاريع الشهر بإيدك =====
+   المستخدم: «طبقها على المشاريع اللي ظاهرة في نفس الشهر بتاع تاريخ الإذن فقط … يقسم عليها الكمية بالتساوي أولًا أو لأقرب
+   رقم صحيح ثانيًا وآخر حاجة حسب كمية سحب المشروع … سيب اختيار إني أقدر أحدد المشاريع … أنا عاوز الاتنين: السستم يفهم
+   لوحده وأنا أبقى أحدد كنوع من أنواع المراجعة» — وبعد ما اتشرحله بمثال (10 جوانتي، أ سحب 40 وب 10 وج صفر ← 4/3/3): «تمام نفذ».
+   1) التقسيم (بدل قاعدة 7 ديسمبر: الحد الأدنى للي ماسحبش + الباقي بنسبة السحب):
+      - الكمية العامة للصنف في الشهر بتتقسم بالتساوي على مشاريع الشهر بوحدات صحيحة (قطعة، أو 25 للأقراص).
+      - الوحدات اللي متقسمتش بالتساوي: واحدة لكل مشروع بالترتيب من الأكتر سحبًا للصنف ده في الشهر (ولو متساويين: الأكتر صرفًا
+        في الشهر). ولو فيه كسر أقل من وحدة يروح للأكتر سحبًا.
+      - المجموع دايمًا = الكمية بالظبط.
+   2) المشاريع: البرنامج بيختار لوحده مشاريع شهر الإذن (زي ما هو). وفي «حصر الشهر» ← «✏️ حدد المشاريع للشهر ده» تعلّم/تشيل
+      بإيدك، ويتحفظ للشهر ده بس (`mhL.shareMonth[month]`)، و«↩ رجّع للتلقائي». الإذن المكتوب عليه مشاريع بالاسم («سايبم - ميليتا»)
+      بيفضل على مشاريعه.
+   3) اللي مبيتغيّرش: الشهر المعتمد، والشهر اللي اتطبق عليه «توزيع الشيت بتاعي» — توزيعهم محفوظ في الأذونات (`it.split`).
+      القاعدة الجديدة بتسري عليهم لو فكيت الاعتماد/رجّعت توزيع البرنامج.                                                        */
+mhPropAlloc = function(P, w, q, u, R){
+  R = R || {};
+  const n = P.length, part = P.map(()=>0); if(!n) return part;
+  const units = Math.floor(q/u + 1e-9), each = Math.floor(units/n);
+  part.forEach((x, i)=>{ part[i] = each*u; });
+  // who gets the units that did not divide equally: the one that drew the most of this item this month first
+  const order = P.map((p, i)=>i).sort((a,b)=>(w[b]||0)-(w[a]||0) || (R[P[b]]||0)-(R[P[a]]||0) || a-b);
+  let left = units - each*n;
+  for(const i of order){ if(left<=0) break; part[i] += u; left--; }
+  const rest = q - units*u;
+  if(rest > 1e-9) part[order[0]] += rest;
+  return part.map(x=>Math.round(x*1e6)/1e6);
+};
+// the projects of the month: chosen by hand for this month, or the program's own choice
+const MH58 = {};
+{
+  const _sl = mhShareList;
+  MH58.auto = function(month){ return _sl.call(this, month); };
+  mhShareList = function(month){
+    const man = month && mhL.shareMonth && mhL.shareMonth[month];
+    if(Array.isArray(man) && man.length){ const ok = man.filter(n=>mhL.projects.some(p=>p.name===n)); if(ok.length) return ok; }
+    return _sl.apply(this, arguments);
+  };
+}
+function mh58Manual(m){ const man = mhL.shareMonth && mhL.shareMonth[m]; return Array.isArray(man) && man.length ? man : null; }
+function mh58Close(){ const o = document.getElementById('mh58Ov'); if(o) o.remove(); }
+function mh58Pick(m){
+  mh58Close();
+  const auto = MH58.auto(m), cur = mhShareList(m), man = mh58Manual(m);
+  const cand = mhL.projects.filter(p=>mhProjActive(p, m) && !mhIsDeptProject(p.name)).map(p=>p.name);
+  cur.forEach(n=>{ if(!cand.includes(n)) cand.push(n); });
+  // how many vouchers of the month carry each project (the same way the program picks the month's projects: its own,
+  // written with others «سايبم - ميليتا», or a general one written with names)
+  const cnt = {}, add = p=>{ if(p && p!=='—' && p!==MH_ALL) cnt[p] = (cnt[p]||0) + 1; };
+  mhV.forEach(v=>{ if(mhMonthOf(v)!==m) return;
+    if(v.project===MH_ALL){ if(v.share && v.share.length>=2) v.share.forEach(add); return; }
+    if(String(v.project||'').startsWith(MH_MULTI)){ v.project.slice(MH_MULTI.length).split('|').forEach(add); return; }
+    add(v.project); });
+  cand.sort((a,b)=>(auto.includes(b)?1:0)-(auto.includes(a)?1:0) || (cnt[b]||0)-(cnt[a]||0) || a.localeCompare(b,'ar'));
+  const fixed = mhClosed(m) ? 'الشهر ده معتمد: التوزيع المحفوظ فيه مش هيتغيّر لحد ما تفك الاعتماد وتعتمد تاني.'
+    : (mhL.sheetSplits && mhL.sheetSplits[m]) ? 'الشهر ده متوزّع زي الشيت بتاعك: اللي اتوزّع من الشيت مش هيتغيّر لحد ما ترجّع توزيع البرنامج.' : '';
+  const ov = document.createElement('div'); ov.id = 'mh58Ov'; ov.className = 'mg-modal no-print';
+  ov.innerHTML = `<div class="mg-box mh58-box"><div class="mh56-hd"><h2>مشاريع الصرف العام — ${escapeHtml(mhMonName(m))}</h2><button type="button" class="btn ghost viewer-ok mh58-x" title="إغلاق">✕</button></div>
+    <p class="hint" style="margin:0 0 8px;">البرنامج بيختار لوحده المشاريع اللي ليها صرف في الشهر ده (عليها «تلقائي»). علّم أو شيل بإيدك، والاختيار بيتحفظ للشهر ده بس. الكمية بتتقسم بالتساوي بأرقام صحيحة، والباقي للمشروع الأكتر سحبًا للصنف.</p>
+    ${fixed ? `<div class="mh58-warn">⚠️ ${fixed}</div>` : ''}
+    ${man ? '<div class="mh58-man">✋ الشهر ده متحدد بإيدك.</div>' : ''}
+    <div class="mh58-list">${cand.map(n=>`<label><input type="checkbox" class="viewer-ok" value="${escapeHtml(n)}"${cur.includes(n)?' checked':''}> <span>${escapeHtml(n)}</span>${auto.includes(n)?' <small class="mh58-auto">تلقائي</small>':''} <small>${cnt[n]?`<span class="mono">${cnt[n]}</span> إذن في الشهر`:'ملوش أذونات في الشهر'}</small></label>`).join('')}</div>
+    <div class="status-line" id="mh58St"></div>
+    <div class="row" style="margin-top:12px;"><button type="button" class="btn viewer-ok mh58-ok">✓ احفظ للشهر ده</button>${man?'<button type="button" class="btn ghost viewer-ok mh58-auto-b">↩ رجّع للتلقائي</button>':''}<span style="flex:1"></span><button type="button" class="btn ghost viewer-ok mh58-x2">إلغاء</button></div></div>`;
+  document.body.appendChild(ov);
+  const done = async (list)=>{
+    if(typeof eqCanEdit==='function' && !eqCanEdit()){ alert('التعديل لمين يقدر يعدّل بس.'); return; }
+    mhL.shareMonth = mhL.shareMonth || {};
+    if(list) mhL.shareMonth[m] = list; else delete mhL.shareMonth[m];
+    await mhSaveL(); try{ mhPoolCache = null; }catch(e){}
+    mh58Close(); try{ mhMonthRender(); }catch(e){}
+    try{ uiToast(list ? `✓ الصرف العام في ${mhMonName(m)} بيتقسم على ${list.length} مشروع (متحدد بإيدك)` : `✓ رجع للتلقائي: ${MH58.auto(m).length} مشروع`); }catch(e){}
+  };
+  ov.querySelector('.mh58-ok').onclick = ()=>{
+    const list = [...ov.querySelectorAll('.mh58-list input:checked')].map(x=>x.value);
+    if(!list.length){ eqStatus('mh58St', 'علّم على مشروع واحد على الأقل.', 'err'); return; }
+    const same = list.length===auto.length && list.every(n=>auto.includes(n));
+    done(same ? null : list);
+  };
+  const ab = ov.querySelector('.mh58-auto-b'); if(ab) ab.onclick = ()=>done(null);
+  ov.querySelectorAll('.mh58-x, .mh58-x2').forEach(b=>b.onclick = mh58Close);
+  ov.addEventListener('click', e=>{ if(e.target===ov) mh58Close(); });
+}
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && document.getElementById('mh58Ov')) mh58Close(); });
+</script>
 <style id="eq53css">.eq53-tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;background:#E3F4EA;color:#1F6B3F;margin-top:2px;white-space:nowrap;}
 .eq53-tag.off{background:#F1EEE6;color:#6B6455;}
 tr.eq53-hol td, tr.eq53-early td{background:#F4FAF6;}
@@ -20026,6 +20273,16 @@ body.theme-dark .eq53-box.off{background:#1B2A3D;border-color:#2C3E57;}
 body.theme-dark tr.eq53-hol td, body.theme-dark tr.eq53-early td{background:#1A2B24;}
 body.theme-dark .eq53-tag{background:#1E3A2A;color:#9BE0B5;} body.theme-dark .eq53-tag.off{background:#26344A;color:#C2CAD6;}
 body.theme-dark .eq53-t td{border-color:#3A3420;}
+
+/* 10 Dec: the calendar and the clock */
+.eq53-date{width:160px;min-width:0;} .eq53-time{width:120px;min-width:0;}
+#eq53EarlyCard .eq53-date, #eq53EarlyCard .eq53-time, #eq53HolCard .eq53-date{box-sizing:border-box;height:40px;}
+.eq53-say{font-size:12px;color:#1C6B3E;min-height:16px;margin-top:3px;}
+.eq53-scroll{overflow-x:auto;} html body .eq53-scroll thead th{position:static;}
+#eq53EarlyCard .eq53-f, #eq53HolCard .eq53-f{align-items:flex-start;} #eq53EarlyCard .eq53-f > .btn, #eq53HolCard .eq53-f > .btn{margin-top:22px;} .eq53-scroll td.mono{white-space:nowrap;}
+body.theme-dark .eq53-say{color:#8FD9AE;}
+body.theme-dark .eq53-date, body.theme-dark .eq53-time{color-scheme:dark;}
+@media (max-width:640px){ #eq53EarlyCard .eq53-f .field, #eq53HolCard .eq53-f .field{flex:1 1 45%;} .eq53-date, .eq53-time{width:100%;} }
 </style>
 <script id="eq53js">
 /* ============ المعدات — أيام اليومية الكاملة: العطلات الرسمية + الخروج المبكر + قرارك في الأيام الناقصة (9 ديسمبر 2026) ============
@@ -20087,7 +20344,7 @@ function eq53Ctx(){ const inv = (EQ53.ctx && EQ53.ctx.inv) || (typeof eqInvCur!=
     const need = ((eqNum(prof && prof.tfHours) > 0) ? eqNum(prof.tfHours) : 8) * 60;
     if(hol || early){
       const c = eqDayCalc(row, R); if(c.bad || !c.worked) return c;
-      const span = eqTfSpan(row), kind = hol ? 'hol' : 'early', label = hol ? `عطلة رسمية: ${hol.name}` : `خروج مبكر: ${early.reason||''}`;
+      const span = eqTfSpan(row), kind = hol ? 'hol' : 'early', label = hol ? `عطلة رسمية: ${hol.name}` : eq53EarlyLabel(early);
       if(span!=null && span>=need) return full(c, kind, label);
       if(row.fullDec==='full') return full(c, kind, label, true);
       return Object.assign(c, {needDec:{kind, label, span}, decHours: row.fullDec==='hours'});
@@ -20142,7 +20399,7 @@ const eq53H = m=>m==null ? '' : (Math.round(m/6)/10).toString();
         const iso = tr.dataset.iso, h = eq53HolidayOn(iso), e = !h && eq53EarlyOn(iso, inv, ord), td = tr.children[1];
         if(!td || (!h && !e)) return;
         tr.classList.add(h ? 'eq53-hol' : 'eq53-early');
-        td.insertAdjacentHTML('beforeend', `<div class="eq53-tag${on?'':' off'}" title="${on?'':'المستخلص ده عليه رقم ساب أو متأرشف — مش بتتطبق لوحدها'}">${escapeHtml(h ? h.name : 'خروج مبكر: '+(e.reason||''))}</div>`);
+        td.insertAdjacentHTML('beforeend', `<div class="eq53-tag${on?'':' off'}" title="${on?'':'المستخلص ده عليه رقم ساب أو متأرشف — مش بتتطبق لوحدها'}">${escapeHtml(h ? h.name : eq53EarlyLabel(e))}</div>`);
       });
     }catch(err){ console.warn(err); }
     return res;
@@ -20185,23 +20442,27 @@ function eq53CardsHtml(){
   return `<div class="card" id="eq53HolCard"><h2>العطلات الرسمية — المعدات</h2>
     <p class="hint">البرنامج بيعرف منها أيام العطلات لوحده: المعدة اللي اشتغلت فيها 8 ساعات أو أكتر من الحضور للانصراف بتتحسبلها يومية كاملة (8 أو 10 حسب الأمر)، وأقل من كده بيظهر في المستخلص «محتاج قرارك». الحكومة بتنقل عطلات كتير للخميس — عدّل التاريخ هنا لما القرار يطلع. 2026 بالقرارات، و2027 تقريبي.</p>
     <div class="row eq53-f"><div class="field"><label>السنة</label><select id="eq53Year"></select></div>
-      <div class="field"><label>التاريخ</label><input type="text" id="eq53HD" dir="ltr" placeholder="يوم/شهر/سنة" style="width:120px;min-width:0;"></div>
+      <div class="field"><label>التاريخ</label><input type="date" id="eq53HD" dir="ltr" class="eq53-date"></div>
       <div class="field" style="flex:1;"><label>المناسبة</label><input type="text" id="eq53HN" placeholder="مثلاً: عيد الأضحى"></div>
       <button type="button" class="btn" id="eq53HAdd">+ إضافة / تعديل</button></div>
     <div class="status-line" id="eq53HSt"></div><div id="eq53HList" style="margin-top:8px;"></div></div>
   <div class="card" id="eq53EarlyCard"><h2>أيام الخروج المبكر — المعدات</h2>
     <p class="hint">أيام المعدات مشيت فيها بدري بقرار (سوء الأحوال الجوية أو ظروف العمل). في اليوم ده المعدة اللي اشتغلت 8 ساعات أو أكتر بتتحسبلها يومية كاملة، وأقل من كده بيظهرلك في المستخلص تقرر.</p>
     <div class="row eq53-f">
-      <div class="field"><label>من</label><input type="text" id="eq53EF" dir="ltr" placeholder="يوم/شهر/سنة" style="width:120px;min-width:0;"></div>
-      <div class="field"><label>إلى (لو أكتر من يوم)</label><input type="text" id="eq53ET" dir="ltr" placeholder="—" style="width:120px;min-width:0;"></div>
+      <div class="field"><label>اليوم</label><input type="date" id="eq53EF" dir="ltr" class="eq53-date"></div>
+      <div class="field"><label>لحد يوم (لو أكتر من يوم)</label><input type="date" id="eq53ET" dir="ltr" class="eq53-date"></div>
+      <div class="field"><label>ساعة الخروج</label><input type="time" id="eq53EH" dir="ltr" class="eq53-time"></div>
       <div class="field"><label>السبب</label><select id="eq53ER"><option>سوء الأحوال الجوية</option><option>ظروف العمل</option><option>تعليمات الموقع</option><option value="__">أخرى…</option></select></div>
       <div class="field"><label>لمين</label><select id="eq53ES"></select></div>
       <div class="field" style="flex:1;"><label>ملاحظة</label><input type="text" id="eq53EN" placeholder="اختياري — رقم الخطاب أو مين قرر"></div>
       <button type="button" class="btn" id="eq53EAdd">+ إضافة</button></div>
     <div class="status-line" id="eq53ESt"></div><div id="eq53EList" style="margin-top:8px;"></div></div>`;
 }
-const eq53Dmy2Iso = s=>{ const d = parseDMY(String(s||'').trim()); return d || null; };
-function eq53ScopeName(sc){ sc = sc||'all'; if(sc==='all') return 'كل المعدات'; if(sc.startsWith('site:')) return sc.slice(5); if(sc.startsWith('order:')){ const o = eqOrders.find(x=>x.id===sc.slice(6)); return o ? `أمر ${o.no||''} (${o.contractor||''})` : 'أمر اتمسح'; } return sc; }
+const eq53Dmy2Iso = s=>{ s = String(s||'').trim(); if(/^\d{4}-\d{2}-\d{2}$/.test(s)) return s; const d = parseDMY(s); return d || null; };
+// «ساعة الخروج» 13:00 → «1:00 م»
+function eq53Time(t){ const m = /^(\d{1,2}):(\d{2})/.exec(String(t||'')); if(!m) return ''; let h = +m[1]; const ap = h>=12 ? 'م' : 'ص'; h = h%12 || 12; return `${h}:${m[2]} ${ap}`; }
+function eq53EarlyLabel(e){ return `خروج مبكر${e.time?' الساعة '+eq53Time(e.time):''}: ${e.reason||''}`; }
+function eq53ScopeName(sc){ sc = sc||'all'; if(sc==='all') return 'كل المعدات (الياردين)'; if(sc.startsWith('site:')) return sc.slice(5); if(sc.startsWith('order:')){ const o = eqOrders.find(x=>x.id===sc.slice(6)); return o ? `أمر ${o.no||''} (${o.contractor||''})` : 'أمر اتمسح'; } return sc; }
 async function eq53SaveHol(list){ eqSettings.holidays = list.sort((a,b)=>a.d.localeCompare(b.d)); await eqSave('eq-settings'); eq53RenderCards(); }
 function eq53RenderCards(){
   const hc = document.getElementById('eq53HolCard'); if(!hc) return;
@@ -20212,37 +20473,43 @@ function eq53RenderCards(){
   document.getElementById('eq53HList').innerHTML = L.length ? `<table class="list"><thead><tr><th>التاريخ</th><th>اليوم</th><th>المناسبة</th><th></th><th></th></tr></thead><tbody>${L.map(h=>`<tr><td class="mono">${eqShortDate(h.d)}</td><td>${EQ_WEEKDAYS[eqWeekday(h.d)]}</td><td>${escapeHtml(h.name)}</td><td>${h.src==='تقريبي'?'<span class="eq53-tag off">تقريبي — اتأكد من القرار</span>':h.src==='قرار'?'<span class="eq53-tag">بقرار</span>':''}</td><td><button type="button" class="btn ghost eq53-hdel" data-d="${h.d}">مسح</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">مفيش عطلات متسجلة للسنة دي.</div>';
   hc.querySelectorAll('.eq53-hdel').forEach(b=>b.onclick = async ()=>{ const h = H.find(x=>x.d===b.dataset.d); if(!confirm(`مسح «${h.name}» (${eqShortDate(h.d)}) من العطلات؟`)) return; await eq53SaveHol(H.filter(x=>x.d!==b.dataset.d)); });
   const es = document.getElementById('eq53ES'), ev = es.value;
-  es.innerHTML = `<option value="all">كل المعدات</option>${EQ_SITES.map(s=>`<option value="site:${s.name}">${s.name}</option>`).join('')}${[...eqOrders].sort((a,b)=>String(b.no).localeCompare(String(a.no))).map(o=>`<option value="order:${o.id}">أمر ${escapeHtml(o.no||'')} — ${escapeHtml(o.contractor||'')}</option>`).join('')}`;
+  es.innerHTML = `<option value="all">كل المعدات (يارد المعدية ويارد جبل الزيت)</option>${EQ_SITES.map(x=>`<option value="site:${x.name}">${x.name} بس</option>`).join('')}`;
   if(ev) es.value = ev;
   const E = [...eq53Early()].sort((a,b)=>b.from.localeCompare(a.from));
-  document.getElementById('eq53EList').innerHTML = E.length ? `<table class="list"><thead><tr><th>التاريخ</th><th>السبب</th><th>لمين</th><th>ملاحظة</th><th></th></tr></thead><tbody>${E.map(e=>`<tr><td class="mono">${eqShortDate(e.from)}${e.to&&e.to!==e.from?' ← '+eqShortDate(e.to):''}</td><td>${escapeHtml(e.reason||'')}</td><td>${escapeHtml(eq53ScopeName(e.scope))}</td><td>${escapeHtml(e.note||'')}</td><td><button type="button" class="btn ghost eq53-edel" data-id="${e.id}">مسح</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">مفيش أيام خروج مبكر متسجلة.</div>';
+  document.getElementById('eq53EList').innerHTML = E.length ? `<div class="eq53-scroll"><table class="list"><thead><tr><th>التاريخ</th><th>ساعة الخروج</th><th>السبب</th><th>لمين</th><th>ملاحظة</th><th></th></tr></thead><tbody>${E.map(e=>`<tr><td><span class="mono">${eqShortDate(e.from)}${e.to&&e.to!==e.from?' ← '+eqShortDate(e.to):''}</span> <span class="hint">${e.to&&e.to!==e.from?'':EQ_WEEKDAYS[eqWeekday(e.from)]}</span></td><td class="mono">${e.time?eq53Time(e.time):'—'}</td><td>${escapeHtml(e.reason||'')}</td><td>${escapeHtml(eq53ScopeName(e.scope))}</td><td>${escapeHtml(e.note||'')}</td><td><button type="button" class="btn ghost eq53-edel" data-id="${e.id}">مسح</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">مفيش أيام خروج مبكر متسجلة.</div>';
   document.querySelectorAll('#eq53EarlyCard .eq53-edel').forEach(b=>b.onclick = async ()=>{ const e = eq53Early().find(x=>x.id===b.dataset.id); if(!confirm(`مسح يوم الخروج المبكر ${eqShortDate(e.from)}؟`)) return; eqSettings.earlyDays = eq53Early().filter(x=>x.id!==b.dataset.id); await eqSave('eq-settings'); eq53RenderCards(); });
 }
 (function(){
   const anchor = document.getElementById('eqRestCard') || document.getElementById('eqTimingCard'); if(!anchor || document.getElementById('eq53HolCard')) return;
   anchor.insertAdjacentHTML('afterend', eq53CardsHtml());
   document.getElementById('eq53Year').addEventListener('change', eq53RenderCards);
+  const MON = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+  ['eq53HD','eq53EF','eq53ET'].forEach(id=>{ const el = document.getElementById(id); const say = document.createElement('div'); say.className = 'eq53-say'; say.id = id+'Say'; el.insertAdjacentElement('afterend', say);
+    const upd = ()=>{ const v = el.value; say.textContent = /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${EQ_WEEKDAYS[eqWeekday(v)]} ${+v.slice(8)} ${MON[+v.slice(5,7)-1]} ${v.slice(0,4)}` : ''; };
+    el.addEventListener('input', upd); el.addEventListener('change', upd); el._say = upd; });
+  const clearSay = ()=>['eq53HD','eq53EF','eq53ET'].forEach(id=>{ const el = document.getElementById(id); if(el && el._say) el._say(); });
   document.getElementById('eq53HAdd').addEventListener('click', async ()=>{
     if(!eqCanEdit()){ alert('التعديل لمين يقدر يعدّل بس.'); return; }
     const d = eq53Dmy2Iso(document.getElementById('eq53HD').value), n = document.getElementById('eq53HN').value.trim();
-    if(!d){ eqStatus('eq53HSt', 'اكتب التاريخ صح (يوم/شهر/سنة).', 'err'); return; }
+    if(!d){ eqStatus('eq53HSt', 'اختار التاريخ من النتيجة.', 'err'); return; }
     if(!n){ eqStatus('eq53HSt', 'اكتب اسم المناسبة.', 'err'); return; }
     const H = eq53Holidays().filter(x=>x.d!==d); H.push({d, name:n, src:'يدوي'});
     document.getElementById('eq53Year').value = d.slice(0,4);
     await eq53SaveHol(H); eqStatus('eq53HSt', `✓ ${eqShortDate(d)} عطلة رسمية: ${n}`, 'ok');
-    document.getElementById('eq53HD').value = ''; document.getElementById('eq53HN').value = '';
+    document.getElementById('eq53HD').value = ''; document.getElementById('eq53HN').value = ''; clearSay();
   });
   document.getElementById('eq53EAdd').addEventListener('click', async ()=>{
     if(!eqCanEdit()){ alert('التعديل لمين يقدر يعدّل بس.'); return; }
     const f = eq53Dmy2Iso(document.getElementById('eq53EF').value), tv = document.getElementById('eq53ET').value.trim(), t = tv ? eq53Dmy2Iso(tv) : f;
     let reason = document.getElementById('eq53ER').value;
     if(reason==='__'){ reason = (prompt('السبب؟')||'').trim(); if(!reason) return; }
-    if(!f || !t){ eqStatus('eq53ESt', 'اكتب التاريخ صح (يوم/شهر/سنة).', 'err'); return; }
+    if(!f || !t){ eqStatus('eq53ESt', 'اختار اليوم من النتيجة.', 'err'); return; }
     if(t < f){ eqStatus('eq53ESt', '«إلى» قبل «من».', 'err'); return; }
-    const L = eq53Early().slice(); L.push({id:uid(), from:f, to:t, reason, scope:document.getElementById('eq53ES').value, note:document.getElementById('eq53EN').value.trim(), at:Date.now(), by:(currentUser&&currentUser.username)||''});
+    const time = (document.getElementById('eq53EH').value||'').slice(0,5);
+    const L = eq53Early().slice(); L.push({id:uid(), from:f, to:t, time, reason, scope:document.getElementById('eq53ES').value, note:document.getElementById('eq53EN').value.trim(), at:Date.now(), by:(currentUser&&currentUser.username)||''});
     eqSettings.earlyDays = L; await eqSave('eq-settings'); eq53RenderCards();
-    eqStatus('eq53ESt', `✓ اتسجل: ${eqShortDate(f)}${t!==f?' ← '+eqShortDate(t):''} — ${reason} — ${eq53ScopeName(document.getElementById('eq53ES').value)}`, 'ok');
-    ['eq53EF','eq53ET','eq53EN'].forEach(id=>document.getElementById(id).value = '');
+    eqStatus('eq53ESt', `✓ اتسجل: ${eqShortDate(f)}${t!==f?' ← '+eqShortDate(t):''}${time?' — الخروج الساعة '+eq53Time(time):''} — ${reason} — ${eq53ScopeName(document.getElementById('eq53ES').value)}`, 'ok');
+    ['eq53EF','eq53ET','eq53EH','eq53EN'].forEach(id=>document.getElementById(id).value = ''); clearSay();
   });
   const sb = document.querySelector('.tab-btn[data-panel="settings"]'); if(sb) sb.addEventListener('click', ()=>setTimeout(eq53RenderCards, 0));
   setTimeout(eq53RenderCards, 0);
@@ -21277,10 +21544,23 @@ async function eqOrdBulk(files){
   files = [...files].filter(f=>/\.pdf$/i.test(f.name) || /^image\//.test(f.type)); if(!files.length) return;
   const st = id=>document.getElementById(id);
   const out = {add:[], dup:[], dupDiff:[], bad:[]};
+  EQ_BULK.run = true; EQ_BULK.stop = false; const t0 = Date.now(); let stopped = 0;
   for(let k=0;k<files.length;k++){
-    const f = files[k], head = `(${k+1} من ${files.length}) «${f.name}»`;
+    const f = files[k], left = files.length - k;
+    // 9 Dec: «⏹ وقف» → the orders read so far stay, the rest are not read
+    if(EQ_BULK.stop){ stopped = left; break; }
+    await new Promise(r=>setTimeout(r, 40));   // the screen breathes between two orders
+    const per = k ? (Date.now()-t0)/k : 0, eta = per ? ` — فاضل حوالي ${Math.max(1, Math.round(per*left/60000))} دقيقة` : '';
+    const head = `(${k+1} من ${files.length}) «${f.name}»${eta}`;
     eqStatus('eqOrdBulkStatus', `${head} — برفعه…`);
     try{
+      // 9 Dec: the PO is in the PDF's text layer (read in a moment): an order already in the program (same PO = same order)
+      // is skipped right away — no picture reading (the slow part) and nothing saved
+      if(/\.pdf$/i.test(f.name) || /pdf/i.test(f.type||'')){
+        let g0 = {}; try{ g0 = eqParsePOText(await eqPdfTextLayer({blob:f, type:f.type||'application/pdf', name:f.name})) || {}; }catch(e){ g0 = {}; }
+        const same0 = g0.po && eqOrders.find(x=>String(x.po||'').trim()===String(g0.po));
+        if(same0){ out.dup.push(`${f.name} ← نفس أمر ${same0.no||g0.no||''} (${same0.contractor||'مقاول مش مكتوب'}، PO ${same0.po}) المتسجل قبل كده`); continue; }
+      }
       const o = eqNewOrder(); o.fileId = await eqFilePut(f, f.name);
       let got = {}, pages = [], text = '', ara = '';
       try{ const rec = await eqFileGet(o.fileId); const r = await eqOrdReadRec(rec, t=>eqStatus('eqOrdBulkStatus', `${head} — بقرا ${t}…`)); pages = r.pages; text = r.text; got = eqParsePOText(r.text) || {};
@@ -21313,7 +21593,9 @@ async function eqOrdBulk(files){
     }catch(e){ out.bad.push(`${f.name}: ${e && e.message || e}`); }
     eqRenderOrders();
   }
+  EQ_BULK.run = false; EQ_BULK.stop = false;
   const msg = [`✓ اترفع ${out.add.length} أمر إسناد — كلهم عليهم «محتاج مراجعة».`];
+  if(stopped) msg.push(`⏹ وقفت القراية — فاضل ${stopped} ملف مااتقراش (ارفعهم تاني وقت ما تحب، اللي اترفع قبل كده هيتخطّى لوحده)`);
   if(out.dup.length) msg.push(`اتخطّى ${out.dup.length} — نفس الأمر متسجل قبل كده (نفس الـPO، يعني ملف مكرر أو أمر رفعته قبل كده): ${out.dup.join('، ')}`);
   if(out.dupDiff.length) msg.push(`⚠️ ${out.dupDiff.length} رقمهم زي أوامر موجودة بس الـPO مختلف — اترفعوا وعليهم تنبيه راجع الرقم: ${out.dupDiff.join('، ')}`);
   if(out.bad.length) msg.push(`⚠️ ${out.bad.join('، ')}`);
@@ -21369,6 +21651,9 @@ function eqOrdReviewList(){ return [...eqOrders].filter(o=>o.review).sort((a,b)=
 }
 
 /* ---------- the button ---------- */
+const EQ_BULK = {run:false, stop:false};
+// closing the program in the middle of the reading → the browser asks first
+window.addEventListener('beforeunload', e=>{ if(EQ_BULK.run){ e.preventDefault(); e.returnValue = 'لسه بيقرا أوامر الإسناد'; return e.returnValue; } });
 function eqOrdBulkWire(){
   const nb = document.getElementById('eqOrdNewBtn'); if(!nb || document.getElementById('eqOrdBulk')) return;
   const lab = document.createElement('label'); lab.className = 'btn ghost'; lab.style.margin = '0';
@@ -21380,7 +21665,11 @@ function eqOrdBulkWire(){
     const fs = [...e.target.files]; e.target.value = ''; if(!fs.length) return;
     if(!eqCanEdit()){ alert('الإضافة لمين يقدر يعدّل بس.'); return; }
     lab.style.pointerEvents = 'none'; lab.style.opacity = '.5';
-    try{ await eqOrdBulk(fs); } finally { lab.style.pointerEvents = ''; lab.style.opacity = ''; }
+    let stop = document.getElementById('eqOrdBulkStop');
+    if(!stop){ stop = document.createElement('button'); stop.type = 'button'; stop.id = 'eqOrdBulkStop'; stop.className = 'btn ghost'; lab.insertAdjacentElement('afterend', stop); }
+    stop.textContent = '⏹ وقف القراية بعد الأمر ده'; stop.disabled = false;
+    stop.onclick = ()=>{ EQ_BULK.stop = true; stop.disabled = true; stop.textContent = '⏹ هيقف بعد الأمر اللي بيتقري دلوقتي…'; };
+    try{ await eqOrdBulk(fs); } finally { lab.style.pointerEvents = ''; lab.style.opacity = ''; stop.remove(); EQ_BULK.run = false; }
   });
 }
 eqOrdBulkWire();
