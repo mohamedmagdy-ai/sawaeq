@@ -20697,6 +20697,7 @@ function eq59RepAcc(rows){
   .dc-bar{height:7px;border-radius:5px;background:#E6EAEE;overflow:hidden;}
   .dc-bar i{display:block;height:100%;background:var(--sys,#1F5C7A);border-radius:5px;}
   .dc-oal{display:flex;flex-direction:column;}
+  .dc-oacts{display:flex;justify-content:flex-end;}
   .dc-toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#12253A;color:#fff;padding:10px 18px;border-radius:12px;z-index:3000;box-shadow:0 6px 20px rgba(0,0,0,.25);font-size:14px;}
   body.theme-dark .dc-folder.ok{background:#1F3326;color:#BFE3CB;} body.theme-dark .dc-folder.need{background:#3A2E16;color:#F3D7A0;}
   body.theme-dark .dc-eqnote{background:#1C2A36;color:#C7DCEB;}
@@ -21781,6 +21782,7 @@ async function dcRenderList(){
       <label class="dc-chk"><input type="checkbox" id="dcFNeed" ${DC_F.need?'checked':''}> مستني رد بس</label>
       <button type="button" class="btn ghost viewer-ok" id="dcFClr">✖ امسح الفلتر</button>
       <button type="button" class="btn ghost viewer-ok" id="dcXl">⬇ إكسل</button>
+      <button type="button" class="btn ghost viewer-ok" id="dcPrL">🖨 طباعة النتائج</button>
     </div>
     <div id="dcRes"></div>
   </div>
@@ -21792,6 +21794,7 @@ async function dcRenderList(){
   on('dcFNeed', 'change', e=>{ DC_F.need = e.target.checked; dcRenderRes(); });
   on('dcFClr', 'click', ()=>{ Object.assign(DC_F, {q:'', from:'', to:'', dir:'', who:'', cat:'', topic:'', need:false}); dcRenderList(); });
   on('dcXl', 'click', dcExcel);
+  on('dcPrL', 'click', ()=>{ if(!dcFiltered().length){ alert('مفيش جوابات بالبحث ده.'); return; } dcPrintDocList(); });
   on('dcGoAdd', 'click', ()=>switchTab('dc-add'));
   dcRenderRes(); dcRenderSettings();
 }
@@ -21805,7 +21808,7 @@ function dcRow(d, q){
     <td class="dc-subj"><b>${dcBidi(d.subject||'—')}</b>${dcSnippet(d, q)}<div class="dc-tags">${(d.cats||[]).map(c=>`<span class="dc-cat">${escapeHtml(c)}</span>`).join('')}${(d.topics||[]).map(t=>`<span class="dc-top" dir="ltr">${escapeHtml(t)}</span>`).join('')}${reply}</div></td>
     <td>${d.dir==='out' ? `<span class="hint">إلى</span> ${escapeHtml(d.to||'—')}` : `<span class="hint">من</span> ${escapeHtml(d.from||'—')}`}</td>
     <td class="mono">${d.pages||''}</td>
-    <td class="dc-acts"><button type="button" class="btn ghost viewer-ok dc-open" title="افتح">👁</button>${local ? '<button type="button" class="btn ghost viewer-ok dc-dl" title="تحميل الملف باسم الموضوع">⬇</button>' : '<span class="dc-nofile" title="الملف متحفظ على جهاز تاني">☁</span>'}${dcCanEdit() ? '<button type="button" class="btn ghost dc-ed" title="تعديل">✏️</button><button type="button" class="btn danger dc-del" title="مسح">🗑</button>' : ''}</td></tr>`;
+    <td class="dc-acts"><button type="button" class="btn ghost viewer-ok dc-open" title="افتح">👁</button>${local ? '<button type="button" class="btn ghost viewer-ok dc-pr" title="اطبع الجواب">🖨</button><button type="button" class="btn ghost viewer-ok dc-dl" title="تحميل الملف باسم الموضوع">⬇</button>' : '<span class="dc-nofile" title="الملف متحفظ على جهاز تاني">☁</span>'}${dcCanEdit() ? '<button type="button" class="btn ghost dc-ed" title="تعديل">✏️</button><button type="button" class="btn danger dc-del" title="مسح">🗑</button>' : ''}</td></tr>`;
 }
 function dcRenderRes(){
   const box = document.getElementById('dcRes'); if(!box) return;
@@ -21824,6 +21827,7 @@ function dcWireRows(box, again){
     const id = tr.dataset.id, q = s=>tr.querySelector(s);
     if(q('.dc-open')) q('.dc-open').onclick = ()=>dcOpenDoc(id);
     if(q('.dc-dl')) q('.dc-dl').onclick = ()=>dcDownload(id);
+    if(q('.dc-pr')) q('.dc-pr').onclick = ()=>dcPrintDoc(id);
     if(q('.dc-ed')) q('.dc-ed').onclick = ()=>dcEditDoc(id, again);
     if(q('.dc-del')) q('.dc-del').onclick = ()=>dcDeleteDoc(id, again);
     q('.dc-subj b').onclick = ()=>dcOpenDoc(id);
@@ -21872,9 +21876,9 @@ async function dcOpenDoc(id){
           ${d.needReply ? `<tr><th>الرد</th><td>${d.repliedBy ? '✓ اتّرد عليه: '+link(by(d.repliedBy)) : `مستني رد قبل <b>${escapeHtml(dcDMY(d.replyDue))}</b>`}</td></tr>` : ''}
           ${d.replyTo ? `<tr><th>رد على</th><td>${link(by(d.replyTo))}</td></tr>` : ''}
           ${d.notes ? `<tr><th>ملاحظات</th><td>${escapeHtml(d.notes)}</td></tr>` : ''}
-          <tr><th>اتسجل</th><td class="hint">${escapeHtml(d.addedBy||'')} — ${d.addedAt ? new Date(d.addedAt).toLocaleDateString('ar-EG-u-nu-latn') : ''} · ${d.pages||'?'} صفحة · ${d.size ? (d.size/1048576).toFixed(1)+' ميجا' : ''}</td></tr>
+          <tr><th>اتسجل</th><td class="hint"><bdi>${escapeHtml(d.addedBy||'')}</bdi> — <bdi>${d.addedAt ? new Date(d.addedAt).toLocaleDateString('ar-EG-u-nu-latn') : ''}</bdi> · ${d.pages||'?'} صفحة · ${d.size ? (d.size/1048576).toFixed(1)+' ميجا' : ''}</td></tr>
         </table>
-        <div class="dc-view-acts"><button type="button" class="btn viewer-ok" id="dcVdl">⬇ تحميل «${escapeHtml(d.fileName||dcFileName(d))}»</button>${dcCanEdit() ? '<button type="button" class="btn ghost" id="dcVed">✏️ تعديل</button>' : ''}</div>
+        <div class="dc-view-acts"><button type="button" class="btn viewer-ok" id="dcVpr">🖨 اطبع الجواب</button><button type="button" class="btn ghost viewer-ok" id="dcVdl">⬇ تحميل «${dcBidi(d.fileName||dcFileName(d))}»</button>${dcCanEdit() ? '<button type="button" class="btn ghost" id="dcVed">✏️ تعديل</button>' : ''}</div><div class="status-line" id="dcVSt"></div>
         ${rel.length ? `<h3 class="dc-h3">جوابات نفس الموضوع (${rel.length})</h3><div class="dc-rel">${rel.map(x=>`<div><span class="dc-dirb ${x.dir} sm">${x.dir==='out'?'⬆':'⬇'}</span> ${link(x)}</div>`).join('')}</div>` : ''}
       </div>
     </div></div>`;
@@ -21883,6 +21887,7 @@ async function dcOpenDoc(id){
   ov.addEventListener('click', e=>{ if(e.target===ov) close(); });
   ov.querySelector('#dcVx').onclick = close;
   ov.querySelector('#dcVdl').onclick = ()=>dcDownload(id);
+  ov.querySelector('#dcVpr').onclick = async ()=>{ const b = ov.querySelector('#dcVpr'); b.disabled = true; try{ await dcPrintDoc(id, 'dcVSt'); }finally{ b.disabled = false; } };
   const ed = ov.querySelector('#dcVed'); if(ed) ed.onclick = ()=>{ close(); dcEditDoc(id, ()=>{ dcRefreshPage(); dcOpenDoc(id); }); };
   ov.querySelectorAll('.dc-lnk').forEach(a=>a.onclick = e=>{ e.preventDefault(); dcOpenDoc(a.dataset.id); });
   ov.querySelectorAll('.dc-tlnk').forEach(a=>a.onclick = e=>{ e.preventDefault(); close(); DC_FILE = a.dataset.t; switchTab('dc-files'); });
@@ -22013,16 +22018,13 @@ function dcRenderLedger(){
   document.getElementById('dcLedXl').onclick = ()=>dcLedgerExcel(rows);
 }
 function dcLedgerPrint(rows, chk){
-  const out = DC_LED.dir==='out', w = window.open('', '_blank'); if(!w){ alert('المتصفح منع فتح نافذة الطباعة — اسمح بالنوافذ المنبثقة.'); return; }
-  w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>دفتر ${out?'الصادر':'الوارد'} ${escapeHtml(DC_LED.year)}</title><style>
-    @page{size:A4 landscape;margin:12mm;} body{font-family:Tajawal,Arial,sans-serif;font-size:12px;color:#111;} h1{font-size:18px;margin:0 0 4px;} .s{color:#555;margin-bottom:10px;}
-    table{width:100%;border-collapse:collapse;} th,td{border:1px solid #888;padding:4px 6px;text-align:right;vertical-align:top;} th{background:#eee;} .m{font-family:monospace;direction:ltr;text-align:center;white-space:nowrap;} tr{page-break-inside:avoid;} .w{margin:6px 0;color:#8a4b00;}
-  </style></head><body><h1>دفتر ${out?'الصادر':'الوارد'} — سنة ${escapeHtml(DC_LED.year)}</h1><div class="s">${escapeHtml(dcSet.office||'')} · ${rows.length} جواب · اتطبع ${new Date().toLocaleDateString('ar-EG-u-nu-latn')}</div>
+  const out = DC_LED.dir==='out';
+  const body = `<h1>دفتر ${out?'الصادر':'الوارد'} — سنة ${escapeHtml(DC_LED.year)}</h1><div class="s">${rows.length} جواب</div>
   ${chk.filter(c=>c.miss.length||c.dup.length).map(c=>`<div class="w">${escapeHtml(c.series)}: ${c.miss.length?'أرقام ناقصة: '+c.miss.slice(0,80).join('، '):''} ${c.dup.length?' — متكررة: '+c.dup.join('، '):''}</div>`).join('')}
   <table><thead><tr><th>م</th><th>${out?'رقم الصادر':'رقم الوارد'}</th>${out?'':'<th>رقم الجواب</th>'}<th>التاريخ</th><th>الموضوع</th><th>${out?'المرسل إليه':'من'}</th><th>التصنيف</th><th>ص</th></tr></thead><tbody>
   ${rows.map((d, i)=>`<tr><td class="m">${i+1}</td><td class="m">${escapeHtml(out ? (d.ref||'') : String(d.inNo||''))}</td>${out?'':`<td class="m">${escapeHtml(d.ref||'')}</td>`}<td class="m">${escapeHtml(dcDMY(d.date))}</td><td>${dcBidi(d.subject||'')}</td><td>${escapeHtml(dcWho(d))}</td><td>${escapeHtml((d.cats||[]).join('، '))}</td><td class="m">${d.pages||''}</td></tr>`).join('')}
-  </tbody></table><script>setTimeout(()=>print(), 300);<\/script><\/body><\/html>`);
-  w.document.close();
+  </tbody></table>`;
+  return dcPrintHtml(dcPrintPage(`دفتر ${out?'الصادر':'الوارد'} ${DC_LED.year}`, body, true));
 }
 function dcXlWrite(sheets, name){
   if(typeof XLSX==='undefined'){ alert('أداة الإكسيل لسه بتحمّل — جرّب كمان شوية.'); return; }
@@ -22560,6 +22562,7 @@ async function dcRenderInvList(){
       <div class="field"><label>إلى</label><input type="date" id="dcITo" value="${DC_INV.to}"></div>
       <button type="button" class="btn ghost viewer-ok" id="dcIClr">✖ امسح الفلتر</button>
       <button type="button" class="btn ghost viewer-ok" id="dcIXl">⬇ إكسل</button>
+      <button type="button" class="btn ghost viewer-ok" id="dcIPr">🖨 طباعة النتائج</button>
     </div>
     <div id="dcIRes"></div></div>`;
   const on = (id, ev, fn)=>{ const el = document.getElementById(id); if(el) el.addEventListener(ev, fn); };
@@ -22568,6 +22571,7 @@ async function dcRenderInvList(){
   [['dcIC', 'ctr'], ['dcIT', 'cat'], ['dcIK', 'kind'], ['dcIO', 'order'], ['dcIF', 'from'], ['dcITo', 'to']].forEach(([id, k])=>on(id, 'change', e=>{ DC_INV[k] = e.target.value; dcRenderInvRes(); }));
   on('dcIClr', 'click', ()=>{ Object.assign(DC_INV, {q:'', ctr:'', cat:'', kind:'', order:'', from:'', to:''}); dcRenderInvList(); });
   on('dcIXl', 'click', ()=>dcInvExcel(dcInvFiltered()));
+  on('dcIPr', 'click', ()=>{ if(!dcInvFiltered().length){ alert('مفيش مستخلصات بالبحث ده.'); return; } dcPrintInvList(); });
   dcRenderInvRes();
 }
 function dcInvRow(x){
@@ -22580,7 +22584,7 @@ function dcInvRow(x){
     <td class="mono dc-nw dc-amt-c">${dcMoney(x.amount)}</td>
     <td class="mono dc-nw dc-ids"><span title="رقم الساب">${escapeHtml(x.sap||'—')}</span><span title="رقم الفاتورة">${escapeHtml(x.invoice||'—')}</span></td>
     <td class="mono dc-nw">${escapeHtml(dcDMY(x.date))}</td>
-    <td class="dc-acts"><button type="button" class="btn ghost viewer-ok dc-iopen" title="افتح">👁</button>${dcCanEdit() ? '<button type="button" class="btn ghost dc-ied" title="تعديل">✏️</button><button type="button" class="btn danger dc-idel" title="مسح">🗑</button>' : ''}</td></tr>`;
+    <td class="dc-acts"><button type="button" class="btn ghost viewer-ok dc-iopen" title="افتح">👁</button><button type="button" class="btn ghost viewer-ok dc-ipr" title="اطبع المستخلص">🖨</button>${dcCanEdit() ? '<button type="button" class="btn ghost dc-ied" title="تعديل">✏️</button><button type="button" class="btn danger dc-idel" title="مسح">🗑</button>' : ''}</td></tr>`;
 }
 function dcRenderInvRes(){
   const box = document.getElementById('dcIRes'); if(!box) return;
@@ -22594,7 +22598,7 @@ function dcRenderInvRes(){
     ${L.length>shown.length ? `<button type="button" class="btn ghost viewer-ok" id="dcIMore">اعرض أكتر (${L.length-shown.length} كمان)</button>` : ''}`;
   box.querySelectorAll('tr[data-id]').forEach(tr=>{
     const id = tr.dataset.id, q = s=>tr.querySelector(s);
-    q('.dc-iopen').onclick = ()=>dcOpenInv(id); q('.dc-subj b').onclick = ()=>dcOpenInv(id);
+    q('.dc-iopen').onclick = ()=>dcOpenInv(id); q('.dc-subj b').onclick = ()=>dcOpenInv(id); q('.dc-ipr').onclick = ()=>dcPrintInv(id);
     if(q('.dc-thimg')) q('.dc-thimg').onclick = ()=>dcOpenInv(id);
     if(q('.dc-ied')) q('.dc-ied').onclick = ()=>dcEditInv(id);
     if(q('.dc-idel')) q('.dc-idel').onclick = ()=>dcDeleteInv(id);
@@ -22634,10 +22638,10 @@ async function dcOpenInv(id){
           <tr><th>تاريخ المستند</th><td class="mono">${escapeHtml(dcDMY(x.date))}</td></tr>
           ${x.notes ? `<tr><th>ملاحظات</th><td>${escapeHtml(x.notes)}</td></tr>` : ''}
           <tr><th>الملف</th><td class="hint">${loc}</td></tr>
-          <tr><th>اتسجل</th><td class="hint">${escapeHtml(x.addedBy||'')} — ${x.addedAt ? new Date(x.addedAt).toLocaleDateString('ar-EG-u-nu-latn') : ''} · ${x.pages||'?'} صفحة</td></tr>
+          <tr><th>اتسجل</th><td class="hint"><bdi>${escapeHtml(x.addedBy||'')}</bdi> — <bdi>${x.addedAt ? new Date(x.addedAt).toLocaleDateString('ar-EG-u-nu-latn') : ''}</bdi> · ${x.pages||'?'} صفحة</td></tr>
         </table>
         ${dcInvEqNote(Object.assign({}, x, {amount:x.amount!=null ? String(x.amount) : ''}), EQ)}
-        <div class="dc-view-acts"><button type="button" class="btn viewer-ok" id="dcVdl">⬇ تحميل الملف</button>${x.orderKey ? '<button type="button" class="btn ghost viewer-ok" id="dcVord">📑 موقف أمر الإسناد</button>' : ''}${dcCanEdit() ? '<button type="button" class="btn ghost" id="dcVed">✏️ تعديل</button>' : ''}</div>
+        <div class="dc-view-acts"><button type="button" class="btn viewer-ok" id="dcVpr">🖨 اطبع المستخلص</button><button type="button" class="btn ghost viewer-ok" id="dcVdl">⬇ تحميل الملف</button>${x.orderKey ? '<button type="button" class="btn ghost viewer-ok" id="dcVord">📑 موقف أمر الإسناد</button>' : ''}${dcCanEdit() ? '<button type="button" class="btn ghost" id="dcVed">✏️ تعديل</button>' : ''}</div><div class="status-line" id="dcVSt"></div>
         ${same.length>1 ? `<h3 class="dc-h3">مستخلصات نفس الأمر (${same.length})</h3><div class="dc-rel">${same.map(y=>`<div>${y.id===x.id ? '▶ ' : ''}<a href="#" class="dc-lnk" data-id="${y.id}">${escapeHtml(dcInvLabel(y))}</a> · ${escapeHtml(dcDMY(y.from))} – ${escapeHtml(dcDMY(y.to))} · <span class="mono">${dcMoney(y.amount)}</span></div>`).join('')}</div>` : ''}
       </div></div></div>`;
   document.body.appendChild(ov);
@@ -22658,6 +22662,7 @@ async function dcOpenInv(id){
     try{ await dcPdfPages(blob, async (cv, i)=>{ if(!document.body.contains(box)) return false; const im = document.createElement('img'); im.src = cv.toDataURL('image/jpeg', .8); im.alt = 'صفحة '+i; im.onclick = ()=>dcZoom(null, im.src); box.appendChild(im); }, 110, 40); }
     catch(e){ const u = URL.createObjectURL(blob); box.innerHTML = `<iframe src="${u}" title="المستخلص"></iframe>`; }
   };
+  ov.querySelector('#dcVpr').onclick = async ()=>{ const b = ov.querySelector('#dcVpr'); b.disabled = true; try{ await dcPrintInv(id, 'dcVSt'); }finally{ b.disabled = false; } };
   ov.querySelector('#dcVdl').onclick = async ()=>{ const b = await dcInvBlob(x); if(!b){ alert('الملف مش على الجهاز ده (أو محتاج إذن الفولدر).'); return; } eqDownloadBlob(b, x.file.name || dcInvFileName(x)); };
   show();
 }
@@ -22784,6 +22789,7 @@ async function dcRenderOrd(){
         <summary><div class="dc-ord-h"><b class="mono" dir="ltr">${escapeHtml(o.code)}</b><span>${escapeHtml(o.ctr||'—')}</span><span class="dc-cat">${escapeHtml(dcInvCatName(o.cat)||'—')}</span><span class="dc-ost ${s}">${stName[s]}</span></div>
           <div class="dc-ord-s"><span>${o.L.length} مستخلص${o.C.closed ? '' : o.C.max ? ` · آخر جاري: <b>${o.C.max}</b>` : ''}</span><span>المغطّى: <b class="mono">${o.C.from ? escapeHtml(dcDMY(o.C.from))+' – '+escapeHtml(dcDMY(o.C.to)) : '—'}</b></span><span>الإجمالي: <b class="mono">${eqMoney(o.C.sum)}</b></span>${eo ? `<span>من قيمة الأمر ${eqMoney(tv)} — <b>${pct.toFixed(1)}%</b> · المتبقي <b class="mono">${eqMoney(tv-o.C.sum)}</b></span>` : ''}</div>
           ${eo ? `<div class="dc-bar"><i style="width:${pct.toFixed(1)}%"></i></div>` : ''}</summary>
+        <div class="dc-oacts"><button type="button" class="btn ghost dc-sm viewer-ok dc-opr">🖨 اطبع موقف الأمر</button></div>
         ${o.C.A.length ? `<div class="dc-oal">${o.C.A.map(a=>`<div class="dc-warn ${a.k}">${a.k==='bad'?'✗':'⚠️'} ${escapeHtml(a.t)}</div>`).join('')}</div>` : ''}
         ${eo ? `<div class="dc-eqnote">🔗 <b>في نظام المعدات (قراية بس):</b> أمر ${escapeHtml(eo.no||'')} · ${escapeHtml(eo.contractor||'')} · من ${escapeHtml(eo.from||'')} لـ ${escapeHtml(eo.to||'')} · ساب ${escapeHtml(eo.po||'')}${o.eqInv.length ? ` · فيه ${o.eqInv.length} مستخلص متحسب هناك` : ''}${o.notArch.length ? `<div>📥 متحسب في نظام المعدات ولسه متأرشفش: ${o.notArch.map(i=>`<b>${escapeHtml(dcEqInvLabel(i))}</b> (${escapeHtml(i.from||'')} – ${escapeHtml(i.to||'')}، ${eqMoney(+i.sapValue||0)})`).join('، ')}</div>` : ''}</div>` : (o.k.startsWith('—') ? '' : '<div class="hint">مش موجود في نظام المعدات.</div>')}
         <div class="dc-tblw"><table class="list dc-tbl dc-otbl"><thead><tr><th>المستخلص</th><th>الفترة</th><th>القيمة</th><th>رقم الساب</th><th>رقم الفاتورة</th><th>التاريخ</th><th></th></tr></thead>
@@ -22800,6 +22806,7 @@ async function dcRenderOrd(){
   on('dcOXl', 'click', ()=>dcOrdExcel(L, st, stName));
   root.querySelectorAll('.dc-ord').forEach(d=>{
     d.addEventListener('toggle', ()=>{ if(d.open) F.open = d.dataset.k; });
+    d.querySelector('.dc-opr').onclick = ()=>dcPrintOrder(d.dataset.k);
     d.querySelectorAll('tr[data-id]').forEach(tr=>{ tr.querySelector('.dc-lnk').onclick = e=>{ e.preventDefault(); dcOpenInv(tr.dataset.id); }; const im = tr.querySelector('.dc-thimg'); if(im) im.onclick = ()=>dcOpenInv(tr.dataset.id); });
   });
   const op = F.open && root.querySelector(`.dc-ord[open]`); if(op) setTimeout(()=>op.scrollIntoView({behavior:'smooth', block:'start'}), 50);
@@ -22843,6 +22850,115 @@ function dcOrdExcel(L, st, stName){
       }
     }catch(e){ console.warn('dc inv home', e); }
   };
+}
+
+/* =====================================================================
+   أرشيف المستندات ← الطباعة (12 ديسمبر 2026)
+   - a letter / an invoice printed as it is: its own pages, one per sheet, nothing added on them
+   - the search's results printed as a list (what is on the screen, with the filters written on top)
+   - an order's position printed (المستخلصات of one assignment order + what is odd)
+   Everything goes through a frame inside the program (no new window: the browser can't block it).
+   ===================================================================== */
+const DC_PRINT_CSS = `body{font-family:Tajawal,'Segoe UI',Arial,sans-serif;color:#111;margin:0;}
+  .m{font-family:'IBM Plex Mono',Consolas,monospace;direction:ltr;unicode-bidi:isolate;white-space:nowrap;}
+  h1{font-size:17px;margin:0 0 3px;} .s{color:#555;font-size:11.5px;margin-bottom:8px;} .f{font-size:11.5px;margin-bottom:8px;color:#333;}
+  table{width:100%;border-collapse:collapse;font-size:11.5px;} th,td{border:1px solid #888;padding:4px 6px;text-align:right;vertical-align:top;}
+  th{background:#e9edf1;} tr{page-break-inside:avoid;} tfoot td{font-weight:700;background:#f4f6f8;}
+  .w{margin:3px 0;color:#7a4a00;font-size:11.5px;} .k{display:inline-block;border:1px solid #999;border-radius:6px;padding:0 5px;font-size:10.5px;margin:1px;}
+  .foot{margin-top:8px;color:#777;font-size:10px;}`;
+// prints an HTML page (the test can watch dcPrintHtml)
+function dcPrintHtml(html){
+  return new Promise(res=>{
+    const old = document.getElementById('dcPrintFrame'); if(old) old.remove();
+    const fr = document.createElement('iframe'); fr.id = 'dcPrintFrame'; fr.className = 'no-print'; fr.setAttribute('aria-hidden', 'true');
+    fr.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none;';
+    document.body.appendChild(fr);
+    fr.onload = async ()=>{
+      const d = fr.contentDocument;
+      // every picture loaded before printing
+      await Promise.all([...d.images].map(im=>im.complete ? 0 : new Promise(r=>{ im.onload = im.onerror = r; })));
+      try{ if(d.fonts && d.fonts.ready) await d.fonts.ready; }catch(e){}
+      setTimeout(()=>{ try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){ alert('مقدرتش أفتح الطباعة: '+(e.message||e)); } res(true); setTimeout(()=>{ if(fr.isConnected) fr.remove(); }, 60000); }, 150);
+    };
+    fr.srcdoc = html;
+  });
+}
+const dcPrintPage = (title, body, landscape)=>`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>@page{size:A4 ${landscape?'landscape':'portrait'};margin:11mm;}${DC_PRINT_CSS}</style></head><body>${body}
+  <div class="foot">${escapeHtml(dcSet && dcSet.office || '')} · اتطبع ${escapeHtml(new Date().toLocaleString('ar-EG-u-nu-latn', {day:'numeric', month:'long', year:'numeric', hour:'numeric', minute:'2-digit'}))}${currentUser ? ' · '+escapeHtml(currentUser.name||currentUser.username||'') : ''}</div><\/body><\/html>`;
+
+/* a document's own pages: each page a picture on its own sheet, as big as the sheet allows */
+async function dcPrintBlob(blob, title, st){
+  // the progress: in the window's status line, or a small note at the bottom when printed from a list
+  const say = t=>{ if(st && document.getElementById(st)){ eqStatus(st, t); return; }
+    let el = document.getElementById('dcPrToast'); if(!t){ if(el) el.remove(); return; }
+    if(!el){ el = document.createElement('div'); el.id = 'dcPrToast'; el.className = 'dc-toast no-print'; document.body.appendChild(el); }
+    el.textContent = t; clearTimeout(el._t); el._t = setTimeout(()=>el.remove(), /اتفتحت/.test(t) ? 3500 : 60000); };
+  say('⏳ بجهّز الصفحات للطباعة…');
+  const P = [];
+  try{
+    await dcPdfPages(blob, async (cv, i, n)=>{ P.push({src:cv.toDataURL('image/jpeg', .88), land:cv.width>cv.height}); say(`⏳ بجهّز الصفحات للطباعة… ${i} من ${n}`); }, 170, 400);
+  }catch(e){ say(''); alert('مقدرتش أجهّز الملف للطباعة: '+(e.message||e)); return false; }
+  if(!P.length){ say(''); return false; }
+  const allLand = P.every(p=>p.land);
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>
+    @page{size:A4 ${allLand ? 'landscape' : 'portrait'};margin:6mm;} html,body{margin:0;padding:0;background:#fff;}
+    .pg{page-break-after:always;break-after:page;height:${allLand ? '197mm' : '284mm'};display:flex;align-items:center;justify-content:center;overflow:hidden;}
+    .pg:last-child{page-break-after:auto;break-after:auto;}
+    .pg img{max-width:100%;max-height:100%;object-fit:contain;display:block;}
+  </style></head><body>${P.map((p, i)=>`<div class="pg"><img src="${p.src}" alt="صفحة ${i+1}"></div>`).join('')}<\/body><\/html>`;
+  await dcPrintHtml(html);
+  say(`🖨 اتفتحت الطباعة (${P.length} صفحة).`);
+  return true;
+}
+async function dcPrintDoc(id, st){
+  const d = dcDocs.find(x=>x.id===id); if(!d) return;
+  const f = await dcFileGet(d.fileId);
+  if(!f){ alert('ملف الجواب ده مش على الجهاز ده (اتسجل على جهاز تاني) — اطبعه من الجهاز اللي عليه، أو انقله بـ«نسخة المستندات الاحتياطية».'); return; }
+  return dcPrintBlob(f.blob, d.fileName || dcFileName(d), st);
+}
+async function dcPrintInv(id, st){
+  const x = dcInvs.find(y=>y.id===id); if(!x) return;
+  const b = await dcInvBlob(x);
+  if(!b){
+    if(x.file && x.file.loc==='dir' && dcFsOk() && await dcDirGet() && await dcDirPerm(true)==='granted'){ const b2 = await dcInvBlob(x); if(b2) return dcPrintBlob(b2, x.file.name || dcInvFileName(x), st); }
+    alert('ملف المستخلص ده مش على الجهاز ده (أو محتاج إذن الفولدر).'); return;
+  }
+  return dcPrintBlob(b, x.file.name || dcInvFileName(x), st);
+}
+
+/* the search's results as a list */
+function dcFiltersSay(pairs){ const t = pairs.filter(([, v])=>v).map(([k, v])=>`${k}: ${v}`); return t.length ? `<div class="f">البحث: ${t.map(escapeHtml).join(' · ')}</div>` : ''; }
+function dcPrintDocList(){
+  const L = dcFiltered(), F = DC_F;
+  const body = `<h1>أرشيف المستندات — الجوابات</h1><div class="s">${L.length} جواب</div>
+    ${dcFiltersSay([['كلمة', F.q], ['من', F.from && dcDMY(F.from)], ['لحد', F.to && dcDMY(F.to)], ['الحالة', F.dir && dcDirName(F.dir)], ['المرسل إليه / من', F.who], ['التصنيف', F.cat], ['المناقصة', F.topic], ['مستني رد', F.need ? 'بس' : '']])}
+    <table><thead><tr><th>م</th><th>التاريخ</th><th>الحالة</th><th>رقم الجواب</th><th>الموضوع</th><th>المرسل إليه / من</th><th>التصنيف</th><th>ص</th></tr></thead><tbody>
+    ${L.map((d, i)=>`<tr><td class="m">${i+1}</td><td class="m">${escapeHtml(dcDMY(d.date))}</td><td>${dcDirName(d.dir)}${d.inNo ? ' '+d.inNo : ''}</td><td class="m">${escapeHtml(d.ref||'')}</td><td>${dcBidi(d.subject||'')}${d.needReply && !d.repliedBy ? ' <span class="k">مستني رد</span>' : ''}</td><td>${escapeHtml(d.dir==='out' ? (d.to||'') : (d.from||''))}</td><td>${escapeHtml((d.cats||[]).join('، '))}</td><td class="m">${d.pages||''}</td></tr>`).join('')}
+    </tbody></table>`;
+  return dcPrintHtml(dcPrintPage('الجوابات', body, true));
+}
+function dcPrintInvList(){
+  const L = dcInvFiltered(), F = DC_INV, sum = L.reduce((s, x)=>s+(+x.amount||0), 0);
+  const ord = F.order ? ((dcInvs.find(x=>x.orderKey===F.order)||{}).order || F.order) : '';
+  const body = `<h1>المستخلصات</h1><div class="s">${L.length} مستخلص · الإجمالي <span class="m">${eqMoney(sum)}</span></div>
+    ${dcFiltersSay([['كلمة', F.q], ['المقاول', F.ctr], ['النوع', F.cat && dcInvCatName(F.cat)], ['المستخلص', F.kind], ['أمر الإسناد', ord], ['الفترة من', F.from && dcDMY(F.from)], ['إلى', F.to && dcDMY(F.to)]])}
+    <table><thead><tr><th>م</th><th>المقاول</th><th>النوع</th><th>المستخلص</th><th>أمر الإسناد</th><th>الفترة</th><th>القيمة</th><th>رقم الساب</th><th>رقم الفاتورة</th><th>كود المورد</th><th>التاريخ</th></tr></thead><tbody>
+    ${L.map((x, i)=>`<tr><td class="m">${i+1}</td><td>${escapeHtml(x.contractor||'')}</td><td>${escapeHtml(dcInvCatName(x.cat))}</td><td>${escapeHtml(dcInvLabel(x))}</td><td class="m">${escapeHtml(x.order||'')}</td><td class="m">${escapeHtml(dcDMY(x.from))} – ${escapeHtml(dcDMY(x.to))}</td><td class="m">${dcMoney(x.amount)}</td><td class="m">${escapeHtml(x.sap||'')}</td><td class="m">${escapeHtml(x.invoice||'')}</td><td class="m">${escapeHtml(x.vendor||'')}</td><td class="m">${escapeHtml(dcDMY(x.date))}</td></tr>`).join('')}
+    </tbody><tfoot><tr><td></td><td colspan="5">الإجمالي (${L.length})</td><td class="m">${eqMoney(sum)}</td><td colspan="4"></td></tr></tfoot></table>`;
+  return dcPrintHtml(dcPrintPage('المستخلصات', body, true));
+}
+// one assignment order's position
+async function dcPrintOrder(k){
+  const o = (await dcOrdersIndex()).find(y=>y.k===k); if(!o) return;
+  const eo = o.eo, tv = eo ? +eo.totalValue||0 : 0;
+  const body = `<h1>موقف أمر الإسناد <span class="m">${escapeHtml(o.code)}</span></h1>
+    <div class="s">${escapeHtml(o.ctr||'')} · ${escapeHtml(dcInvCatName(o.cat)||'')} · ${o.C.closed ? 'اتقفل بختامي' : 'شغال'} · ${o.L.length} مستخلص · المغطّى <span class="m">${escapeHtml(dcDMY(o.C.from))} – ${escapeHtml(dcDMY(o.C.to))}</span></div>
+    ${eo ? `<div class="f">في نظام المعدات: أمر ${escapeHtml(eo.no||'')} · قيمته <span class="m">${eqMoney(tv)}</span> · المصروف <span class="m">${eqMoney(o.C.sum)}</span> (${tv ? (o.C.sum/tv*100).toFixed(1) : '0'}%) · المتبقي <span class="m">${eqMoney(tv-o.C.sum)}</span> · من ${escapeHtml(eo.from||'')} لـ ${escapeHtml(eo.to||'')}</div>` : ''}
+    ${o.C.A.map(a=>`<div class="w">${a.k==='bad'?'✗':'⚠'} ${escapeHtml(a.t)}</div>`).join('')}
+    <table><thead><tr><th>المستخلص</th><th>الفترة</th><th>القيمة</th><th>رقم الساب</th><th>رقم الفاتورة</th><th>كود المورد</th><th>التاريخ</th></tr></thead><tbody>
+    ${o.L.map(x=>`<tr><td>${escapeHtml(dcInvLabel(x))}</td><td class="m">${escapeHtml(dcDMY(x.from))} – ${escapeHtml(dcDMY(x.to))}</td><td class="m">${dcMoney(x.amount)}</td><td class="m">${escapeHtml(x.sap||'')}</td><td class="m">${escapeHtml(x.invoice||'')}</td><td class="m">${escapeHtml(x.vendor||'')}</td><td class="m">${escapeHtml(dcDMY(x.date))}</td></tr>`).join('')}
+    </tbody><tfoot><tr><td>الإجمالي</td><td></td><td class="m">${eqMoney(o.C.sum)}</td><td colspan="4"></td></tr></tfoot></table>`;
+  return dcPrintHtml(dcPrintPage('موقف أمر الإسناد '+o.code, body, false));
 }
 
 </script>
