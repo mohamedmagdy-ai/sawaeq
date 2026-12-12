@@ -6349,8 +6349,16 @@ const FB_SDK = [
 const FB_RULES = `rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    match /w/{ws} {
+      allow read: if request.auth != null && ws.size() >= 24;
+      allow create: if request.auth != null && ws.size() >= 24 && request.resource.data.writer == request.auth.uid;
+      allow update, delete: if request.auth != null && resource.data.writer == request.auth.uid;
+    }
     match /w/{ws}/data/{rest=**} {
-      allow read, write: if request.auth != null && ws.size() >= 24;
+      allow read: if request.auth != null && ws.size() >= 24;
+      allow write: if request.auth != null && ws.size() >= 24 &&
+        (!exists(/databases/$(database)/documents/w/$(ws)) ||
+         get(/databases/$(database)/documents/w/$(ws)).data.writer == request.auth.uid);
     }
   }
 }`;
@@ -6501,6 +6509,7 @@ function fbApplyBoot(res){
   fbSaveRevs();
 }
 async function fbFlushPending(){
+  if(FB.officeRO && !window.officeAPI) return;   // read only: what waits here is kept, not sent
   const p = fbPending(), keys = Object.keys(p);
   for(const key of keys){
     const local = fbMirrorGet(key);
@@ -6534,7 +6543,7 @@ async function fbBoot(){
     const b = document.getElementById('fbGateSkip'); if(b) b.onclick = ()=>skip(Object.assign(new Error('اخترت تشتغل على نسخة الجهاز'), {code:'skipped'})); }, 6000);
   tAll = setTimeout(()=>{ if(hasCopy) skip(Object.assign(new Error('الاتصال اتأخر'), {code:'timeout'})); }, 25000);
   const t0 = Date.now();
-  const bootP = (async()=>{ await fbConnect(link); return await fbFetchAll(); })();
+  const bootP = (async()=>{ await fbConnect(link); if(typeof fbOfficeCheck==='function') await fbOfficeCheck(); return await fbFetchAll(); })();
   try{
     const res = await Promise.race([bootP, skipP]);
     clearTimeout(tSkip); clearTimeout(tAll);
@@ -6583,6 +6592,7 @@ async function fbReconnect(manual){
   fbRetryBusy = true; fbRetryN++; FB.reconnecting = true; fbBanner();
   try{
     await fbConnect(FB.link);
+    if(typeof fbOfficeCheck==='function') await fbOfficeCheck();
     const res = await fbFetchAll();
     await fbGoOnline(res);
     fbRetryN = 0;
@@ -6643,6 +6653,8 @@ const FirebaseBackend = {
     // a part that isn't online yet and is still empty here: nothing to save (and an empty copy must
     // never land on top of what another device is about to create)
     if(!(key in FB.data) && !FB.remote[key] && fbIsEmpty(value)) return;
+    // the office's main PC is the only writer of this online copy → this copy is «عرض بس»
+    if(FB.officeRO && !window.officeAPI){ if(typeof fbOfficeRefuse==='function') fbOfficeRefuse(); throw Object.assign(new Error('cancelled'), {code:'sawaeq-cancel'}); }
     if(FB.remote[key] && FB.remote[key].sid !== FB.sid){
       const m = FB.remote[key];
       if(!confirm(`"${m.by||'حد تاني'}" عدّل (${FB_KEY_NAMES[key]||key}) على الأونلاين بعد ما انت فتحت البرنامج.\nلو حفظت دلوقتي تعديله هيضيع وتعديلك انت اللي هيفضل.\n\nموافق = احفظ تعديلي أنا\nإلغاء = ما تحفظش (ودوس "تحديث" فوق تشوف تعديله)`)){
@@ -7016,7 +7028,7 @@ function mgPlan(cur, inc, incName){
 }
 // the dialog: what comes in, what clashes (pick per line), then save
 function mgDialog(plan, incName, onDone, curName){
-  curName = curName || (ACTIVE_BACKEND===FirebaseBackend ? 'الأونلاين' : 'الجهاز ده');
+  curName = curName || (ACTIVE_BACKEND===FirebaseBackend ? 'الأونلاين' : (window.OfficeBackend && ACTIVE_BACKEND===window.OfficeBackend) ? 'الجهاز الرئيسي' : 'الجهاز ده');
   const old = document.getElementById('mgModal'); if(old) old.remove();
   const m = document.createElement('div'); m.id = 'mgModal'; m.className = 'mg-modal';
   m.innerHTML = `<div class="mg-box">
@@ -11192,7 +11204,7 @@ function permApply(){
   const mgr = permIsMgr(me), sys = permSystems(me);
   currentUser.manager = mgr; currentUser.systems = sys;
   if(mgr && currentUser.role!=='admin'){ currentUser.role = 'admin'; }
-  document.body.classList.toggle('viewer-mode', currentUser.role==='viewer');
+  document.body.classList.toggle('viewer-mode', currentUser.role==='viewer' || !!(typeof FB!=='undefined' && FB.officeRO && !window.officeAPI));
   document.body.classList.toggle('perm-mgr', mgr);
   document.body.classList.toggle('perm-user', !mgr);
   const lbl = document.getElementById('currentUserLabel'); if(lbl) lbl.textContent = `${me.name || currentUser.username} (${permRoleName(me)})`;
@@ -14081,7 +14093,7 @@ function tryRememberedLogin(){
 function showApp(){
   document.getElementById('authGate').style.display = 'none';
   document.getElementById('appRoot').style.display = 'block';
-  document.body.classList.toggle('viewer-mode', currentUser.role==='viewer');
+  document.body.classList.toggle('viewer-mode', currentUser.role==='viewer' || !!(typeof FB!=='undefined' && FB.officeRO && !window.officeAPI));
   document.getElementById('currentUserLabel').textContent = `${currentUser.username} (${currentUser.role==='admin'?'محرر':'مشاهد'})`;
   initApp();
 }
@@ -14142,7 +14154,7 @@ document.getElementById('logoutBtn').addEventListener('click', ()=>{
     w.textContent = '⚠️ المتصفح رافض يحفظ أي بيانات محلياً على الملف ده (localStorage مقفول). ده ممكن يحصل في وضع التصفح الخفي (Incognito/Private) أو لو فاتح الملف من إعدادات متصفح معينة. افتح الملف في نافذة عادية (مش خفية) وجرّب تاني.';
   }
   fbWireGate(); mgWireBackup();
-  try{ await fbBoot(); }catch(e){ return; }
+  try{ if(window.officeAPI) await new Promise(r=>document.readyState==='loading' ? document.addEventListener('DOMContentLoaded', r, {once:true}) : r()).then(()=>offBoot()); else await fbBoot(); }catch(e){ return; }
   await mgAfterJoin();
   accounts = await storageGet('accounts', []);
   if(accounts.length===0){
@@ -14477,7 +14489,7 @@ async function hmRender(){
     const today = new Date(), todayIso = today.toISOString().slice(0,10), mNow = todayIso.slice(0,7);
     const dateTxt = today.toLocaleDateString('ar-EG-u-nu-latn', {weekday:'long', day:'numeric', month:'long', year:'numeric'});
     const online = typeof FB!=='undefined' && ACTIVE_BACKEND && ACTIVE_BACKEND.name==='firebase';
-    const sync = online ? (FB.status==='online' ? ['ok','متزامن أونلاين'] : ['warn','أونلاين — مش متصل دلوقتي']) : ['muted','محفوظ على الجهاز ده'];
+    const sync = (window.OB && ACTIVE_BACKEND && ACTIVE_BACKEND.name==='office') ? (OB.online ? ['ok', OB.mode==='main' ? 'محفوظ على الجهاز ده (الجهاز الرئيسي)' : 'محفوظ على الجهاز الرئيسي'] : ['warn','الجهاز الرئيسي مقفول — عرض بس']) : online ? (FB.status==='online' ? ['ok','متزامن أونلاين'] : ['warn','أونلاين — مش متصل دلوقتي']) : ['muted','محفوظ على الجهاز ده'];
     const A = [];   // محتاج انتباهك
     const add = (sev, sys, text, go, btn)=>A.push({sev, sys, text, go, btn});
     // ---- السواقين
@@ -24752,6 +24764,552 @@ function v3CmpShow(){
 
 function v3Init(){ try{ v3SettingsCard(); v3Vouchers(); v3CmpBuild(); setTimeout(v3Badges, 400); }catch(e){ console.warn(e); } }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', v3Init); else v3Init();
+</script>
+<style id="off70css">/* 12 Dec (off70): the office network — the header button + «أجهزة المكتب» */
+.off-badge{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);color:#E8EFEA;border-radius:999px;padding:4px 12px;font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap;}
+.off-badge:hover{background:rgba(255,255,255,.18);}
+.off-badge.bad{background:#7A2E17;border-color:#C9694B;color:#fff;}
+.off-modal .mg-box{max-width:640px;}
+.off-line{line-height:1.9;font-size:14px;}
+.off-path{font-family:'IBM Plex Mono',monospace;font-size:12.5px;background:var(--sand,#F4EFE4);border:1px solid var(--line,#ddd);border-radius:6px;padding:6px 10px;margin:4px 0;word-break:break-all;}
+.off-tb{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px;}
+.off-tb th,.off-tb td{border-bottom:1px solid var(--line,#ddd);padding:6px 4px;text-align:right;vertical-align:middle;}
+.off-tb td:last-child{white-space:nowrap;text-align:left;}
+.off-tb .btn{padding:3px 9px;font-size:12px;}
+.off-tag{background:var(--teal,#1F6F6B);color:#fff;border-radius:4px;font-size:11px;padding:1px 6px;margin-inline-start:4px;}
+.off-code,.off-sas{font-family:'IBM Plex Mono',monospace;font-size:34px;font-weight:700;letter-spacing:6px;text-align:center;background:#12213A;color:#F3D58A;border-radius:10px;padding:10px;margin:8px auto;max-width:320px;}
+.off-sas{font-size:26px;background:#1F6F6B;color:#fff;}
+.off-pend{border:2px solid #C8952F;border-radius:10px;padding:12px;margin-top:8px;background:#FFF8E8;line-height:1.8;}
+body.dark .off-pend{background:#3A3220;}
+body.dark .off-path{background:#1E2A2A;}
+</style>
+<script id="off70js">
+/* =====================================================================
+   12 Dec (off70): «المكتب الفني» as an installed program on the office network
+   Works only inside the installed program (window.officeAPI comes from it). In a browser, on the phone
+   or in the PWA this whole file does nothing — the program there stays exactly as it was.
+   • the data lives in ONE folder on the main PC; every computer reads and saves there through the
+     program (encrypted, only the paired computers)
+   • what another computer saves shows up here within a second (like the online copy did)
+   • two people saving the same part: the second one is asked, exactly like the online copy asks
+   • the main PC off: the program opens on the last copy it saw — read only, nothing can be saved
+   • the attachments (letters' PDFs, scans, the OCR text) and the invoices' PDFs are saved on the main PC
+     too, so every computer opens them
+   ===================================================================== */
+(function(){
+  if(!window.officeAPI) return;
+  const OA = window.officeAPI;
+  const OB = window.OB = {mode:'', online:false, data:{}, revs:{}, remote:{}, server:'', dev:'', dataDir:'', revoked:false, started:false};
+  const clone = v=>v===undefined ? undefined : JSON.parse(JSON.stringify(v));
+  const cancel = ()=>Object.assign(new Error('cancelled'), {code:'sawaeq-cancel'});
+  const who = ()=>{ try{ return currentUser ? currentUser.username : ''; }catch(e){ return ''; } };
+  const toast = (m, k)=>{ try{ if(window.uiToast) uiToast(m, k); }catch(e){} };
+  // the browser-only parts of the sign-in screen (the online-copy code, «the data is tied to this HTML file»)
+  try{
+    const j = document.getElementById('fbGateJoin'); if(j && j.parentElement) j.parentElement.style.display = 'none';
+    document.querySelectorAll('#authGate p').forEach(p=>{ if(/ملف الـHTML|مش حماية سيرفر/.test(p.textContent)) p.style.display = 'none'; });
+  }catch(e){}
+
+  /* ---------- read only (the main PC is off / this computer was removed) ---------- */
+  let roShown = 0;
+  function offReadOnly(what){
+    const now = Date.now();
+    if(now - roShown > 1500){
+      roShown = now;
+      alert(OB.revoked
+        ? 'الجهاز ده اتشال من أجهزة المكتب — مينفعش يحفظ حاجة.\nكلّم مدير البرنامج يضيفه تاني.'
+        : `الجهاز الرئيسي مقفول أو مش باين على الشبكة دلوقتي، والبرنامج شغال «عرض بس».\n${what ? what+' ' : ''}مااتحفظش.\n\nأول ما الجهاز الرئيسي يشتغل البرنامج هيتصل لوحده وتقدر تحفظ.`);
+    }
+    // the screens may already show the change that wasn't saved → back to what is really saved
+    setTimeout(()=>{ offRefresh().catch(()=>{}); }, 0);
+  }
+
+  /* ---------- the program's data ---------- */
+  window.OfficeBackend = {
+    name:'office',
+    get label(){ return OB.online ? `شبكة المكتب — ${OB.mode==='main' ? 'الجهاز الرئيسي' : 'متصل بـ'+(OB.server||'الجهاز الرئيسي')}` : 'شبكة المكتب — الجهاز الرئيسي مقفول (عرض بس)'; },
+    async get(key){ return clone(OB.data[key]); },
+    async set(key, value){
+      const json = JSON.stringify(value===undefined ? null : value);
+      // nothing changed → nothing to save (a stale copy must never replace another computer's save)
+      if(key in OB.data && json === JSON.stringify(OB.data[key]===undefined ? null : OB.data[key])) return;
+      if(!(key in OB.data) && !OB.remote[key] && fbIsEmpty(value)) return;
+      if(!OB.online){ offReadOnly(); throw cancel(); }
+      const v = JSON.parse(json);
+      let r = await OA.set(key, v, OB.revs[key] || null, false, who());
+      if(r && r.conflict){
+        const name = (typeof FB_KEY_NAMES!=='undefined' && FB_KEY_NAMES[key]) || key;
+        if(!confirm(`"${r.by||'حد تاني'}" عدّل (${name}) من جهاز تاني بعد ما انت فتحته.\nلو حفظت دلوقتي تعديله هيضيع وتعديلك انت اللي هيفضل.\n\nموافق = احفظ تعديلي أنا\nإلغاء = ما تحفظش (ودوس "تحديث" فوق تشوف تعديله)`)){
+          OB.remote[key] = {key, rev:r.rev, by:r.by}; offBar();
+          throw cancel();
+        }
+        r = await OA.set(key, v, OB.revs[key] || null, true, who());
+      }
+      if(!r || r.offline){ offReadOnly(); throw cancel(); }
+      if(!r.ok) throw new Error(r.err || 'save failed');
+      OB.data[key] = v; OB.revs[key] = r.rev; delete OB.remote[key];
+      offBar();
+    },
+    async remove(key){
+      if(!OB.online){ offReadOnly(); throw cancel(); }
+      const r = await OA.remove(key, who());
+      if(!r || r.offline){ offReadOnly(); throw cancel(); }
+      delete OB.data[key]; delete OB.revs[key];
+    }
+  };
+
+  /* ---------- start ---------- */
+  window.offBoot = async function(){
+    const gate = document.getElementById('fbGateStatus');
+    if(gate){ gate.textContent = '🖧 بيتصل بالجهاز الرئيسي…'; gate.style.display = 'block'; }
+    let r;
+    try{ r = await OA.boot(); }catch(e){ r = {error: e && e.message}; }
+    if(!r || r.error || (!r.online && !r.data)){
+      if(gate){ gate.innerHTML = `⚠️ ${r && r.revoked ? 'الجهاز ده اتشال من أجهزة المكتب.' : 'مش لاقي الجهاز الرئيسي على الشبكة، ومفيش نسخة سابقة على الجهاز ده.'}<br>اتأكد إن الجهاز الرئيسي شغال والبرنامج مفتوح عليه، وإن الجهازين على نفس الشبكة.<br><button type="button" class="btn" id="offGateRetry" style="margin-top:8px;">حاول تاني</button>`; gate.style.display = 'block';
+        document.getElementById('offGateRetry').onclick = ()=>location.reload(); }
+      throw new Error('office unreachable');
+    }
+    Object.assign(OB, {mode:r.mode, online:!!r.online, data:r.data||{}, revs:r.revs||{}, server:r.server||'', dev:r.dev||'', dataDir:r.dataDir||'', revoked:!!r.revoked, started:true});
+    ACTIVE_BACKEND = OfficeBackend;
+    if(gate){ gate.style.display = 'none'; gate.innerHTML = ''; }
+    OA.onChange(ev=>{
+      if(!ev || !ev.key) return;
+      if(OB.revs[ev.key]===ev.rev && ev.rev) return;          // my own save
+      OB.remote[ev.key] = ev; offAutoPull();
+    });
+    OA.onStatus(s=>{
+      const was = OB.online; OB.online = !!s.online;
+      if(s.revoked) OB.revoked = true;
+      offBadge(); offBar();
+      try{ const a = document.querySelector('nav.tabs .tab-btn.active'); if(a && a.dataset.panel==='dashboard' && typeof hmRender==='function') hmRender(); }catch(e){}
+      if(!was && OB.online) toast('🖧 اتصل بالجهاز الرئيسي تاني — تقدر تحفظ', 'ok');
+      if(was && !OB.online) toast('⚠️ الجهاز الرئيسي مش باين — البرنامج بقى «عرض بس» لحد ما يرجع', 'warn');
+    });
+    OA.onPair(p=>{ if(OB.mode==='main') offPairPrompt(p); });
+    offBadge(); offBar();
+  };
+
+  /* ---------- the screens read again what is saved ----------
+     the drivers/equipment screens (as the online copy did) + the parts that keep their own copy
+     (the archive, صرف المهمات, the time sheets…); the open archive page is drawn again unless the
+     user is typing in it */
+  async function offRefresh(){
+    try{ await fbRefreshScreens(); }catch(e){}
+    for(const f of ['dcLoad','mhLoad','mhLoadPrices','eqTsLoad','punLoad','accLoad','dtLoad','awLoad']){
+      try{ if(typeof window[f]==='function') await window[f](); }catch(e){}
+    }
+    try{
+      const act = document.querySelector('nav.tabs .tab-btn.active'), ae = document.activeElement;
+      const typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
+      if(act && /^dc-/.test(act.dataset.panel) && !typing && typeof dcShow==='function') await dcShow(act.dataset.panel);
+    }catch(e){}
+  }
+  window.offRefresh = offRefresh;
+
+  /* ---------- what other computers save ---------- */
+  let pullT = null;
+  function offAutoPull(){
+    clearTimeout(pullT);
+    pullT = setTimeout(async ()=>{
+      const keys = Object.keys(OB.remote); if(!keys.length) return;
+      const pull = keys.filter(k=>!fbLocalBusy([k]));
+      if(!pull.length){ offBar(); return; }
+      const names = [...new Set(pull.map(k=>OB.remote[k].by).filter(Boolean))].join('، ');
+      let n = 0;
+      for(const k of pull){
+        try{
+          const g = await OA.get(k);
+          if(g && g.rev!==undefined){ if(g.rev===null){ delete OB.data[k]; delete OB.revs[k]; } else { OB.data[k] = g.v; OB.revs[k] = g.rev; } delete OB.remote[k]; n++; }
+        }catch(e){}
+      }
+      if(!n){ offBar(); return; }
+      await offRefresh();
+      offBar();
+      toast(`🔄 اتحدثت البيانات${names ? ' — من '+names : ''}`);
+    }, 700);
+  }
+  function offBar(){
+    let bar = document.getElementById('offBar');
+    const keys = Object.keys(OB.remote);
+    if(OB.online && !keys.length){ if(bar) bar.remove(); return; }
+    if(!OB.started) return;
+    if(!bar){ bar = document.createElement('div'); bar.id = 'offBar'; bar.className = 'fb-bar no-print'; document.body.prepend(bar); }
+    if(!OB.online){
+      bar.className = 'fb-bar warn no-print';
+      bar.innerHTML = OB.revoked ? '⛔ الجهاز ده اتشال من أجهزة المكتب — البرنامج «عرض بس». كلّم مدير البرنامج.'
+        : '⚠️ الجهاز الرئيسي مقفول أو مش باين — البرنامج «عرض بس» على آخر نسخة شافها الجهاز ده، ومفيش حفظ. أول ما يرجع بيتصل لوحده.';
+      return;
+    }
+    const names = [...new Set(keys.map(k=>OB.remote[k].by).filter(Boolean))].join('، ') || 'حد تاني';
+    bar.className = 'fb-bar no-print';
+    bar.innerHTML = `🔄 ${escapeHtml(names)} عدّل من جهاز تاني: ${keys.map(k=>escapeHtml((typeof FB_KEY_NAMES!=='undefined' && FB_KEY_NAMES[k])||k)).join('، ')}. <button type="button" class="viewer-ok" id="offReload">تحديث البيانات</button>`;
+    bar.querySelector('#offReload').onclick = ()=>{
+      if(typeof finalFormDirty!=='undefined' && finalFormDirty && !confirm('في تعديلات في النموذج النهائي مش محفوظة وهتضيع. تحدّث برضه؟')) return;
+      location.reload();
+    };
+  }
+
+  /* ---------- attachments: the main PC's folder instead of this computer's file database ---------- */
+  async function packRec(rec){
+    const o = {};
+    for(const [k, v] of Object.entries(rec || {})){
+      if(v instanceof Blob) o[k] = {__u8:new Uint8Array(await v.arrayBuffer()), type:v.type||''};
+      else o[k] = v;
+    }
+    return o;
+  }
+  function unpackRec(rec){
+    if(!rec) return rec;
+    for(const [k, v] of Object.entries(rec)) if(v && v.__u8) rec[k] = new Blob([v.__u8], {type:v.type||''});
+    return rec;
+  }
+  async function recOp(op, a, what){
+    const r = await OA.op(op, a);
+    if(!r || r.offline){ if(/put|del|write|remove/.test(op)) offReadOnly(what); throw Object.assign(new Error('offline'), {code:'office-offline'}); }
+    if(r.err) throw new Error(r.err);
+    return r;
+  }
+  const recStore = db=>store=>({
+    put: rec=>({result: packRec(rec).then(p=>recOp('rec.put', {db, store, rec:p}, 'الملف')).then(r=>r.id)}),
+    get: id=>({result: recOp('rec.get', {db, store, id}).then(r=>unpackRec(r.rec||undefined))}),
+    delete: id=>({result: recOp('rec.del', {db, store, id}, 'المسح').then(()=>undefined)}),
+    getAll: ()=>({result: recOp('rec.all', {db, store}).then(r=>(r.list||[]).map(unpackRec))})
+  });
+  const KV = new Map();   // only the browser's folder permission lived there — not needed here
+  const kvStore = {put:r=>{ KV.set(r.id, r); return {result:r.id}; }, get:id=>({result:KV.get(id)}), delete:id=>{ KV.delete(id); return {}; }, getAll:()=>({result:[...KV.values()]})};
+  // the letters / invoices archive
+  if(typeof dcIdb==='function'){
+    const st = recStore('mkt-docs');
+    dcIdb = function(store, mode, fn){ return Promise.resolve().then(()=>{ const rq = fn(store==='kv' ? kvStore : st(store)); return rq && rq.result; }); };
+  }
+  // the equipment system's attachments
+  if(typeof eqIdbReq==='function'){
+    const st = recStore('sawaeq-files')('files');
+    eqDb = ()=>Promise.resolve({office:true});
+    eqIdbReq = function(db, mode, fn){ return Promise.resolve().then(()=>{ const rq = fn(st); return rq && rq.result; }); };
+  }
+  // the invoices' folder → «المستخلصات» in the main PC's folder (real PDF files)
+  if(typeof dcDirWrite==='function'){
+    const H = {office:true, kind:'directory', name:'المستخلصات (على الجهاز الرئيسي)'};
+    if(typeof window.showDirectoryPicker!=='function') window.showDirectoryPicker = async()=>H;
+    dcDirGet = async()=>{ DC_DIR = H; return H; };
+    dcDirPerm = async()=>'granted';
+    dcDirPick = async()=>{ DC_DIR = H; return H; };
+    dcDirWrite = async(path, blob)=>{ const r = await recOp('dir.write', {path, u8:new Uint8Array(await blob.arrayBuffer())}, 'ملف المستخلص'); return r.path; };
+    dcDirRead = async path=>{ const r = await recOp('dir.read', {path}); return new File([r.u8], path[path.length-1], {type:'application/pdf'}); };
+    dcDirRemove = async path=>{ await recOp('dir.remove', {path}, 'مسح الملف'); };
+    if(typeof dcFolderLine==='function') dcFolderLine = async()=>({html:'📁 المستخلصات بتتحفظ PDF على <b>الجهاز الرئيسي</b> في فولدر «المستخلصات» <span class="hint">(المقاول / أمر الإسناد / اسم المستخلص.pdf) — وبتتفتح من أي جهاز في المكتب</span>', ok:true});
+  }
+  try{ document.querySelectorAll('p, .hint').forEach(p=>{ if(p.children.length===0 && /^البيانات كلها محفوظة محلياً في متصفح الجهاز ده بس/.test(p.textContent.trim())) p.textContent = 'البيانات كلها محفوظة على الجهاز الرئيسي للمكتب (في «قاعدة البيانات»، ونسخة منها كل يوم في «نسخ احتياطية»). برضه صدّر نسخة احتياطية بين فترة وفترة واحفظها في مكان تاني (فلاشة، ايميل…).'; }); }catch(e){}
+  try{ document.querySelectorAll('.footer-note').forEach(p=>{ if(/محفوظة محلياً/.test(p.textContent)) p.textContent = 'البيانات محفوظة على الجهاز الرئيسي للمكتب، وبتوصل لأجهزة المكتب المربوطة بس.'; }); }catch(e){}
+
+  /* ---------- the header: where the data is + the office's computers ---------- */
+  function isMgr(){ try{ const a = accounts.find(x=>x.id===currentUser.id); return permIsMgr(a); }catch(e){ return false; } }
+  function offBadge(){
+    let el = document.getElementById('offBadge');
+    const host = document.getElementById('saveIndicator');
+    if(!el && host){ el = document.createElement('button'); el.type = 'button'; el.id = 'offBadge'; el.className = 'off-badge no-print'; host.parentNode.insertBefore(el, host); el.onclick = ()=>window.offPanel(); }
+    if(!el) return;
+    el.classList.toggle('bad', !OB.online);
+    el.textContent = !OB.online ? '🖧 الجهاز الرئيسي مقفول — عرض بس' : OB.mode==='main' ? '🖧 الجهاز الرئيسي' : '🖧 متصل بالجهاز الرئيسي';
+    el.title = 'أجهزة المكتب';
+  }
+  const fmtAgo = t=>{ if(!t) return 'لسه مااتصلش'; const m = Math.round((Date.now()-t)/60000); return m<1 ? 'دلوقتي' : m<60 ? `من ${m} دقيقة` : m<1440 ? `من ${Math.round(m/60)} ساعة` : new Date(t).toLocaleDateString('ar-EG'); };
+  async function offPanel(){
+    const old = document.getElementById('offModal'); if(old) old.remove();
+    const m = document.createElement('div'); m.id = 'offModal'; m.className = 'mg-modal off-modal';
+    // #offMain is drawn again every 3 s; #offExtra (the phones' part) keeps what is typed in it
+    m.innerHTML = '<div class="mg-box"><div id="offMain"><div class="hint">…</div></div><div id="offExtra"></div><div class="mg-acts" style="margin-top:14px;"><button type="button" class="btn" id="offClose">قفل</button></div></div>';
+    document.body.appendChild(m);
+    m.addEventListener('click', e=>{ if(e.target===m) close(); });
+    const close = ()=>{ clearInterval(m._t); m.remove(); };
+    const box = m.querySelector('#offMain');
+    m.querySelector('#offClose').onclick = close;
+    async function draw(){
+      const info = await OA.info();
+      let h = `<h2>🖧 أجهزة المكتب</h2>`;
+      if(info.mode==='main'){
+        h += `<div class="off-line">الجهاز ده هو <b>الجهاز الرئيسي</b> — كل شغل المكتب متخزن عليه في:<div class="off-path" dir="ltr">${escapeHtml(info.dataDir)}</div><div class="hint">لازم يفضل شغال والبرنامج مفتوح عليه عشان باقي الأجهزة تحفظ.</div></div>`;
+        if(!isMgr()){ h += `<div class="hint">إضافة الأجهزة وشيلها لمدير البرنامج بس.</div>`; }
+        else{
+          const ds = info.devices || [], pend = info.pending || [];
+          h += `<div class="step-title">الأجهزة المربوطة (${ds.length+1} من ${info.max})</div><table class="off-tb"><tr><th>الجهاز</th><th>آخر ظهور</th><th>آخر مستخدم</th><th></th></tr>`;
+          h += `<tr><td>${escapeHtml(info.myName||'الجهاز ده')} <span class="off-tag">رئيسي</span></td><td>دلوقتي</td><td>${escapeHtml(who())}</td><td></td></tr>`;
+          ds.forEach(d=>{ h += `<tr><td>${d.online?'🟢':'⚪'} ${escapeHtml(d.name)}</td><td>${d.online?'متصل':fmtAgo(d.seen)}</td><td>${escapeHtml(d.user||'—')}</td><td><button type="button" class="btn ghost off-ren" data-id="${escapeHtml(d.id)}">تغيير الاسم</button> <button type="button" class="btn ghost off-rev" data-id="${escapeHtml(d.id)}">شيل الجهاز</button></td></tr>`; });
+          h += `</table>`;
+          if(pend.length){
+            h += `<div class="step-title">طلبات ربط مستنية</div>`;
+            pend.forEach(p=>{ h += `<div class="off-pend"><div>جهاز اسمه <b>${escapeHtml(p.name)}</b> عاوز ينضم.<br>اتأكد إن رقم التأكيد ده هو نفس الرقم الظاهر على الجهاز ده:</div><div class="off-sas" dir="ltr">${escapeHtml(p.sas.slice(0,3)+' '+p.sas.slice(3))}</div><button type="button" class="btn off-ok" data-pid="${escapeHtml(p.pid)}">✔ الرقم مطابق — قبول</button> <button type="button" class="btn ghost off-no" data-pid="${escapeHtml(p.pid)}">رفض</button></div>`; });
+          }
+          if(info.code){
+            const left = Math.max(0, Math.round((info.code.exp-Date.now())/1000));
+            h += `<div class="step-title">كود ربط جهاز جديد</div><div class="off-code" dir="ltr">${escapeHtml(info.code.code.slice(0,3)+' '+info.code.code.slice(3))}</div><div class="hint">على الجهاز الجديد: ثبّت البرنامج ← «جهاز في المكتب» ← اكتب الكود ده. الكود شغال ${Math.floor(left/60)}:${String(left%60).padStart(2,'0')} دقيقة ولجهاز واحد بس.</div><button type="button" class="btn ghost" id="offCodeX">إلغاء الكود</button>`;
+          }else if(ds.length+1 < info.max){
+            h += `<div style="margin-top:12px;"><button type="button" class="btn" id="offCode">➕ ربط جهاز جديد</button></div>`;
+          }else h += `<div class="hint">وصلت لأقصى عدد (${info.max} أجهزة). شيل جهاز الأول عشان تضيف غيره.</div>`;
+        }
+      }else{
+        h += `<div class="off-line">${info.online ? `متصل بالجهاز الرئيسي <b>${escapeHtml(info.server||'')}</b>` : '⚠️ الجهاز الرئيسي مقفول أو مش باين على الشبكة — البرنامج «عرض بس» على آخر نسخة شافها الجهاز ده.'}<div class="hint">اسم الجهاز ده في المكتب: ${escapeHtml(info.dev||'')}</div></div>`;
+        h += `<div style="margin-top:12px;"><button type="button" class="btn ghost" id="offUnpair">فصل الجهاز ده عن المكتب</button></div>`;
+      }
+      box.innerHTML = h;
+      const on = (sel, f)=>box.querySelectorAll(sel).forEach(b=>b.onclick = ()=>f(b));
+      on('#offCode', async()=>{ await OA.admin('code'); draw(); });
+      on('#offCodeX', async()=>{ await OA.admin('code-cancel'); draw(); });
+      on('.off-ok', async b=>{ const r = await OA.admin('decide', {pid:b.dataset.pid, ok:true}); if(r && r.full) alert('وصلت لأقصى عدد أجهزة.'); else toast('✅ الجهاز اتربط بالمكتب', 'ok'); draw(); });
+      on('.off-no', async b=>{ await OA.admin('decide', {pid:b.dataset.pid, ok:false}); draw(); });
+      on('.off-rev', async b=>{ const d = (info.devices||[]).find(x=>x.id===b.dataset.id); if(!confirm(`تشيل «${d ? d.name : ''}» من أجهزة المكتب؟\nهيتقطع على طول ومش هيقدر يدخل تاني غير بكود ربط جديد.`)) return; await OA.admin('revoke', {id:b.dataset.id}); toast('اتشال الجهاز'); draw(); });
+      on('.off-ren', async b=>{ const d = (info.devices||[]).find(x=>x.id===b.dataset.id); const n = prompt('اسم الجهاز:', d ? d.name : ''); if(n && n.trim()){ await OA.admin('rename', {id:b.dataset.id, name:n.trim()}); draw(); } });
+      on('#offUnpair', async()=>{ if(!confirm('تفصل الجهاز ده عن المكتب؟\nهتحتاج كود ربط جديد من الجهاز الرئيسي عشان يرجع.')) return; await OA.admin('unpair'); });
+    }
+    await draw();
+    m._t = setInterval(()=>{ if(document.getElementById('offModal')===m) draw(); }, 3000);
+  }
+  window.offPanel = offPanel;
+  // a computer asks to join → the manager sees the request (with its confirmation number) right away
+  function offPairPrompt(){ if(!document.getElementById('offModal') && isMgr()) window.offPanel(); }
+})();
+</script>
+<script id="off71js">
+/* =====================================================================
+   12 Dec (off71): the phones see the office's work — read only
+   • the MAIN PC (installed program) sends every saved part to the online copy (Firebase), in the same
+     shape the phones / the HTML file already read — nothing new to install on the phones
+   • once the main PC is linked it is the ONLY writer: Firestore's rules refuse a write from anyone else,
+     and the phone / browser copy opens «عرض بس» (it says so) — no two versions of the truth
+   • linking compares the online copy with the main PC first and shows what would change
+     (the usual «دمج» review) — nothing online is overwritten without being seen
+   ===================================================================== */
+const FB_OFFICE_KEY = 'sawaeq_cloud_office';
+// the rules: while no main PC is linked everything works as before; after, only the main PC writes
+const FB_RULES_OFFICE = `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /w/{ws} {
+      allow read: if request.auth != null && ws.size() >= 24;
+      allow create: if request.auth != null && ws.size() >= 24 && request.resource.data.writer == request.auth.uid;
+      allow update, delete: if request.auth != null && resource.data.writer == request.auth.uid;
+    }
+    match /w/{ws}/data/{rest=**} {
+      allow read: if request.auth != null && ws.size() >= 24;
+      allow write: if request.auth != null && ws.size() >= 24 &&
+        (!exists(/databases/$(database)/documents/w/$(ws)) ||
+         get(/databases/$(database)/documents/w/$(ws)).data.writer == request.auth.uid);
+    }
+  }
+}`;
+
+/* ---------- the phone / the HTML file: read only when the office's main PC writes ---------- */
+try{ if(!window.officeAPI && typeof FB!=='undefined') FB.officeRO = localStorage.getItem(FB_OFFICE_KEY)==='1'; }catch(e){}
+function fbOfficeMark(){
+  if(window.officeAPI || typeof FB==='undefined') return;
+  document.body.classList.toggle('office-ro', !!FB.officeRO);
+  const b = document.querySelector('.viewer-banner');
+  if(b){
+    if(!b.dataset.orig) b.dataset.orig = b.textContent;
+    b.textContent = FB.officeRO ? '📱 النسخة دي للعرض بس — الإضافة والتعديل بقوا من برنامج «المكتب الفني» على أجهزة المكتب. البيانات بتتحدث هنا لوحدها.' : b.dataset.orig;
+  }
+  try{ if(typeof currentUser!=='undefined' && currentUser) document.body.classList.toggle('viewer-mode', currentUser.role==='viewer' || !!FB.officeRO); }catch(e){}
+}
+// after connecting: is the office's main PC the writer of this online copy?
+async function fbOfficeCheck(){
+  if(window.officeAPI || !FB.db || !FB.link) return;
+  try{
+    const snap = await fbTimeout(FB.db.collection('w').doc(FB.link.ws).get({source:'server'}), 10000, 'office');
+    const w = snap.exists ? (snap.data()||{}).writer : '';
+    const me = FB.app && FB.app.auth().currentUser ? FB.app.auth().currentUser.uid : '';
+    FB.officeRO = !!(w && w!==me);
+    FB.officeHost = snap.exists ? (snap.data()||{}).host||'' : '';
+    try{ localStorage.setItem(FB_OFFICE_KEY, FB.officeRO ? '1' : '0'); }catch(e){}
+  }catch(e){}
+  fbOfficeMark();
+}
+let fbOfficeShown = 0;
+function fbOfficeRefuse(){
+  if(Date.now()-fbOfficeShown > 1500){ fbOfficeShown = Date.now(); alert('النسخة دي للعرض بس، ومااتحفظش.\nالإضافة والتعديل بقوا من برنامج «المكتب الفني» على أجهزة المكتب.'); }
+  setTimeout(()=>{ try{ fbRefreshScreens(); }catch(e){} }, 0);
+}
+try{ document.addEventListener('DOMContentLoaded', fbOfficeMark); fbOfficeMark(); }catch(e){}
+{ const _show = typeof showApp==='function' ? showApp : null;
+  if(_show) showApp = function(){ const r = _show.apply(this, arguments); try{ fbOfficeMark(); }catch(e){} return r; }; }
+
+/* ---------- the main PC: sends what is saved to the online copy ---------- */
+(function(){
+  if(!window.officeAPI) return;
+  const OA = window.officeAPI;
+  const LINK = 'mkt_cloud_link', UP = 'mkt_cloud_up';
+  const CL = window.CL = {status:'off', last:0, err:'', queue:new Set(), busy:false, t:null, rt:null, n:0};
+  const getLink = ()=>{ try{ return JSON.parse(localStorage.getItem(LINK)||'null'); }catch(e){ return null; } };
+  const upMap = ()=>{ try{ return JSON.parse(localStorage.getItem(UP)||'{}')||{}; }catch(e){ return {}; } };
+  const upPut = m=>{ try{ localStorage.setItem(UP, JSON.stringify(m)); }catch(e){} };
+  const NAMES = {'dc-docs':'الجوابات','dc-settings':'إعدادات الأرشيف','dc-invoices':'مستخلصات الأرشيف','dc-inv-thumbs':'صور المستخلصات','mh-vouchers':'أذونات الصرف','mh-lists':'قوايم الصرف','mh-prices':'أسعار الصرف','eq-tsin':'سجلات الوقت','hr-punch':'البصمة','hr-punch-seed':'البصمة (أساس)','cmp-accept':'المطابقة','drv-terms':'شروط المناقصة','awards':'إخطارات الترسية','ignored':'التنبيهات المتجاهلة'};
+  const nameOf = k=>(typeof FB_KEY_NAMES!=='undefined' && FB_KEY_NAMES[k]) || NAMES[k] || k;
+  const uidNow = ()=>FB.app && FB.app.auth().currentUser ? FB.app.auth().currentUser.uid : '';
+  const isMain = ()=>window.OB && OB.mode==='main';
+
+  // this main PC becomes the only writer of the online copy (refused if another main PC already is)
+  async function claim(link){
+    const ref = FB.db.collection('w').doc(link.ws), snap = await fbTimeout(ref.get({source:'server'}), 15000, 'claim');
+    const me = uidNow(), d = snap.exists ? snap.data()||{} : null;
+    if(d && d.writer && d.writer!==me) throw Object.assign(new Error('other-writer'), {code:'other-writer', host:d.host||''});
+    if(!d || !d.writer) await fbTimeout(ref.set({writer:me, host:(OB.dev||''), at:firebase.firestore.FieldValue.serverTimestamp()}), 15000, 'claim');
+  }
+  async function manifests(){
+    const snap = await fbTimeout(FB.base.get({source:'server'}), 20000, 'list');
+    FB.manifests = {}; snap.docs.forEach(d=>{ if(!d.id.startsWith('__')) FB.manifests[d.id] = d.data(); });
+  }
+  async function start(){
+    const link = getLink(); if(!link || !isMain()) return;
+    clearTimeout(CL.rt); CL.status = 'connecting'; draw();
+    try{
+      await fbConnect(link);
+      await claim(link);
+      await manifests();
+      CL.status = 'online'; CL.err = '';
+      const up = upMap();
+      Object.keys(OB.revs).forEach(k=>{ if(up[k]!==OB.revs[k]) CL.queue.add(k); });
+      flush();
+    }catch(e){
+      CL.status = e && e.code==='other-writer' ? 'blocked' : 'offline';
+      CL.err = e && e.code==='other-writer' ? `في جهاز رئيسي تاني${e.host ? ' ('+e.host+')' : ''} هو اللي بيرفع على الأونلاين ده. لو ده نفس الجهاز بعد تسطيب جديد للويندوز: من Firebase ← Firestore Database افتح w وامسح المستند ${getLink() ? getLink().ws : ''} وبعدين «ارفع دلوقتي».` : fbErrText(e);
+      if(CL.status==='offline') CL.rt = setTimeout(start, 60000);
+    }
+    draw();
+  }
+  function queue(k){ if(!getLink()) return; CL.queue.add(k); clearTimeout(CL.t); CL.t = setTimeout(flush, 1500); }
+  async function flush(){
+    if(CL.busy || CL.status!=='online' || !CL.queue.size) return;
+    CL.busy = true; draw();
+    const up = upMap();
+    try{
+      for(const k of [...CL.queue]){
+        const g = await OA.get(k);
+        if(!g || g.rev===null || g.v===undefined){ CL.queue.delete(k); continue; }
+        if(up[k]===g.rev){ CL.queue.delete(k); continue; }
+        await fbTimeout(fbWriteBatch(k, g.v), 60000, 'upload '+k);
+        up[k] = g.rev; upPut(up); CL.queue.delete(k); CL.n++;
+      }
+      CL.last = Date.now(); CL.err = '';
+    }catch(e){
+      CL.err = fbErrText(e);
+      if(/permission|insufficient/i.test(String(e && (e.code||e.message)))) { CL.status = 'blocked'; CL.err = 'Firebase رافض — حط القواعد الجديدة (تحت) في Firestore ← Rules واعمل Publish.'; }
+      else { CL.status = 'offline'; clearTimeout(CL.rt); CL.rt = setTimeout(start, 60000); }
+    }
+    CL.busy = false; draw();
+    if(CL.queue.size && CL.status==='online') setTimeout(flush, 500);
+  }
+  // every save on the main PC (its own and the devices') goes up
+  const _set = OfficeBackend.set;
+  OfficeBackend.set = async function(key, value){ const r = await _set.apply(this, arguments); queue(key); return r; };
+  const _boot = window.offBoot;
+  window.offBoot = async function(){
+    const r = await _boot.apply(this, arguments);
+    if(isMain()){ OA.onChange(ev=>{ if(ev && ev.key) queue(ev.key); }); start(); }
+    return r;
+  };
+
+  /* ---------- linking: the online copy is compared with the main PC first ---------- */
+  const COVERED = ['accounts','admin-data','company-info-text','company-logo','contractors','cover-info','delivery-draft','driver-extra-info','drivers','eq-contractors','eq-invoices','eq-orders','eq-profiles','eq-settings','eq-snippets','final-form-edits','garage-assign','hr-data','mirror-config','missions'];
+  async function link(code, st){
+    const l = fbReadCode(code);
+    if(!l){ st('⚠️ الكود ده مش كود ربط صحيح (بيبدأ بـ SAWAEQ1:).', 'err'); return; }
+    st('☁ بيتصل بالأونلاين…');
+    let cloud;
+    const why = e=>/permission|insufficient/i.test(String(e && (e.code||e.message))) ? 'Firebase رافض — لسه القواعد القديمة. حط القواعد الجديدة (خطوة 1 فوق) واعمل Publish، استنى دقيقة، وبعدين دوس «ربط الموبايلات» تاني.' : fbErrText(e);
+    try{ await fbConnect(l); FB.link = l; const r = await fbFetchAll({full:true}); cloud = r.data; }
+    catch(e){ st('⚠️ ' + why(e), 'err'); return; }
+    try{
+      const snap = await FB.db.collection('w').doc(l.ws).get({source:'server'}), d = snap.exists ? snap.data()||{} : null;
+      if(d && d.writer && d.writer!==uidNow()){ st(`⚠️ في جهاز رئيسي تاني${d.host ? ' ('+d.host+')' : ''} مربوط بالأونلاين ده. افصله من عنده الأول.`, 'err'); return; }
+    }catch(e){ st('⚠️ ' + why(e), 'err'); return; }
+    const cur = {}; Object.keys(OB.data).forEach(k=>cur[k] = OB.data[k]);
+    const plan = mgPlan(cur, cloud, 'الأونلاين');
+    // the parts the usual merge doesn't look into: a whole-part choice, never silently overwritten
+    ALL_STORAGE_KEYS.filter(k=>!COVERED.includes(k)).forEach(k=>{
+      const inc = cloud[k], c = cur[k];
+      if(inc===undefined || fbIsEmpty(inc)) return;
+      if(c===undefined || fbIsEmpty(c)){ plan.out[k] = inc; plan.notes.push(`${nameOf(k)}: من الأونلاين`); return; }
+      if(mgSame(c, inc)) return;
+      plan.conflicts.push({key:k, label:nameOf(k)+' (الجزء كله)', a:'نسخة الجهاز الرئيسي', b:'نسخة الأونلاين', apply:pick=>{ if(pick==='inc') plan.out[k] = inc; }, pick:'cur'});
+    });
+    const finish = async()=>{
+      try{ await offRefresh(); }catch(e){}
+      try{ localStorage.setItem(LINK, JSON.stringify(l)); localStorage.removeItem(UP); }catch(e){}
+      st('☁ بيربط…');
+      await start();
+      if(CL.status==='online') st('✅ اتربط. الموبايلات هتشوف شغل المكتب «عرض بس».', 'ok');
+      else{ st('⚠️ ' + (/permission|insufficient|رافض/i.test(CL.err) ? 'Firebase رافض — حط القواعد الجديدة واعمل Publish، وبعدين «ارفع دلوقتي».' : CL.err), 'err'); }
+      draw();
+    };
+    if(!plan.notes.length && !plan.conflicts.length) return finish();
+    st('راجع اللي في الأونلاين ومش على الجهاز الرئيسي قبل الربط…');
+    mgDialog(plan, 'الأونلاين', ok=>{ if(ok) finish(); else st('اتلغى الربط — مفيش حاجة اتغيرت.'); }, 'الجهاز الرئيسي');
+  }
+  async function unlink(){
+    const l = getLink(); if(!l) return;
+    if(!confirm('تفصل الموبايلات عن شغل المكتب؟\nالأونلاين هيفضل فيه آخر نسخة، والموبايلات والمتصفحات هيرجعوا يقدروا يعدلوا فيه (من غير ما يوصل للجهاز الرئيسي).')) return;
+    try{ if(FB.db) await FB.db.collection('w').doc(l.ws).delete(); }catch(e){}
+    try{ localStorage.removeItem(LINK); localStorage.removeItem(UP); }catch(e){}
+    CL.status = 'off'; CL.queue.clear(); clearTimeout(CL.rt); draw();
+  }
+
+  /* ---------- «🖧 أجهزة المكتب» → the phones' part ---------- */
+  function html(){
+    const l = getLink(), ago = CL.last ? new Date(CL.last).toLocaleTimeString('ar-EG', {hour:'2-digit', minute:'2-digit'}) : '';
+    let h = `<div class="step-title">📱 الموبايلات (عرض بس من الأونلاين)</div><div id="clBox">`;
+    if(!l){
+      h += `<div class="hint">الجهاز الرئيسي بيرفع شغل المكتب على النسخة الأونلاين، والموبايلات (نسخة الموبايل اللي عندهم) بتشوفه من غير ما تعدّل.</div>
+        <div class="off-line" style="margin-top:8px;"><b>1) القواعد الجديدة في Firebase (مرة واحدة، قبل الربط):</b></div>
+        <details open><summary>قواعد Firebase</summary><div class="hint">انسخها ← افتح console.firebase.google.com ← مشروعك ← Firestore Database ← Rules ← امسح اللي موجود والزقها ← Publish. استنى دقيقة بعد Publish.</div><textarea readonly rows="6" dir="ltr" style="width:100%;font-size:10.5px;font-family:'IBM Plex Mono',monospace;">${escapeHtml(FB_RULES_OFFICE)}</textarea><button type="button" class="btn ghost" id="clCopy">نسخ القواعد</button></details>
+        <div class="off-line" style="margin-top:8px;"><b>2) كود الربط بتاع الأونلاين</b> (من نسخة المتصفح: الإعدادات ← مكان التخزين ← «نسخ الكود»):</div>
+        <textarea id="clCode" rows="2" dir="ltr" placeholder="SAWAEQ1:..." style="width:100%;font-size:11px;font-family:'IBM Plex Mono',monospace;margin-top:6px;"></textarea>
+        <button type="button" class="btn" id="clLink" style="margin-top:6px;">☁ ربط الموبايلات</button>`;
+    }else{
+      const st = {online: CL.busy ? `☁ بيرفع… (${CL.queue.size})` : `✅ متزامن${ago ? ' — آخر رفع '+ago : ''}`, connecting:'☁ بيتصل…', offline:'⚠️ مش متصل بالإنترنت — هيرفع لوحده لما يرجع', blocked:'⛔ متوقف', off:'—'}[CL.status] || CL.status;
+      h += `<div class="off-line">${st}${CL.err ? `<div class="hint" style="color:#B4532F;">${escapeHtml(CL.err)}</div>` : ''}<div class="hint">مشروع Firebase: <span dir="ltr">${escapeHtml(l.config.projectId||'')}</span>. الموبايلات والمتصفحات المربوطة بالأونلاين ده بقت «عرض بس».</div></div>
+        <details style="margin-top:6px;"><summary>قواعد Firebase (لازم تتحط مرة واحدة)</summary><div class="hint">من Firebase: Firestore Database ← Rules ← امسح اللي موجود والزق ده ← Publish. ده اللي بيمنع أي حد غير الجهاز الرئيسي إنه يكتب.</div><textarea readonly rows="8" dir="ltr" style="width:100%;font-size:10.5px;font-family:'IBM Plex Mono',monospace;">${escapeHtml(FB_RULES_OFFICE)}</textarea><button type="button" class="btn ghost" id="clCopy">نسخ القواعد</button></details>
+        <div style="margin-top:8px;"><button type="button" class="btn ghost" id="clNow">ارفع دلوقتي</button> <button type="button" class="btn ghost" id="clUnlink">فصل الموبايلات</button></div>`;
+    }
+    return h + `<div class="status-line" id="clSt"></div></div>`;
+  }
+  function wire(box){
+    const st = (t, k)=>{ const e = document.getElementById('clSt'); if(e){ e.textContent = t; e.className = 'status-line' + (k ? ' '+k : ''); } };
+    const b = box.querySelector('#clLink'); if(b) b.onclick = ()=>link(box.querySelector('#clCode').value, st);
+    const u = box.querySelector('#clUnlink'); if(u) u.onclick = unlink;
+    const n = box.querySelector('#clNow'); if(n) n.onclick = ()=>{ const up = {}; upPut(up); Object.keys(OB.revs).forEach(k=>CL.queue.add(k)); if(CL.status!=='online') start(); else flush(); };
+    const c = box.querySelector('#clCopy'); if(c) c.onclick = async()=>{ try{ await navigator.clipboard.writeText(FB_RULES_OFFICE); st('✅ اتنسخت القواعد', 'ok'); }catch(e){ st('انسخها من المربع'); } };
+  }
+  function draw(){
+    const box = document.getElementById('clBox'); if(!box) return;
+    if(box.contains(document.activeElement) && document.activeElement.id==='clCode') return;
+    const tmp = document.createElement('div'); tmp.innerHTML = html();
+    const nb = tmp.querySelector('#clBox'), old = box.querySelector('#clSt');
+    if(old && old.textContent) nb.querySelector('#clSt').replaceWith(old);
+    box.replaceWith(nb); wire(nb);
+  }
+  // «🖧 أجهزة المكتب»: the phones' part under the devices (the manager, on the main PC)
+  const _panel = window.offPanel;
+  window.offPanel = async function(){
+    await _panel.apply(this, arguments);
+    const x = document.getElementById('offExtra'); if(!x || !isMain()) return;
+    try{ const a = accounts.find(y=>y.id===currentUser.id); if(!permIsMgr(a)) return; }catch(e){ return; }
+    x.innerHTML = html(); wire(x.querySelector('#clBox'));
+  };
+  window.clStart = start;
+  // الإعدادات ← «مكان التخزين»: in the installed program the online copy is linked from «🖧 أجهزة المكتب» only
+  if(typeof fbRenderSettings==='function'){
+    fbRenderSettings = function(){
+      const box = document.getElementById('fbSettings'); if(!box || !window.OB) return;
+      const ul = document.getElementById('storageUsageLabel'); if(ul) ul.textContent = 'البيانات على الجهاز الرئيسي للمكتب.';
+      const l = getLink();
+      box.innerHTML = `<p class="hint" style="margin-bottom:8px;">${OB.mode==='main' ? `الجهاز ده هو <b>الجهاز الرئيسي</b> — كل شغل المكتب متخزن عليه في <span dir="ltr">${escapeHtml(OB.dataDir||'')}</span>، وباقي أجهزة المكتب بتشتغل عليه.` : `الجهاز ده بيشتغل على البيانات اللي على <b>الجهاز الرئيسي</b> للمكتب.`}</p>
+        <p class="hint">${OB.mode==='main' ? (l ? `📱 الموبايلات مربوطة بالأونلاين (مشروع <b dir="ltr">${escapeHtml(l.config.projectId||'')}</b>) وبتشوف الشغل «عرض بس».` : '📱 الموبايلات لسه مش مربوطة. الربط من «🖧 أجهزة المكتب» ← «📱 الموبايلات».') : 'ربط الموبايلات بالأونلاين بيتعمل من الجهاز الرئيسي بس.'}</p>
+        <button type="button" class="btn" id="offOpenPanel">🖧 أجهزة المكتب</button>`;
+      box.querySelector('#offOpenPanel').onclick = ()=>window.offPanel();
+    };
+    try{ fbRenderSettings(); }catch(e){}
+  }
+})();
 </script>
 </body>
 </html>
