@@ -1691,6 +1691,7 @@ body.theme-dark .ce-badge{background:rgba(46,125,79,.2);color:#9FD8B0;}
   <button class="tab-btn" data-panel="mh-reports" data-sys="mh"><i>🖨️</i><span>بحث وتقارير</span></button>
   <button class="tab-btn" data-panel="mh-lists" data-sys="mh"><i>📋</i><span>المشاريع والمشرفين</span></button>
   <div class="nav-group" data-sys="dc">🗂️ <span>أرشيف المستندات</span></div>
+  <button class="tab-btn" data-panel="dc-inbox" data-sys="dc"><i>📥</i><span>الوارد للأرشيف</span></button>
   <button class="tab-btn" data-panel="dc-add" data-sys="dc"><i>📷</i><span>إدخال جواب</span></button>
   <button class="tab-btn" data-panel="dc-list" data-sys="dc"><i>🔎</i><span>الأرشيف والبحث</span></button>
   <button class="tab-btn" data-panel="dc-files" data-sys="dc"><i>📂</i><span>ملفات المواضيع</span></button>
@@ -2612,6 +2613,7 @@ body.theme-dark .ce-badge{background:rgba(46,125,79,.2);color:#9FD8B0;}
     </div>
   </section>
 
+  <section class="panel dc-panel" id="panel-dc-inbox"><div id="dcInboxRoot"></div></section>
   <section class="panel dc-panel" id="panel-dc-add"><div id="dcAddRoot"></div></section>
   <section class="panel dc-panel" id="panel-dc-list"><div id="dcListRoot"></div></section>
   <section class="panel dc-panel" id="panel-dc-files"><div id="dcFilesRoot"></div></section>
@@ -2829,7 +2831,7 @@ function updateSaveIndicator(){
 }
 
 // All the local keys this app stores, used by the backup export/import feature.
-const ALL_STORAGE_KEYS = ['drivers','garage-assign','missions','hr-data','admin-data','driver-extra-info','final-form-edits','mirror-config','cover-info','contractors','delivery-draft','eq-contractors','eq-profiles','eq-orders','eq-invoices','eq-snippets','eq-settings','ignored','drv-terms','awards','eq-tsin','mh-vouchers','mh-lists','mh-prices','company-logo','company-info-text','accounts','hr-punch','hr-punch-seed','cmp-accept','dc-docs','dc-settings','dc-invoices','dc-inv-thumbs'];
+const ALL_STORAGE_KEYS = ['drivers','garage-assign','missions','hr-data','admin-data','driver-extra-info','final-form-edits','mirror-config','cover-info','contractors','delivery-draft','eq-contractors','eq-profiles','eq-orders','eq-invoices','eq-snippets','eq-settings','ignored','drv-terms','awards','eq-tsin','mh-vouchers','mh-lists','mh-prices','company-logo','company-info-text','accounts','hr-punch','hr-punch-seed','cmp-accept','dc-docs','dc-settings','dc-invoices','dc-inv-thumbs','dc-inbox'];
 
 async function loadAll(){
   drivers = await storageGet('drivers', []);
@@ -4439,17 +4441,19 @@ document.getElementById('globalSaveBtn').addEventListener('click', async ()=>{
       'eq-contractors': eqContractors, 'eq-profiles': eqProfiles, 'eq-orders': eqOrders,
       'eq-invoices': eqInvoices, 'eq-snippets': eqSnippets, 'eq-settings': eqSettings
     };
-    let ok = true;
+    let ok = true, badKey = '';
+    const isEmpty = x=>x==null || (typeof fbIsEmpty==='function' ? fbIsEmpty(x) : (Array.isArray(x) ? !x.length : (typeof x==='object' && !Object.keys(x).length)));
     for(const [k,v] of Object.entries(payload)){
-      if(!(await storageSet(k, v))) { ok = false; break; }
+      if(!(await storageSet(k, v))) { ok = false; badKey = k; break; }
       const back = await storageGet(k, null);
-      if(JSON.stringify(back) !== JSON.stringify(v)){ ok = false; break; }
+      if(JSON.stringify(back) !== JSON.stringify(v) && !(isEmpty(v) && isEmpty(back))){ ok = false; badKey = k; break; }
     }
     const months = new Set([...Object.keys(hrDataByMonth), ...Object.keys(adminDataByMonth)]).size;
     if(ok){
       alert(`✅ تم حفظ كل البيانات واتأكدت إنها اتسجلت:\n• ${drivers.length} سائق\n• ${months} شهر محفوظ\n• ${missions.length} مأمورية\n\nنصيحة: صدّر نسخة احتياطية من تاب الإعدادات بعد كل شهر.`);
     } else {
-      alert('⚠️ الحفظ ما اكتملش — المتصفح مش قادر يسجل البيانات. صدّر نسخة احتياطية فوراً من تاب الإعدادات.');
+      const part = badKey ? ((typeof FB_KEY_NAMES!=='undefined' && FB_KEY_NAMES[badKey]) || badKey) : '';
+      alert(`⚠️ الحفظ ما اكتملش${part ? ' في «'+part+'»' : ''} — صدّر نسخة احتياطية فوراً من تاب الإعدادات.${window.OB ? '\n(لو ظهرت قبلها رسالة «عدّل من جهاز تاني» أو «عرض بس» فالسبب هو ده.)' : ''}`);
     }
     renderDashboard();
   } finally { btn.disabled = false; }
@@ -6359,6 +6363,21 @@ service cloud.firestore {
       allow write: if request.auth != null && ws.size() >= 24 &&
         (!exists(/databases/$(database)/documents/w/$(ws)) ||
          get(/databases/$(database)/documents/w/$(ws)).data.writer == request.auth.uid);
+    }
+    match /w/{ws}/inbox/{rest=**} {
+      allow create: if request.auth != null && ws.size() >= 24;
+      allow read, update, delete: if request.auth != null &&
+        get(/databases/$(database)/documents/w/$(ws)).data.writer == request.auth.uid;
+    }
+    match /w/{ws}/req/{id} {
+      allow create: if request.auth != null && ws.size() >= 24;
+      allow read, delete: if request.auth != null &&
+        get(/databases/$(database)/documents/w/$(ws)).data.writer == request.auth.uid;
+    }
+    match /w/{ws}/out/{rest=**} {
+      allow read: if request.auth != null && ws.size() >= 24;
+      allow write: if request.auth != null &&
+        get(/databases/$(database)/documents/w/$(ws)).data.writer == request.auth.uid;
     }
   }
 }`;
@@ -11424,7 +11443,7 @@ function permDeleteMonthDlg(m){
   const _permMA = renderMonthsArchive;
   renderMonthsArchive = function(){
     const r = _permMA.apply(this, arguments);
-    if(!(currentUser && currentUser.manager)) return r;
+    if(!(currentUser && (currentUser.manager || currentUser.canDel))) return r;
     const el = document.getElementById('dashMonthsArchive'); if(!el) return r;
     el.querySelectorAll('table.list tbody tr').forEach(tr=>{
       const open = tr.querySelector('[data-open-month]');
@@ -11526,7 +11545,7 @@ function permEqCleanDlg(){
 }
 // the button on the orders and invoices pages (managers only), and delete for archived invoices too
 function permEqButtons(){
-  const mgr = !!(currentUser && currentUser.manager);
+  const mgr = !!(currentUser && (currentUser.manager || currentUser.canDel));
   [['eqOrdNewBtn','permEqClean1'], ['eqInvNewBtn','permEqClean2']].forEach(([after, id])=>{
     let b = document.getElementById(id);
     if(!b && mgr){ const a = document.getElementById(after); if(!a) return; b = document.createElement('button'); b.type = 'button'; b.id = id; b.className = 'btn danger perm-eq-clean'; b.textContent = '🗑️ حذف الشغل القديم'; b.addEventListener('click', permEqCleanDlg); a.insertAdjacentElement('afterend', b); }
@@ -11537,7 +11556,7 @@ function permEqButtons(){
   const _permIL = eqRenderInvoiceList;
   eqRenderInvoiceList = function(){
     const r = _permIL.apply(this, arguments);
-    if(currentUser && currentUser.manager){
+    if(currentUser && (currentUser.manager || currentUser.canDel)){
       document.querySelectorAll('#eqInvList .eq-inv-unarch').forEach(u=>{
         if(u.nextElementSibling && u.nextElementSibling.classList.contains('perm-inv-del')) return;
         const d = document.createElement('button'); d.type = 'button'; d.className = 'btn danger perm-inv-del'; d.textContent = 'حذف';
@@ -15266,10 +15285,10 @@ function mhWipeDlg(){
     const h = await hashPassword(pw);
     try{ accounts = await storageGet('accounts', accounts); }catch(e){}
     const acc = accounts.find(a=>a.username===u && a.passwordHash===h);
-    if(!acc || !permIsMgr(acc)){
+    if(!acc || !(typeof permCan==='function' ? permCan(acc, 'del') : permIsMgr(acc))){
       wrap.querySelector('#mhWipePass').value = '';
       if(++tries >= 5){ close(); alert('5 محاولات غلط — اتقفلت النافذة.'); return; }
-      eqStatus('mhWipeStatus', acc ? 'الحساب ده مش مدير البرنامج — المسح للمديرين بس.' : 'اسم المستخدم أو كلمة السر غلط', 'err'); return;
+      eqStatus('mhWipeStatus', acc ? 'الحساب ده مالوش صلاحية الحذف — المسح للمديرين (أو مشرف عنده «الحذف») بس.' : 'اسم المستخدم أو كلمة السر غلط', 'err'); return;
     }
     if(!confirm(`آخر تأكيد: هيتمسح ${n} إذن نهائيًا. تكمل؟`)) return;
     wrap.querySelector('#mhWipeGo').disabled = true;
@@ -20727,6 +20746,45 @@ function eq59RepAcc(rows){
     .dc-ord > summary{padding:12px;}
   }
 }
+/* 12 Dec (dc63): «📥 الوارد للأرشيف» + the phone */
+.dc-ibn{margin-inline-start:auto;background:#B4532F;color:#fff;border-radius:999px;font-size:11px;font-weight:700;min-width:20px;height:20px;line-height:20px;text-align:center;padding:0 6px;}
+.dc-iblist{display:flex;flex-direction:column;gap:10px;}
+.dc-ib{display:flex;gap:14px;align-items:flex-start;padding:12px 14px;}
+.dc-ib-pic{flex:0 0 96px;height:128px;border:1px solid var(--line,#ddd);border-radius:8px;overflow:hidden;background:#fff;display:flex;align-items:center;justify-content:center;font-size:30px;}
+.dc-ib-pic img{width:100%;height:100%;object-fit:cover;object-position:top;}
+.dc-ib-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;}
+.dc-ib-tags{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12.5px;}
+.dc-ib-kind{border-radius:999px;padding:2px 10px;font-weight:700;background:#E8EEF6;color:#2F5D8A;}
+.dc-ib-kind.inv{background:#F6EBDA;color:#9A6A17;}
+.dc-ib-src{color:#555;}
+.dc-ib-title{font-weight:800;font-size:15.5px;line-height:1.5;}
+.dc-ib-sub{font-size:13px;color:#555;}
+.dc-ib-dest{font-size:13px;background:#F1F6F4;border-radius:6px;padding:4px 8px;}
+.dc-ib-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;}
+.dc-ibempty{text-align:center;padding:34px 16px;}
+.dc-ibempty-ic{font-size:44px;opacity:.5;}
+body.dark .dc-ib-dest{background:#1E2A2A;} body.dark .dc-ib-kind{background:#24344A;color:#BFD3EE;} body.dark .dc-ib-kind.inv{background:#3A3220;color:#F3D58A;}
+.dc-getbox{text-align:center;padding:22px 10px;}
+.dc-getbox .btn{font-size:15px;padding:10px 20px;}
+.dc-fetching{padding:22px 10px;text-align:center;}
+@media (max-width:640px){ .dc-ib{gap:10px;} .dc-ib-pic{flex-basis:70px;height:94px;} }
+
+/* the phone linked to the office: no «للعرض بس» line; what can't be used isn't shown (no greyed buttons) */
+body.office-ro .viewer-banner{display:none !important;}
+body.office-ro.viewer-mode button:not(.tab-btn):not(.viewer-ok):not(#finalFormPrintBtn):not(#finalFormExcelBtn):not(#batchExcelBtn):not(#batchPrintBtn):not(#exportBtn):not(#logoutBtn){display:none !important;}
+body.office-ro.viewer-mode label.btn:not(.viewer-ok){display:none !important;}
+body.office-ro.viewer-mode input:not(.viewer-ok), body.office-ro.viewer-mode select, body.office-ro.viewer-mode textarea{opacity:1 !important;}
+/* …except the archive's entry page on the phone: it sends to the office (the ids are repeated on purpose:
+   the «viewer» lock above has several ids in its selectors and must lose here) */
+body.office-ro.viewer-mode #dcAddCard#dcAddCard#dcAddCard :is(input,select,textarea,button,label),
+body.office-ro.viewer-mode #dcRevBox#dcRevBox#dcRevBox :is(input,select,textarea,button,label),
+body.office-ro.viewer-mode #dcEdBox#dcEdBox#dcEdBox :is(input,select,textarea,button,label),
+body.office-ro.viewer-mode #dcPagesBox#dcPagesBox#dcPagesBox :is(input,select,textarea,button,label){pointer-events:auto !important;opacity:1 !important;cursor:pointer !important;}
+body.office-ro.viewer-mode #dcAddCard#dcAddCard#dcAddCard button, body.office-ro.viewer-mode #dcRevBox#dcRevBox#dcRevBox button, body.office-ro.viewer-mode #dcEdBox#dcEdBox#dcEdBox button, body.office-ro.viewer-mode #dcPagesBox#dcPagesBox#dcPagesBox button,
+body.office-ro.viewer-mode #dcAddCard#dcAddCard#dcAddCard label.btn{display:inline-flex !important;}
+body.office-ro.viewer-mode #dcRevBox#dcRevBox#dcRevBox :is(input,textarea){cursor:text !important;}
+/* the invoices' folder lives on the office's computers, not on a phone */
+body.office-ro #dcFolder{display:none !important;}
 </style>
 <script id="dc60js">
 /* =====================================================================
@@ -21130,8 +21188,9 @@ async function dcLoad(){
 }
 const dcSaveDocs = ()=>storageSet('dc-docs', dcDocs);
 const dcSaveSet = ()=>storageSet('dc-settings', dcSet);
-const dcCanEdit = ()=>!(currentUser && currentUser.role==='viewer');
-const dcIsMgr = ()=>!!(currentUser && currentUser.manager);
+// a phone linked to the office's online copy sends letters / invoices to the office (dc63) — it edits nothing here
+const dcCanEdit = ()=>!(currentUser && currentUser.role==='viewer') && !dcPhoneSend();
+const dcIsMgr = ()=>!!(currentUser && (currentUser.manager || currentUser.canSettings));
 const dcDMY = iso=>iso ? isoToDMY(iso) : '—';
 const dcToday = ()=>{ const d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
 const dcAddDays = (iso, n)=>{ const d = new Date(iso+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); };
@@ -21430,7 +21489,7 @@ function dcKnown(field){ const s = new Set(); dcDocs.forEach(d=>{ const v = (d[f
 function dcRenderAdd(){
   const root = document.getElementById('dcAddRoot'); if(!root) return;
   dcUseJob('letter'); const other = document.getElementById('dcInvAddRoot'); if(other) other.innerHTML = '';
-  if(!dcCanEdit()){ root.innerHTML = '<div class="card"><p class="hint">حسابك «مشاهد»: تقدر تبحث وتفتح الجوابات من «الأرشيف والبحث»، لكن الإدخال للمحررين بس.</p></div>'; return; }
+  if(!dcCanEdit() && !dcPhoneSend()){ root.innerHTML = '<div class="card"><p class="hint">حسابك «مشاهد»: تقدر تبحث وتفتح الجوابات من «الأرشيف والبحث»، لكن الإدخال للمحررين بس.</p></div>'; return; }
   dcAddShell(root, 'إدخال جواب جديد', 'صوّر الجواب بالموبايل (صفحة صفحة) أو ارفع الـPDF من السكانر. البرنامج بيقرا <b>رقم الجواب والتاريخ والموضوع والمرسل إليه</b> ويعرف <b>صادر ولا وارد</b> من الإمضاء — و<b>مفيش حاجة بتتحفظ قبل ما تراجعها</b>.');
 }
 async function dcAddFiles(files, fromCam){
@@ -22206,7 +22265,7 @@ async function dcHome(){
   grid.insertAdjacentHTML('beforeend', `<div class="hm-card dc">
     <div class="hm-ch">${ic('sys-dc')}<div><h3>أرشيف المستندات</h3><span>${dcDocs.length} جواب متسجل</span></div></div>
     <div class="hm-stats"><div class="hm-st"><b>${month.filter(d=>d.dir==='out').length}</b><span>صادر الشهر ده</span></div><div class="hm-st"><b>${month.filter(d=>d.dir==='in').length}</b><span>وارد الشهر ده</span></div><div class="hm-st${late.length?' warn':''}"><b>${open.length}</b><span>مستني رد${late.length?` (${late.length} متأخر)`:''}</span></div></div>
-    <div class="hm-scs">${dcCanEdit() ? sc('dc-add', 'جواب جديد') : ''}${sc('dc-list', 'بحث')}${sc('dc-files', 'ملفات المواضيع')}${sc('dc-follow', 'متابعة الردود')}</div></div>`);
+    <div class="hm-scs">${dcCanEdit() || dcPhoneSend() ? sc('dc-add', 'جواب جديد') : ''}${sc('dc-list', 'بحث')}${sc('dc-files', 'ملفات المواضيع')}${sc('dc-follow', 'متابعة الردود')}</div></div>`);
   grid.querySelectorAll('[data-dcgo]').forEach(b=>b.onclick = ()=>switchTab(b.dataset.dcgo));
   if(att && navAllowed('dc-follow')){
     const items = [];
@@ -22316,11 +22375,11 @@ async function dcRenderInv(){
   const root = document.getElementById('dcInvRoot'); if(!root) return;
   await dcInvLoad();
   if(!DC_INV.tab) DC_INV.tab = dcInvs.length ? 'list' : 'add';
-  if(!dcCanEdit()) DC_INV.tab = 'list';
+  if(!dcCanEdit() && !dcPhoneSend()) DC_INV.tab = 'list';
   const fl = await dcFolderLine();
   root.innerHTML = `<div class="card dc-invtop">
       <div class="dc-folder ${fl.ok?'ok':'need'}" id="dcFolder"><span>${fl.html}</span>${fl.btn ? `<button type="button" class="btn" id="dcFolderBtn">${fl.btn}</button>` : ''}${fl.btn2 ? `<button type="button" class="btn ghost dc-sm" id="dcFolderChg">${fl.btn2}</button>` : ''}</div>
-      <div class="dc-seg dc-invtabs">${dcCanEdit() ? `<button type="button" data-t="add" class="${DC_INV.tab==='add'?'on':''}">➕ مستخلص جديد</button>` : ''}<button type="button" class="viewer-ok ${DC_INV.tab==='list'?'on':''}" data-t="list">🔎 كل المستخلصات <span class="ext-count">${dcInvs.length}</span></button><button type="button" class="viewer-ok" data-go="dc-ord">📑 موقف أوامر الإسناد</button></div>
+      <div class="dc-seg dc-invtabs">${dcCanEdit() || dcPhoneSend() ? `<button type="button" data-t="add" class="${DC_INV.tab==='add'?'on':''}">➕ مستخلص جديد</button>` : ''}<button type="button" class="viewer-ok ${DC_INV.tab==='list'?'on':''}" data-t="list">🔎 كل المستخلصات <span class="ext-count">${dcInvs.length}</span></button><button type="button" class="viewer-ok" data-go="dc-ord">📑 موقف أوامر الإسناد</button></div>
     </div>
     <div id="dcInvAddRoot"></div><div id="dcInvListRoot"></div>`;
   root.querySelectorAll('.dc-invtabs button[data-t]').forEach(b=>b.onclick = ()=>{ DC_INV.tab = b.dataset.t; dcRenderInv(); });
@@ -22972,6 +23031,338 @@ async function dcPrintOrder(k){
     </tbody><tfoot><tr><td>الإجمالي</td><td></td><td class="m">${eqMoney(o.C.sum)}</td><td colspan="4"></td></tr></tfoot></table>`;
   return dcPrintHtml(dcPrintPage('موقف أمر الإسناد '+o.code, body, false));
 }
+
+/* =====================================================================
+   12 Dec (dc63): «📥 الوارد للأرشيف» — what arrives by itself, waiting for the archive's person
+   • from the office's Xerox: every new scan in its folder is pulled by the main PC (main.js), its first
+     page read: a letter or an invoice, what it is about, where it will be filed
+   • from a phone: «📤 ابعت للمكتب» — the same camera / reading / form as here; the phone sends it through
+     the online copy, the main PC takes it in (and deletes it from the online copy)
+   • nothing goes into the archive by itself: «✔ راجع واحفظ» opens it in «إدخال جواب» / «مستخلص جديد»
+     with everything filled, the person checks and saves; then it leaves «الوارد»
+   • on a phone, a letter's / an invoice's PDF is asked for («📄 هات الملف من المكتب»): the main PC sends
+     it in seconds (deleted from the online copy after a day)
+   ===================================================================== */
+let dcInbox = [];
+async function dcInboxLoad(){ const a = await storageGet('dc-inbox', []); dcInbox = Array.isArray(a) ? a : []; return dcInbox; }
+const dcInboxSave = ()=>storageSet('dc-inbox', dcInbox);
+// its PDFs: shared by the office's computers (installed program); in a browser, with the archive's files
+const DC_IB_STORE = ()=>window.officeAPI ? 'inbox' : 'files';
+// a phone linked to the office's online copy (the main PC is its only writer): letters / invoices are sent, not saved
+function dcPhoneSend(){ return !window.officeAPI && typeof FB!=='undefined' && !!FB.officeRO; }
+try{ if(typeof FB_KEY_NAMES!=='undefined') FB_KEY_NAMES['dc-inbox'] = 'الوارد للأرشيف'; }catch(e){}
+try{ Object.assign(UI_ICONS, {'dc-inbox':'<path d="M4 4m0 2a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z" /> <path d="M4 13h3l3 3h4l3 -3h3" />'}); }catch(e){}
+const DC_SRC = {xerox:'🖨 من ماكينة الزيروكس', mobile:'📱 من الموبايل'};
+
+/* ---------- the online copy: a PDF in parts (a document there holds ≤ 1 MB) ---------- */
+const DC_CLOUD_PART = 700000;
+const dcB64 = async blob=>{ const u = new Uint8Array(await blob.arrayBuffer()); let s = ''; for(let i=0;i<u.length;i+=0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i+0x8000)); return btoa(s); };
+const dcUnB64 = (s, type)=>{ const b = atob(s), u = new Uint8Array(b.length); for(let i=0;i<b.length;i++) u[i] = b.charCodeAt(i); return new Blob([u], {type:type||'application/pdf'}); };
+const dcCloudRef = (coll, id)=>FB.db.collection('w').doc(FB.link.ws).collection(coll).doc(id);
+async function dcCloudPut(coll, id, blob, meta){
+  const ref = dcCloudRef(coll, id), s = await dcB64(blob), n = Math.max(1, Math.ceil(s.length/DC_CLOUD_PART));
+  for(let i=0;i<n;i++) await fbTimeout(ref.collection('parts').doc(String(i)).set({d:s.slice(i*DC_CLOUD_PART, (i+1)*DC_CLOUD_PART)}), 90000, 'upload');
+  await fbTimeout(ref.set(Object.assign({}, meta, {n, size:blob.size, done:true, at:meta.at || Date.now()})), 30000, 'upload');   // last: «complete»
+}
+async function dcCloudGet(coll, id, meta){
+  const ref = dcCloudRef(coll, id);
+  const m = meta || (await fbTimeout(ref.get({source:'server'}), 20000, 'download')).data();
+  if(!m || !m.done) return null;
+  let s = '';
+  for(let i=0;i<m.n;i++){ const p = await fbTimeout(ref.collection('parts').doc(String(i)).get({source:'server'}), 60000, 'download'); s += (p.data()||{}).d || ''; }
+  return {meta:m, blob:dcUnB64(s)};
+}
+async function dcCloudDel(coll, id, n){
+  const ref = dcCloudRef(coll, id);
+  for(let i=0;i<(n||0);i++){ try{ await ref.collection('parts').doc(String(i)).delete(); }catch(e){} }
+  try{ await ref.delete(); }catch(e){}
+}
+
+/* ---------- taking a document in (the main PC) ---------- */
+// the first page: a letter or an invoice, what it is about, where it will be filed
+async function dcInboxRead(blob){
+  let text = '', thumb = '', n = 0;
+  await dcPdfPages(blob, async (cv, i, nn, page)=>{
+    n = nn; if(i>1) return false;
+    thumb = await dcThumb(cv, 260);
+    let tl = ''; try{ tl = page ? await dcPdfText(page) : ''; }catch(e){}
+    let ot = ''; if(tl.replace(/\s/g, '').length < 80){ try{ ot = (await dcOcrTable(cv)).text; }catch(e){ try{ ot = (await dcOcr(cv)).text; }catch(e2){} } }
+    text = tl+'\n'+ot; return false;
+  }, 250, 1);
+  const t = dcTight ? dcTight(text) : text;
+  const inv = /5300\d{6}/.test(text) || /حافظ[ةه]\s*تسليم|مستخلص|مس\s*تخلص|اذن\s*صرف|إذن\s*صرف/.test(text) || /حافظ[ةه]تسليم|مستخلص/.test(t);
+  if(inv){
+    const EQ = await dcEqRead().catch(()=>null);
+    const r = dcParseInv(text, {more:'', known:dcKnownContractors(EQ), today:dcToday()});
+    const path = (r.contractor || r.order) ? dcInvPath({contractor:r.contractor, order:r.order, kind:r.kind, no:r.no, from:r.from, to:r.to, cat:r.cat}) : null;
+    return {kind:'inv', n, thumb, text, sum:{title:[r.kind ? 'مستخلص '+r.kind+(r.no ? ' رقم '+r.no : '') : 'مستخلص', r.contractor].filter(Boolean).join(' — '),
+      sub:[r.order ? 'أمر إسناد '+r.order : '', r.sap ? 'ساب '+r.sap : '', r.amount!=null ? dcMoney(r.amount) : ''].filter(Boolean).join(' · '),
+      dest:path ? 'المستخلصات / '+path.slice(0, -1).join(' / ') : 'المستخلصات (المقاول وأمر الإسناد هيتحددوا في المراجعة)'}};
+  }
+  const r = dcParseLetter(text, {knownRefs:dcDocs.slice().sort((a, b)=>(b.addedAt||0)-(a.addedAt||0)).map(d=>d.ref).filter(Boolean), signers:dcSet.signers, office:dcSet.office, cats:dcSet.cats, known:dcKnown('to'), today:dcToday()});
+  return {kind:'letter', n, thumb, text, sum:{title:r.subject || 'جواب', sub:[r.dir==='out' ? '⬆ صادر' : '⬇ وارد', r.ref, r.date ? dcDMY(r.date) : ''].filter(Boolean).join(' · '),
+    dest:(r.topics||[]).length ? 'ملف الموضوع: '+r.topics.join('، ') : (r.cats||[]).length ? 'التصنيف: '+r.cats.join('، ') : 'الأرشيف (من غير ملف موضوع)'}};
+}
+// o: {src:'xerox'|'mobile', blob, name, by, at, kind?, form?, touched?}
+async function dcInboxIngest(o){
+  const blob = o.blob, hash = await dcHash(blob);
+  await dcLoad(); await dcInvLoad();
+  let R;
+  try{ R = await dcInboxRead(blob); }catch(e){ R = {kind:o.kind||'letter', n:0, thumb:'', sum:{title:o.name||'مستند', sub:'', dest:'⚠️ مقدرتش أقرا أول صفحة — راجعه'}}; }
+  if(o.kind) R.kind = o.kind;
+  if(o.form){   // a phone already read and filled it: what was typed there wins
+    const f = o.form;
+    if(R.kind==='inv') R.sum = {title:[f.kind ? 'مستخلص '+f.kind+(f.no ? ' رقم '+f.no : '') : 'مستخلص', f.contractor].filter(Boolean).join(' — '), sub:[f.order ? 'أمر إسناد '+f.order : '', f.sap ? 'ساب '+f.sap : '', f.amount||''].filter(Boolean).join(' · '), dest:R.sum.dest};
+    else R.sum = {title:f.subject || R.sum.title, sub:[f.dir==='out' ? '⬆ صادر' : '⬇ وارد', f.ref, f.date ? dcDMY(f.date) : ''].filter(Boolean).join(' · '), dest:R.sum.dest};
+  }
+  const dup = dcDocs.find(d=>d.hash===hash) || dcInvs.find(x=>x.file && x.file.hash===hash);
+  const id = 'ib_'+uid(), fileId = 'ibf_'+uid();
+  await dcIdb(DC_IB_STORE(), 'readwrite', st=>st.put({id:fileId, blob, name:o.name||'scan.pdf', type:'application/pdf', size:blob.size, at:Date.now()}));
+  const it = {id, fileId, src:o.src, name:o.name||'', by:o.by||'', at:o.at||Date.now(), got:Date.now(), kind:R.kind, pages:R.n, size:blob.size, hash, thumb:R.thumb, sum:R.sum,
+    form:o.form||null, touched:o.touched||null, dup:dup ? (dup.subject || dcInvLabel(dup) || '') : ''};
+  await dcInboxLoad();
+  const twin = dcInbox.find(x=>x.hash===hash); if(twin && !it.dup) it.dupIb = (twin.sum && twin.sum.title) || twin.name || '';
+  dcInbox.push(it);
+  if(await dcInboxSave()===false){ await dcIdb(DC_IB_STORE(), 'readwrite', st=>st.delete(fileId)).catch(()=>{}); throw new Error('مااتحفظش في الوارد'); }
+  dcInboxBadge();
+  const a = document.querySelector('nav.tabs .tab-btn.active'); if(a && a.dataset.panel==='dc-inbox') dcRenderInbox();
+  try{ uiToast(`📥 وصل للأرشيف: ${it.sum.title}`); }catch(e){}
+  return it;
+}
+async function dcInboxDone(id, keepFile){
+  await dcInboxLoad();
+  const it = dcInbox.find(x=>x.id===id); if(!it) return;
+  dcInbox = dcInbox.filter(x=>x.id!==id);
+  if(await dcInboxSave()!==false && !keepFile) await dcIdb(DC_IB_STORE(), 'readwrite', st=>st.delete(it.fileId)).catch(()=>{});
+  dcInboxBadge();
+}
+const dcInboxBlob = async it=>{ const r = await dcIdb(DC_IB_STORE(), 'readonly', st=>st.get(it.fileId)).catch(()=>null); return r && r.blob || null; };
+
+/* ---------- the page ---------- */
+function dcInboxBadge(){
+  const b = document.querySelector('nav.tabs .tab-btn[data-panel="dc-inbox"]'); if(!b) return;
+  let c = b.querySelector('.dc-ibn'); const n = dcInbox.length;
+  if(!n){ if(c) c.remove(); return; }
+  if(!c){ c = document.createElement('span'); c.className = 'dc-ibn'; b.appendChild(c); }
+  c.textContent = n;
+}
+async function dcRenderInbox(){
+  const root = document.getElementById('dcInboxRoot'); if(!root) return;
+  await dcInboxLoad(); dcInboxBadge();
+  const L = dcInbox.slice().sort((a, b)=>(b.got||b.at||0)-(a.got||a.at||0)), can = dcCanEdit();
+  const when = t=>t ? new Date(t).toLocaleString('ar-EG-u-nu-latn', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : '';
+  root.innerHTML = `<div class="card dc-ibtop"><h2>📥 الوارد للأرشيف <span class="ext-count">${L.length}</span></h2>
+      <p class="hint">بيوصل هنا لوحده: كل Scan جديد من <b>ماكينة الزيروكس</b>، وكل جواب أو مستخلص اتصوّر وابتعت من <b>الموبايل</b>. البرنامج قرا أول صفحة وعرف هو إيه وهيتحفظ فين — ${can ? '«<b>✔ راجع واحفظ</b>» بيفتحه متعبّي، تراجعه وتحفظه، وبعدها بيتشال من هنا.' : 'المراجعة والحفظ لللي ماسك الأرشيف.'}</p></div>
+    ${L.length ? `<div class="dc-iblist">${L.map(it=>`<div class="card dc-ib" data-id="${escapeHtml(it.id)}">
+      <div class="dc-ib-pic">${it.thumb ? `<img src="${it.thumb}" alt="">` : '<span>📄</span>'}</div>
+      <div class="dc-ib-body">
+        <div class="dc-ib-tags"><span class="dc-ib-kind ${it.kind}">${it.kind==='inv' ? '🧾 مستخلص' : '✉️ جواب'}</span><span class="dc-ib-src">${DC_SRC[it.src]||''}${it.src==='mobile' && it.by ? ' — <bdi>'+escapeHtml(it.by)+'</bdi>' : ''}</span><span class="hint">${escapeHtml(when(it.at))}</span></div>
+        <div class="dc-ib-title">${dcBidi(it.sum && it.sum.title || it.name || '')}</div>
+        ${it.sum && it.sum.sub ? `<div class="dc-ib-sub">${dcBidi(it.sum.sub)}</div>` : ''}
+        <div class="dc-ib-dest">📁 هيتحفظ في: <b>${dcBidi(it.sum && it.sum.dest || '')}</b></div>
+        ${it.dup ? `<div class="dc-warn warn">⚠️ الملف ده نفسه متسجل قبل كده: «${dcBidi(it.dup)}»</div>` : ''}
+        ${it.dupIb ? `<div class="dc-warn warn">⚠️ نفس الملف ده وصل قبل كده ومستني هنا (Scan مكرر؟)</div>` : ''}
+        <div class="dc-ib-acts"><button type="button" class="btn ghost viewer-ok dc-ib-view">👁 افتح</button>${can ? '<button type="button" class="btn dc-ib-go">✔ راجع واحفظ</button><button type="button" class="btn ghost danger-text dc-ib-del">🗑 امسح</button>' : ''}</div>
+      </div></div>`).join('')}</div>`
+    : `<div class="card dc-ibempty"><div class="dc-ibempty-ic">📥</div><b>مفيش حاجة مستنية</b><p class="hint">أول ما حد يعمل Scan على الزيروكس أو يبعت جواب من الموبايل، هيظهر هنا.</p></div>`}`;
+  root.querySelectorAll('.dc-ib').forEach(c=>{
+    const it = dcInbox.find(x=>x.id===c.dataset.id);
+    c.querySelector('.dc-ib-view').onclick = ()=>dcInboxView(it);
+    const go = c.querySelector('.dc-ib-go'); if(go) go.onclick = ()=>dcInboxReview(it.id);
+    const del = c.querySelector('.dc-ib-del'); if(del) del.onclick = async ()=>{ if(!confirm(`تمسح «${(it.sum && it.sum.title)||it.name}» من الوارد؟\n(مش هيتحفظ في الأرشيف${it.src==='xerox' ? '؛ الملف الأصلي فاضل في فولدر الزيروكس ← «اتسحب»' : ''})`)) return; await dcInboxDone(it.id); dcRenderInbox(); };
+  });
+}
+async function dcInboxView(it){
+  const blob = await dcInboxBlob(it); if(!blob){ alert('الملف مش موجود (اتمسح؟)'); return; }
+  const ov = document.createElement('div'); ov.className = 'mg-modal no-print'; ov.id = 'dcView';
+  ov.innerHTML = `<div class="mg-box dc-view"><div class="dc-view-h"><div><b>${dcBidi(it.sum && it.sum.title || it.name)}</b></div><button type="button" class="btn ghost viewer-ok" id="dcVx">✖ اقفل</button></div><div class="dc-view-pages" id="dcVPages"><div class="hint">⏳ بفتح الملف…</div></div></div>`;
+  document.body.appendChild(ov); const close = ()=>ov.remove();
+  ov.addEventListener('click', e=>{ if(e.target===ov) close(); }); ov.querySelector('#dcVx').onclick = close;
+  await dcShowPages(ov.querySelector('#dcVPages'), blob);
+}
+async function dcShowPages(box, blob){
+  box.innerHTML = '';
+  try{ await dcPdfPages(blob, async (cv, i)=>{ if(!document.body.contains(box)) return false; const im = document.createElement('img'); im.src = cv.toDataURL('image/jpeg', .8); im.alt = 'صفحة '+i; im.onclick = ()=>dcZoom(null, im.src); box.appendChild(im); }, 110, 60); }
+  catch(e){ box.innerHTML = `<iframe src="${URL.createObjectURL(blob)}" title="الملف"></iframe>`; }
+}
+// «✔ راجع واحفظ»: the usual entry page, filled (a phone's form as it was typed there)
+async function dcInboxReview(id){
+  await dcInboxLoad();
+  const it = dcInbox.find(x=>x.id===id); if(!it) return dcRenderInbox();
+  const blob = await dcInboxBlob(it); if(!blob){ alert('الملف مش موجود (اتمسح؟)'); return; }
+  const mode = it.kind==='inv' ? 'inv' : 'letter';
+  dcNewReset(mode);
+  dcNew.inbox = it.id;
+  if(it.form){ Object.entries(it.form).forEach(([k, v])=>{ if(v!=null && v!=='' && !(Array.isArray(v) && !v.length)){ dcNew.form[k] = Array.isArray(v) ? v.slice() : v; dcNew.touched[k] = true; } }); }
+  if(mode==='inv'){ DC_INV.tab = 'add'; switchTab('dc-inv'); } else switchTab('dc-add');
+  await new Promise(r=>setTimeout(r, 350));
+  if(!document.getElementById('dcAddCard')){ if(mode==='inv') await dcRenderInv(); else dcRenderAdd(); }
+  await dcAddFiles([new File([blob], it.name || (mode==='inv' ? 'مستخلص.pdf' : 'جواب.pdf'), {type:'application/pdf'})], false);
+  eqStatus('dcAddSt', `📥 من الوارد (${(DC_SRC[it.src]||'').replace(/^\S+\s/, '')}${it.by && it.src==='mobile' ? ' — '+it.by : ''}): راجعه واحفظه — بعد الحفظ بيتشال من الوارد لوحده.`, 'ok');
+}
+{ // saved → it leaves «الوارد»
+  const _sl = dcSaveNew;
+  dcSaveNew = async function(){ const J = dcNew; if(dcPhoneSend()) return dcPhoneSendJob(J); const r = await _sl.apply(this, arguments); if(J.inbox && J.savedId) await dcInboxDone(J.inbox); return r; };
+  const _si = dcSaveInv;
+  dcSaveInv = async function(){ const J = dcNew; if(dcPhoneSend()) return dcPhoneSendJob(J); const r = await _si.apply(this, arguments); if(J.inbox && J.savedId) await dcInboxDone(J.inbox); return r; };
+  const _show = dcShow;
+  dcShow = async function(name){ if(name==='dc-inbox'){ try{ await dcLoad(); await dcInvLoad(); await dcRenderInbox(); }catch(e){ console.warn('dc inbox', e); } return; } return _show.apply(this, arguments); };
+}
+
+/* ---------- a phone: «📤 ابعت للمكتب» ---------- */
+async function dcJobBlob(J){
+  if(J.pdf) return {blob:J.pdf.blob, n:J.pdfN};
+  const pages = J.pages.filter(p=>p.done), parts = [];
+  for(const p of pages){ const b = await dcCanvasBlob(p.out, 'image/jpeg', .8); parts.push({bytes:new Uint8Array(await b.arrayBuffer()), w:p.out.width, h:p.out.height}); }
+  return {blob:dcJpegPdf(parts), n:pages.length};
+}
+async function dcPhoneSendJob(J){
+  const st = 'dcSaveSt', inv = J.mode==='inv', f = J.form;
+  const W = inv ? dcInvWarnings(f, null, J.eq, dcInvPagesInfo(J)) : dcWarnings(f, null);
+  if(W.some(x=>x.k==='bad')){ eqStatus(st, 'كمّل الناقص الأول: '+W.filter(x=>x.k==='bad').map(x=>x.t.replace(/<[^>]+>/g, '')).join(' '), 'err'); return; }
+  if(!J.pdf && !J.pages.some(p=>p.done)){ eqStatus(st, 'مفيش صفحات.', 'err'); return; }
+  if(!J.pdf && J.pages.some(p=>!p.done) && !confirm('فيه صفحات لسه متظبطتش ومش هتتبعت. تبعت اللي جاهز؟')) return;
+  const btn = document.getElementById('dcSave'); if(btn) btn.disabled = true;
+  eqStatus(st, '📤 ببعت للمكتب…');
+  try{
+    const {blob, n} = await dcJobBlob(J);
+    const name = inv ? dcInvFileName(Object.assign({}, f, {no:f.no ? String(+f.no) : ''})) : dcFileName(f);
+    const form = JSON.parse(JSON.stringify(f)), touched = {}; Object.keys(form).forEach(k=>{ const v = form[k]; if(v!=null && v!=='' && !(Array.isArray(v) && !v.length)) touched[k] = true; });
+    const by = currentUser ? (currentUser.name||currentUser.username||'') : '';
+    await dcCloudPut('inbox', 'm_'+uid(), blob, {kind:inv ? 'inv' : 'letter', form, touched, by, name, pages:n, at:Date.now()});
+    const mode = J.mode; dcNewReset(mode);
+    dcNew.msg = `📤 اتبعت للمكتب: «${name}» — هيظهر في «الوارد للأرشيف» على أجهزة المكتب، واللي ماسك الأرشيف هيراجعه ويحفظه.`;
+    if(inv) dcRenderInvAdd(); else dcRenderAdd();
+  }catch(e){ if(btn) btn.disabled = false; eqStatus(st, '⚠️ مااتبعتش: '+(typeof fbErrText==='function' ? fbErrText(e) : (e.message||e))+' — اتأكد من الإنترنت وجرّب تاني.', 'err'); }
+}
+// the controls a phone needs on the entry page (the rest of the program stays «للعرض»)
+function dcPhoneControls(){
+  if(!dcPhoneSend()) return;
+  document.querySelectorAll('#dcAddCard button, #dcAddCard input, #dcRevBox button, #dcRevBox input, #dcRevBox select, #dcRevBox textarea, .dc-invtabs button, #dcEdBox button, #dcEdBox input, #dcPagesBox button').forEach(e=>e.classList.add('viewer-ok', 'dc-phone-ok'));
+  const s = document.getElementById('dcSave'); if(s) s.textContent = '📤 ابعت للمكتب';
+}
+{
+  const _r1 = dcRenderReview; dcRenderReview = function(){ const r = _r1.apply(this, arguments); dcPhoneControls(); return r; };
+  const _r2 = dcAddShell; dcAddShell = function(root, title, hint, noun){ if(dcPhoneSend()) hint = hint.replace(/و<b>مفيش حاجة بتتحفظ قبل ما تراجعها<\/b>\.?/, 'وبعد المراجعة <b>بيتبعت للمكتب</b> واللي ماسك الأرشيف بيحفظه.'); const r = _r2.call(this, root, title, hint, noun); dcPhoneControls(); return r; };
+  const _r3 = dcRenderPages; dcRenderPages = function(){ const r = _r3.apply(this, arguments); dcPhoneControls(); return r; };
+  const _r4 = dcRenderEditor; dcRenderEditor = function(){ const r = _r4.apply(this, arguments); dcPhoneControls(); return r; };
+  const _r5 = dcRenderInvReview; dcRenderInvReview = function(){ const r = _r5.apply(this, arguments); dcPhoneControls(); return r; };
+}
+
+/* ---------- a phone: «📄 هات الملف من المكتب» ---------- */
+const DC_REMOTE = new Map();   // the files already brought (this visit)
+async function dcFetchFromOffice(kind, key, name, onWait){
+  if(DC_REMOTE.has(kind+':'+key)) return DC_REMOTE.get(kind+':'+key);
+  const id = 'r_'+uid(), by = currentUser ? (currentUser.name||currentUser.username||'') : '';
+  await fbTimeout(FB.db.collection('w').doc(FB.link.ws).collection('req').doc(id).set({kind, key, name:name||'', by, at:Date.now()}), 20000, 'request');
+  const until = Date.now() + 90000;
+  while(Date.now() < until){
+    await new Promise(r=>setTimeout(r, 2000));
+    if(onWait) onWait(Math.round((until-Date.now())/1000));
+    let snap; try{ snap = await dcCloudRef('out', id).get({source:'server'}); }catch(e){ continue; }
+    if(!snap.exists) continue;
+    const m = snap.data() || {};
+    if(m.err) throw new Error(m.err);
+    if(!m.done) continue;
+    const r = await dcCloudGet('out', id, m);
+    if(r){ DC_REMOTE.set(kind+':'+key, r.blob); return r.blob; }
+  }
+  throw new Error('الجهاز الرئيسي مردّش في دقيقة ونص — يمكن مقفول أو مش متصل بالإنترنت.');
+}
+function dcRemoteActs(ov, blob, name, title){
+  const pr = ov.querySelector('#dcVpr'); if(pr){ pr.onclick = async ()=>{ pr.disabled = true; try{ await dcPrintBlob(blob, title, 'dcVSt'); }finally{ pr.disabled = false; } }; }
+  const dl = ov.querySelector('#dcVdl'); if(dl){ dl.onclick = ()=>eqDownloadBlob(blob, name); }
+  const acts = ov.querySelector('.dc-view-acts');
+  if(acts && !acts.querySelector('.dc-share')){
+    const file = new File([blob], name, {type:'application/pdf'});
+    if(navigator.canShare && navigator.canShare({files:[file]})){
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost viewer-ok dc-share'; b.textContent = '📤 مشاركة';
+      b.onclick = ()=>navigator.share({files:[file], title}).catch(()=>{}); acts.appendChild(b);
+    }
+  }
+}
+function dcRemoteBtn(holder, kind, key, name, title, ov, box){
+  const go = async auto=>{
+    holder.innerHTML = '<div class="dc-fetching"><span class="dc-spin"></span> بطلب الملف من الجهاز الرئيسي…</div>';
+    try{
+      const blob = await dcFetchFromOffice(kind, key, name, s=>{ const e = holder.querySelector('.dc-fetching'); if(e && s<80) e.innerHTML = `<span class="dc-spin"></span> مستني الجهاز الرئيسي… (${s} ث)`; });
+      if(!document.body.contains(ov)) return;
+      await dcShowPages(box, blob); dcRemoteActs(ov, blob, name, title);
+    }catch(e){ holder.innerHTML = `<div class="dc-nofile-b">⚠️ ${escapeHtml(e.message||String(e))}</div><button type="button" class="btn viewer-ok dc-getfile">↻ جرّب تاني</button>`; holder.querySelector('.dc-getfile').onclick = ()=>go(); }
+  };
+  if(DC_REMOTE.has(kind+':'+key)) return go(true);
+  holder.innerHTML = `<div class="dc-getbox"><button type="button" class="btn viewer-ok dc-getfile">📄 هات الملف من المكتب</button><div class="hint">الجهاز الرئيسي بيبعته في ثواني (لازم يكون شغال).</div></div>`;
+  holder.querySelector('.dc-getfile').onclick = ()=>go();
+}
+{
+  const _od = dcOpenDoc;
+  dcOpenDoc = async function(id){
+    await _od.apply(this, arguments);
+    if(!dcPhoneSend()) return;
+    const ov = document.getElementById('dcView'), d = dcDocs.find(x=>x.id===id); if(!ov || !d) return;
+    const nf = ov.querySelector('.dc-nofile-b'); if(!nf) return;
+    const box = ov.querySelector('#dcVPages'), holder = document.createElement('div'); nf.replaceWith(holder);
+    dcRemoteBtn(holder, 'doc', d.fileId, d.fileName || dcFileName(d), d.subject || d.ref || 'جواب', ov, box);
+  };
+  const _oi = dcOpenInv;
+  dcOpenInv = async function(id){
+    await _oi.apply(this, arguments);
+    if(!dcPhoneSend()) return;
+    const ov = document.getElementById('dcView'), x = dcInvs.find(y=>y.id===id); if(!ov || !x) return;
+    const box = ov.querySelector('#dcVPages');
+    for(let i=0;i<30;i++){ const n = ov.querySelector('#dcVNote'); if(!n || /☁/.test(n.textContent)) break; await new Promise(r=>setTimeout(r, 100)); }
+    const note = ov.querySelector('#dcVNote'); if(!note || !/☁/.test(note.textContent)) return;
+    const holder = document.createElement('div'); note.replaceWith(holder);
+    dcRemoteBtn(holder, 'inv', x.id, (x.file && x.file.name) || dcInvFileName(x), dcInvLabel(x)+' — '+(x.contractor||''), ov, box);
+  };
+}
+
+/* ---------- the main PC: answers the phones' requests, takes in what they send ---------- */
+// called every few seconds by the online link (off71) while it is linked
+async function dcCloudServe(){
+  const W = FB.db.collection('w').doc(FB.link.ws);
+  // phones' letters / invoices
+  const ib = await fbTimeout(W.collection('inbox').get({source:'server'}), 30000, 'inbox');
+  for(const d of ib.docs){
+    const m = d.data() || {}; if(!m.done || DC_CLOUD_BUSY.has('i'+d.id)) continue;
+    DC_CLOUD_BUSY.add('i'+d.id);
+    try{
+      const r = await dcCloudGet('inbox', d.id, m);
+      if(r){ await dcInboxIngest({src:'mobile', blob:r.blob, name:m.name, by:m.by, at:m.at, kind:m.kind, form:m.form, touched:m.touched}); await dcCloudDel('inbox', d.id, m.n); }
+    }catch(e){ console.warn('inbox from phone', e); }
+    finally{ DC_CLOUD_BUSY.delete('i'+d.id); }
+  }
+  // «📄 هات الملف»
+  const rq = await fbTimeout(W.collection('req').get({source:'server'}), 30000, 'req');
+  for(const d of rq.docs){
+    const m = d.data() || {}; if(DC_CLOUD_BUSY.has('r'+d.id)) continue;
+    DC_CLOUD_BUSY.add('r'+d.id);
+    try{
+      let blob = null, name = m.name || 'ملف.pdf';
+      if(m.kind==='doc'){ const f = await dcFileGet(m.key); blob = f && f.blob || null; }
+      else if(m.kind==='inv'){ await dcInvLoad(); const x = dcInvs.find(y=>y.id===m.key); blob = x ? await dcInvBlob(x) : null; if(x && x.file) name = x.file.name || name; }
+      if(blob) await dcCloudPut('out', d.id, blob, {name, for:m.by||'', at:Date.now()});
+      else await fbTimeout(dcCloudRef('out', d.id).set({err:'الملف ده مش موجود على الجهاز الرئيسي (اتسجل قبل ما البرنامج يتثبت؟ — انقله بنسخة المستندات الاحتياطية).', at:Date.now()}), 20000, 'out');
+      await W.collection('req').doc(d.id).delete();
+    }catch(e){ console.warn('file request', e); }
+    finally{ DC_CLOUD_BUSY.delete('r'+d.id); }
+  }
+  // what was sent more than a day ago
+  if(Date.now() - DC_CLOUD_CLEAN > 3600000){
+    DC_CLOUD_CLEAN = Date.now();
+    const out = await fbTimeout(W.collection('out').get({source:'server'}), 30000, 'out');
+    for(const d of out.docs){ const m = d.data() || {}; if((m.at||0) < Date.now() - 864e5) await dcCloudDel('out', d.id, m.n||0); }
+  }
+}
+const DC_CLOUD_BUSY = new Set(); let DC_CLOUD_CLEAN = 0;
+
+/* ---------- start ---------- */
+(function(){
+  // «الوارد للأرشيف» lives on the office's computers (installed program)
+  const hide = ()=>{ if(window.officeAPI) return; const b = document.querySelector('nav.tabs .tab-btn[data-panel="dc-inbox"]'); if(b) b.classList.add('perm-hide'); };
+  hide(); document.addEventListener('DOMContentLoaded', hide);
+  if(window.officeAPI){ setTimeout(()=>{ dcInboxLoad().then(dcInboxBadge).catch(()=>{}); }, 4000); }
+})();
 
 </script>
 <style id="eq53css">.eq53-tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;background:#E3F4EA;color:#1F6B3F;margin-top:2px;white-space:nowrap;}
@@ -24765,6 +25156,218 @@ function v3CmpShow(){
 function v3Init(){ try{ v3SettingsCard(); v3Vouchers(); v3CmpBuild(); setTimeout(v3Badges, 400); }catch(e){ console.warn(e); } }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', v3Init); else v3Init();
 </script>
+<style id="perm73css">/* 12 Dec (perm73): the four kinds of users */
+.pu-badge.owner,.pu-badge.mgr{background:#12213A;color:#F3D58A;}
+.pu-badge.sup{background:#1F6F6B;color:#fff;}
+.pu-lock{margin-inline-start:6px;font-size:13px;}
+.pu-card.sup{border-inline-start:4px solid #1F6F6B;}
+.pu-caps{margin-top:8px;padding:8px 10px;border:1px dashed #1F6F6B;border-radius:8px;background:rgba(31,111,107,.06);}
+.pu-caps-h{font-weight:700;font-size:13px;margin-bottom:4px;color:#1F6F6B;}
+.pu-caps .pu-opt{display:block;margin:3px 0;}
+.pu-card input:disabled,.pu-card select:disabled{opacity:.75;cursor:not-allowed;}
+</style>
+<script id="perm73js">
+/* =====================================================================
+   12 Dec (perm73): four kinds of users (the user asked)
+   • 👑 مدير أساسي — محمد مجدي and محمد ناصر: everything; nobody can delete them, make them anything
+     else or change their password / name (only each one himself)
+   • 👑 مدير — e.g. م/ ماجد: everything; added / changed / deleted by the main managers only
+   • 🛡 مشرف — pages + edit like a user, and the main managers tick «الحذف» for him
+   • 👤 مستخدم — pages + edit / view only, as before
+   «الإعدادات» is for everyone (tender files, holidays, bad-weather days… — they work on them); only the card
+   «المستخدمين والصلاحيات» is for the main managers (the user: «تظهر لمحمد مجدي او محمد ناصر» only).
+   The office computers and the phones (🖧), the online copy and undoing an approval in صرف المهمات stay
+   with the managers.
+   ===================================================================== */
+const PERM_OWNER_RE = /magdy|magdi|مجد[يى]|nasser|naser|ناصر/i;
+const PERM_CAPS = [['del', 'الحذف', 'حذف الشهور والشغل القديم والمستخلصات ومسح أذون الصرف']];
+permIsMgr = function(a){ return !!(a && (a.manager || a.owner)); };
+const permIsOwner = a=>!!(a && a.owner);
+const permIsSup = a=>!!(a && a.sup && !permIsMgr(a));
+function permCan(a, cap){ return permIsMgr(a) || (permIsSup(a) && !!(a.caps && a.caps[cap])); }
+permRoleName = function(a){ return permIsOwner(a) ? 'مدير أساسي' : permIsMgr(a) ? 'مدير' : permIsSup(a) ? 'مشرف' : (a && a.role==='viewer' ? 'مشاهد' : 'محرر'); };
+// first start with this update: the main managers are found by name (Magdy, Nasser); if no name fits,
+// whoever is manager now becomes a main manager (so somebody can always manage the program)
+function permOwnersMigrate(){
+  if(!accounts.length || accounts.some(a=>a.owner)) return false;
+  let own = accounts.filter(a=>PERM_OWNER_RE.test(a.username) || PERM_OWNER_RE.test(a.name||''));
+  if(!own.length) own = accounts.filter(a=>a.manager);
+  if(!own.length) own = [accounts[0]];
+  own.forEach(a=>{ a.owner = true; a.manager = true; a.role = 'admin'; delete a.sup; delete a.caps; });
+  return true;
+}
+{
+  const _show = showApp;
+  showApp = function(){
+    if(permOwnersMigrate()) storageSet('accounts', accounts).catch(()=>{});
+    return _show.apply(this, arguments);
+  };
+  const _apply = permApply;
+  permApply = function(){
+    const r = _apply.apply(this, arguments);
+    const me = permMe(); if(!me || !currentUser) return r;
+    currentUser.owner = permIsOwner(me);
+    currentUser.sup = permIsSup(me);
+    currentUser.canSettings = true;   // «الإعدادات» is for everyone (a viewer still only looks)
+    currentUser.canUsers = permIsOwner(me);
+    currentUser.canDel = permCan(me, 'del');
+    document.body.classList.toggle('perm-sup', currentUser.sup);
+    permSettings();
+    try{ renderMonthsArchive(); }catch(e){}
+    try{ if(typeof permEqButtons==='function') permEqButtons(); }catch(e){}
+    return r;
+  };
+}
+// الإعدادات: everything for everyone, except «المستخدمين والصلاحيات» (the main managers) and the online /
+// storage card (the managers)
+permSettings = function(){
+  const panel = document.getElementById('panel-settings'); if(!panel || !currentUser) return;
+  const mgr = !!currentUser.manager, cs = true, cu = !!currentUser.owner;
+  const usersCard = (document.getElementById('accountsListWrap')||{closest:()=>null}).closest('.card');
+  const fbCard = (document.getElementById('fbSettings')||{closest:()=>null}).closest('.card');
+  panel.querySelectorAll(':scope > .card').forEach(c=>{
+    let show;
+    if(c.id==='uiLookCard' || c.id==='permNote') show = true;
+    else if(c===usersCard) show = cu;
+    else if(c===fbCard) show = mgr;
+    else show = cs;
+    c.classList.toggle('perm-hide', !show);
+  });
+  let note = document.getElementById('permNote');
+  if(!cu && !note){ note = document.createElement('div'); note.id = 'permNote'; note.className = 'card'; panel.appendChild(note); }
+  if(note){
+    note.style.display = cu ? 'none' : '';
+    note.innerHTML = `<p class="hint" style="margin:0;">🔒 «المستخدمين والصلاحيات» للمديرين الأساسيين بس (محمد مجدي ومحمد ناصر).</p>`;
+  }
+  try{ if(typeof anSwitcher==='function') anSwitcher('panel-settings'); }catch(e){}
+};
+
+/* ---------- «المستخدمين والصلاحيات» ---------- */
+renderAccountsList = function(){
+  const wrap = document.getElementById('accountsListWrap'); if(!wrap) return;
+  const oldAdd = document.getElementById('addAccountBtn'); if(oldAdd){ const c = oldAdd.closest('.card'); if(c) c.classList.add('perm-gone'); }
+  const h = wrap.closest('.card') && wrap.closest('.card').querySelector(':scope > h2'); if(h && !h.dataset.perm){ h.dataset.perm = '1'; h.firstChild.textContent = 'المستخدمين والصلاحيات'; }
+  const me = permMe(), iOwn = permIsOwner(me), iMgr = permIsMgr(me), iUsers = false;
+  const pages = permAllPages();
+  const sysName = {drv:'نظام السواقين', eq:'نظام المعدات المؤجرة', mh:'صرف المهمات', dc:'أرشيف المستندات'};
+  const kindOf = a=>permIsOwner(a) ? 'owner' : permIsMgr(a) ? 'mgr' : permIsSup(a) ? 'sup' : 'user';
+  const KN = {owner:'👑 مدير أساسي', mgr:'👑 مدير', sup:'🛡 مشرف', user:'👤 مستخدم'};
+  // what I may do to this account: 'edit' (everything), 'self' (my own name / password), 'view'
+  const rightsOn = a=>{
+    if(!a) return 'edit';
+    const k = kindOf(a), mine = currentUser && a.id===currentUser.id;
+    if(k==='owner') return mine ? 'self' : 'view';
+    if(k==='mgr') return iOwn ? 'edit' : (mine ? 'self' : 'view');
+    if(k==='sup') return iOwn ? 'edit' : (mine ? 'self' : 'view');
+    return iOwn ? 'edit' : (mine ? 'self' : 'view');
+  };
+  const kindsICanGive = ()=>iOwn ? ['mgr','sup','user'] : [];
+  const card = (a, isNew)=>{
+    const k = isNew ? 'user' : kindOf(a), r = rightsOn(isNew ? null : a), id = isNew ? 'new' : a.id;
+    const my = isNew ? pages.map(p=>p.id) : permPages(a), mine = currentUser && a && a.id===currentUser.id;
+    const lock = r==='edit' ? '' : ' disabled';
+    const kinds = r==='edit' ? kindsICanGive() : [k];
+    const caps = (a && a.caps) || {};
+    const showPerms = k==='sup' || k==='user';
+    return `<div class="pu-card${k==='owner'||k==='mgr'?' mgr':''}${k==='sup'?' sup':''}${isNew?' new':''}" data-id="${id}" data-kind="${k}">
+      <div class="pu-head">
+        <div class="pu-title"><b>${isNew ? 'مستخدم جديد' : escapeHtml(a.name || a.username)}</b>${mine?'<span class="pu-me">أنت</span>':''}<span class="pu-badge ${k}">${KN[k]}</span>${k==='owner'?'<span class="pu-lock" title="محدش يقدر يحذفه أو يغيّره">🔒</span>':''}</div>
+        <div class="pu-acts">
+          ${r!=='view' ? `<button type="button" class="btn pu-save" data-id="${id}">💾 ${isNew?'إضافة':'حفظ'}</button>` : ''}
+          ${isNew ? `<button type="button" class="btn ghost pu-cancel">إلغاء</button>` : (r==='edit' && !mine ? `<button type="button" class="btn danger pu-del acc-delete" data-id="${id}">🗑️ حذف</button>` : '')}
+        </div>
+      </div>
+      <div class="pu-grid">
+        <div class="field"><label>الاسم</label><input type="text" class="pu-name" value="${escapeHtml(isNew?'':(a.name||''))}" placeholder="مثال: محمد مجدي"${r==='view'?' disabled':''}></div>
+        <div class="field"><label>اسم الدخول</label><input type="text" class="pu-user" dir="ltr" value="${escapeHtml(isNew?'':a.username)}"${r==='view'?' disabled':''}></div>
+        <div class="field"><label>كلمة السر</label><input type="password" class="pu-pass" placeholder="${isNew?'كلمة السر':(r==='view'?'—':'سيبها فاضية عشان تفضل زي ما هي')}"${r==='view'?' disabled':''}></div>
+        <div class="field"><label>النوع</label><select class="pu-kind"${lock}>${kinds.map(x=>`<option value="${x}" ${x===k?'selected':''}>${KN[x]}</option>`).join('')}</select></div>
+      </div>
+      <div class="pu-caps"${k==='sup'?'':' style="display:none"'}>
+        <div class="pu-caps-h">صلاحيات المدير اللي المشرف ده ياخدها:</div>
+        ${PERM_CAPS.map(([c, t, d])=>`<label class="pu-opt"><input type="checkbox" class="pu-cap" value="${c}" ${caps[c]?'checked':''}${lock}> ${t} <span class="hint">(${d})</span></label>`).join('')}
+      </div>
+      <div class="pu-perms"${showPerms?'':' style="display:none"'}>
+        <label class="pu-opt edit"><input type="checkbox" class="pu-edit" ${isNew || (a && a.role!=='viewer')?'checked':''}${lock}> صلاحية الإضافة والتعديل <span class="hint">(من غيرها يتصفح ويطبع بس)</span></label>
+        <label class="pu-opt all"><input type="checkbox" class="pu-all" ${my.length===pages.length?'checked':''}${lock}> صلاحية عرض كل الأقسام</label>
+        ${['drv','eq','mh','dc'].filter(s=>pages.some(p=>p.sys===s)).map(s=>`<div class="pu-sys"><div class="pu-sys-h"><label><input type="checkbox" class="pu-sysall" data-sys="${s}" ${pages.filter(p=>p.sys===s).every(p=>my.includes(p.id))?'checked':''}${lock}> ${sysName[s]}</label></div>
+          <div class="pu-pages">${pages.filter(p=>p.sys===s).map(p=>`<label class="pu-page"><input type="checkbox" class="pu-pg" data-sys="${s}" value="${p.id}" ${my.includes(p.id)?'checked':''}${lock}>${p.icon}<span>${escapeHtml(p.label)}</span></label>`).join('')}</div></div>`).join('')}
+      </div>
+      <div class="status-line pu-st"></div>
+    </div>`;
+  };
+  const hint = '👑 المدير الأساسي (محمد مجدي ومحمد ناصر): محدش يقدر يحذفه أو يغيّره، وهما بس اللي بيضيفوا ويغيّروا كل المستخدمين ويحددوا صلاحياتهم.';
+  wrap.innerHTML = `<div class="pu-top">${iOwn ? '<button type="button" class="btn pu-add" id="puAddBtn">➕ إضافة مستخدم جديد</button>' : ''}<span class="hint">${hint}</span></div><div class="pu-new-slot"></div>` + accounts.map(a=>card(a, false)).join('');
+  const wire = el=>{
+    const perms = el.querySelector('.pu-perms'), capsBox = el.querySelector('.pu-caps');
+    const syncAll = ()=>{ const pg = [...el.querySelectorAll('.pu-pg')]; el.querySelector('.pu-all').checked = pg.every(x=>x.checked); el.querySelectorAll('.pu-sysall').forEach(s=>{ s.checked = [...el.querySelectorAll(`.pu-pg[data-sys="${s.dataset.sys}"]`)].every(x=>x.checked); }); };
+    el.querySelector('.pu-kind').addEventListener('change', e=>{
+      const v = e.target.value;
+      perms.style.display = (v==='sup' || v==='user') ? '' : 'none';
+      capsBox.style.display = v==='sup' ? '' : 'none';
+      el.querySelector('.pu-badge').textContent = {mgr:'👑 مدير', sup:'🛡 مشرف', user:'👤 مستخدم'}[v] || '';
+    });
+    el.querySelector('.pu-all').addEventListener('change', e=>{ el.querySelectorAll('.pu-pg, .pu-sysall').forEach(x=>x.checked = e.target.checked); });
+    el.querySelectorAll('.pu-sysall').forEach(s=>s.addEventListener('change', ()=>{ el.querySelectorAll(`.pu-pg[data-sys="${s.dataset.sys}"]`).forEach(x=>x.checked = s.checked); syncAll(); }));
+    el.querySelectorAll('.pu-pg').forEach(x=>x.addEventListener('change', syncAll));
+    const st = el.querySelector('.pu-st');
+    const say = (t, ok)=>{ st.textContent = t; st.className = 'status-line pu-st ' + (ok ? 'ok' : 'err'); };
+    const save = el.querySelector('.pu-save');
+    if(save) save.addEventListener('click', async()=>{
+      try{ accounts = await storageGet('accounts', accounts); }catch(e){}
+      const isNew = el.dataset.id==='new', a = isNew ? null : accounts.find(x=>x.id===el.dataset.id);
+      if(!isNew && !a) return say('الحساب ده اتمسح من جهاز تاني — حدّث الصفحة');
+      const r = rightsOn(a);
+      if(r==='view') return say('مالكش صلاحية تغيّر الحساب ده');
+      const name = el.querySelector('.pu-name').value.trim(), username = el.querySelector('.pu-user').value.trim(), pw = el.querySelector('.pu-pass').value;
+      if(!username) return say('اكتب اسم الدخول');
+      if(accounts.some(x=>x.username===username && (!a || x.id!==a.id))) return say('في مستخدم تاني بنفس اسم الدخول');
+      if(isNew && !pw) return say('اكتب كلمة السر');
+      const t = a || {id:uid()}, oldUser = t.username;
+      if(r==='edit'){
+        const kind = el.querySelector('.pu-kind').value;
+        if(!kindsICanGive().includes(kind) && !(a && kind===kindOf(a))) return say('مالكش صلاحية تدّي النوع ده');
+        const edit = el.querySelector('.pu-edit').checked, pg = [...el.querySelectorAll('.pu-pg:checked')].map(x=>x.value);
+        if((kind==='sup' || kind==='user') && !pg.length) return say('اختار قسم واحد على الأقل');
+        if(a && permIsMgr(a) && kind!=='mgr' && accounts.filter(permIsMgr).length<=1) return say('لازم يفضل مدير واحد على الأقل للبرنامج');
+        delete t.owner;   // never given here
+        if(kind==='mgr'){ t.manager = true; t.role = 'admin'; delete t.sup; delete t.caps; delete t.pages; delete t.systems; }
+        else{
+          t.manager = false; t.role = edit ? 'admin' : 'viewer'; t.pages = pg; t.pagesEq51 = true; t.systems = [...new Set(pages.filter(p=>pg.includes(p.id)).map(p=>p.sys))];
+          if(kind==='sup'){ t.sup = true; t.caps = {}; el.querySelectorAll('.pu-cap').forEach(c=>{ if(c.checked) t.caps[c.value] = true; }); }
+          else{ delete t.sup; delete t.caps; }
+        }
+      }
+      // 'self': name + login + password only (the kind and the permissions stay)
+      t.username = username; if(name) t.name = name; else delete t.name;
+      if(pw) t.passwordHash = await hashPassword(pw);
+      if(isNew) accounts.push(t);
+      await storageSet('accounts', accounts);
+      const s = authSavedGet(); if(s && s.u===oldUser){ authSavedSet(username, pw || s.p); }
+      if(currentUser && t.id===currentUser.id){ currentUser.username = username; currentUser.role = t.role; }
+      renderAccountsList(); try{ permApply(); }catch(e){}
+      try{ uiToast(isNew ? `✅ اتضاف "${username}"` : `💾 اتحفظ "${username}"`); }catch(e){}
+    });
+    const del = el.querySelector('.pu-del');
+    if(del) del.addEventListener('click', async()=>{
+      try{ accounts = await storageGet('accounts', accounts); }catch(e){}
+      const a = accounts.find(x=>x.id===el.dataset.id); if(!a) return renderAccountsList();
+      if(permIsOwner(a)) return alert('ده مدير أساسي — محدش يقدر يحذفه.');
+      if(rightsOn(a)!=='edit') return alert('مالكش صلاحية تحذف الحساب ده.');
+      if(currentUser && a.id===currentUser.id) return alert('مينفعش تحذف حسابك انت وانت مسجل دخول بيه.');
+      if(!confirm(`متأكد عايز تحذف "${a.name||a.username}"؟`)) return;
+      accounts = accounts.filter(x=>x.id!==a.id); await storageSet('accounts', accounts); renderAccountsList();
+    });
+    const cancel = el.querySelector('.pu-cancel'); if(cancel) cancel.addEventListener('click', ()=>el.remove());
+  };
+  wrap.querySelectorAll('.pu-card').forEach(wire);
+  const add = wrap.querySelector('#puAddBtn');
+  if(add) add.addEventListener('click', ()=>{
+    const slot = wrap.querySelector('.pu-new-slot'); if(slot.querySelector('.pu-card')){ slot.querySelector('.pu-user').focus(); return; }
+    slot.innerHTML = card(null, true); wire(slot.querySelector('.pu-card')); slot.querySelector('.pu-name').focus();
+  });
+};
+</script>
 <style id="off70css">/* 12 Dec (off70): the office network — the header button + «أجهزة المكتب» */
 .off-badge{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);color:#E8EFEA;border-radius:999px;padding:4px 12px;font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap;}
 .off-badge:hover{background:rgba(255,255,255,.18);}
@@ -24782,6 +25385,13 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
 .off-pend{border:2px solid #C8952F;border-radius:10px;padding:12px;margin-top:8px;background:#FFF8E8;line-height:1.8;}
 body.dark .off-pend{background:#3A3220;}
 body.dark .off-path{background:#1E2A2A;}
+.upd-bar{background:#1F6F6B!important;color:#fff!important;}
+.upd-bar .upd-note{opacity:.85;font-size:12px;}
+.upd-bar .ghost{background:transparent!important;border:1px solid rgba(255,255,255,.5)!important;color:#fff!important;}
+
+.upd-err{font-family:'IBM Plex Mono',monospace;font-size:11px;color:#B4532F;word-break:break-all;}
+.off-scan-g{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;margin-top:6px;}
+@media (max-width:700px){ .off-scan-g{grid-template-columns:1fr;} }
 </style>
 <script id="off70js">
 /* =====================================================================
@@ -24865,8 +25475,18 @@ body.dark .off-path{background:#1E2A2A;}
     let r;
     try{ r = await OA.boot(); }catch(e){ r = {error: e && e.message}; }
     if(!r || r.error || (!r.online && !r.data)){
-      if(gate){ gate.innerHTML = `⚠️ ${r && r.revoked ? 'الجهاز ده اتشال من أجهزة المكتب.' : 'مش لاقي الجهاز الرئيسي على الشبكة، ومفيش نسخة سابقة على الجهاز ده.'}<br>اتأكد إن الجهاز الرئيسي شغال والبرنامج مفتوح عليه، وإن الجهازين على نفس الشبكة.<br><button type="button" class="btn" id="offGateRetry" style="margin-top:8px;">حاول تاني</button>`; gate.style.display = 'block';
-        document.getElementById('offGateRetry').onclick = ()=>location.reload(); }
+      if(gate){
+        const rev = !!(r && r.revoked);
+        gate.innerHTML = rev
+          ? `⚠️ الجهاز ده اتشال من أجهزة المكتب، فالجهاز الرئيسي مش بيقبله.<br>علشان يرجع: اربطه من جديد بكود من الجهاز الرئيسي (🖧 ← «ربط جهاز جديد»).<br><button type="button" class="btn" id="offGateRepair" style="margin-top:8px;">🔗 اربط الجهاز ده من جديد</button>`
+          : `⚠️ مش لاقي الجهاز الرئيسي على الشبكة، ومفيش نسخة سابقة على الجهاز ده.<br>اتأكد إن الجهاز الرئيسي شغال والبرنامج مفتوح عليه، وإن الجهازين على نفس الشبكة.<br><button type="button" class="btn" id="offGateRetry" style="margin-top:8px;">حاول تاني</button> <button type="button" class="btn ghost" id="offGateRepair" style="margin-top:8px;">اربط الجهاز ده من جديد</button>`;
+        gate.style.display = 'block';
+        const rt = document.getElementById('offGateRetry'); if(rt) rt.onclick = ()=>location.reload();
+        document.getElementById('offGateRepair').onclick = async()=>{
+          if(!confirm('البرنامج هيرجع لأول شاشة («الجهاز الرئيسي» / «جهاز في المكتب») علشان تربط الجهاز ده بكود جديد من الجهاز الرئيسي.\nمفيش أي بيانات للمكتب هتتمسح.\n\nتكمل؟')) return;
+          try{ await OA.admin('unpair'); }catch(e){}
+        };
+      }
       throw new Error('office unreachable');
     }
     Object.assign(OB, {mode:r.mode, online:!!r.online, data:r.data||{}, revs:r.revs||{}, server:r.server||'', dev:r.dev||'', dataDir:r.dataDir||'', revoked:!!r.revoked, started:true});
@@ -25019,7 +25639,7 @@ body.dark .off-path{background:#1E2A2A;}
     const old = document.getElementById('offModal'); if(old) old.remove();
     const m = document.createElement('div'); m.id = 'offModal'; m.className = 'mg-modal off-modal';
     // #offMain is drawn again every 3 s; #offExtra (the phones' part) keeps what is typed in it
-    m.innerHTML = '<div class="mg-box"><div id="offMain"><div class="hint">…</div></div><div id="offExtra"></div><div class="mg-acts" style="margin-top:14px;"><button type="button" class="btn" id="offClose">قفل</button></div></div>';
+    m.innerHTML = '<div class="mg-box"><div id="offMain"><div class="hint">…</div></div><div id="offExtra"></div><div id="offScan"></div><div id="offUpd"></div><div class="mg-acts" style="margin-top:14px;"><button type="button" class="btn" id="offClose">قفل</button></div></div>';
     document.body.appendChild(m);
     m.addEventListener('click', e=>{ if(e.target===m) close(); });
     const close = ()=>{ clearInterval(m._t); m.remove(); };
@@ -25096,6 +25716,21 @@ service cloud.firestore {
         (!exists(/databases/$(database)/documents/w/$(ws)) ||
          get(/databases/$(database)/documents/w/$(ws)).data.writer == request.auth.uid);
     }
+    match /w/{ws}/inbox/{rest=**} {
+      allow create: if request.auth != null && ws.size() >= 24;
+      allow read, update, delete: if request.auth != null &&
+        get(/databases/$(database)/documents/w/$(ws)).data.writer == request.auth.uid;
+    }
+    match /w/{ws}/req/{id} {
+      allow create: if request.auth != null && ws.size() >= 24;
+      allow read, delete: if request.auth != null &&
+        get(/databases/$(database)/documents/w/$(ws)).data.writer == request.auth.uid;
+    }
+    match /w/{ws}/out/{rest=**} {
+      allow read: if request.auth != null && ws.size() >= 24;
+      allow write: if request.auth != null &&
+        get(/databases/$(database)/documents/w/$(ws)).data.writer == request.auth.uid;
+    }
   }
 }`;
 
@@ -25104,11 +25739,6 @@ try{ if(!window.officeAPI && typeof FB!=='undefined') FB.officeRO = localStorage
 function fbOfficeMark(){
   if(window.officeAPI || typeof FB==='undefined') return;
   document.body.classList.toggle('office-ro', !!FB.officeRO);
-  const b = document.querySelector('.viewer-banner');
-  if(b){
-    if(!b.dataset.orig) b.dataset.orig = b.textContent;
-    b.textContent = FB.officeRO ? '📱 النسخة دي للعرض بس — الإضافة والتعديل بقوا من برنامج «المكتب الفني» على أجهزة المكتب. البيانات بتتحدث هنا لوحدها.' : b.dataset.orig;
-  }
   try{ if(typeof currentUser!=='undefined' && currentUser) document.body.classList.toggle('viewer-mode', currentUser.role==='viewer' || !!FB.officeRO); }catch(e){}
 }
 // after connecting: is the office's main PC the writer of this online copy?
@@ -25126,7 +25756,7 @@ async function fbOfficeCheck(){
 }
 let fbOfficeShown = 0;
 function fbOfficeRefuse(){
-  if(Date.now()-fbOfficeShown > 1500){ fbOfficeShown = Date.now(); alert('النسخة دي للعرض بس، ومااتحفظش.\nالإضافة والتعديل بقوا من برنامج «المكتب الفني» على أجهزة المكتب.'); }
+  if(Date.now()-fbOfficeShown > 1500){ fbOfficeShown = Date.now(); alert('التعديل ده بيتعمل من برنامج «المكتب الفني» على أجهزة المكتب.\n(الجوابات والمستخلصات تقدر تصوّرها وتبعتها للمكتب من «أرشيف المستندات».)'); }
   setTimeout(()=>{ try{ fbRefreshScreens(); }catch(e){} }, 0);
 }
 try{ document.addEventListener('DOMContentLoaded', fbOfficeMark); fbOfficeMark(); }catch(e){}
@@ -25166,6 +25796,7 @@ try{ document.addEventListener('DOMContentLoaded', fbOfficeMark); fbOfficeMark()
       await claim(link);
       await manifests();
       CL.status = 'online'; CL.err = '';
+      serveLoop();
       const up = upMap();
       Object.keys(OB.revs).forEach(k=>{ if(up[k]!==OB.revs[k]) CL.queue.add(k); });
       flush();
@@ -25175,6 +25806,18 @@ try{ document.addEventListener('DOMContentLoaded', fbOfficeMark); fbOfficeMark()
       if(CL.status==='offline') CL.rt = setTimeout(start, 60000);
     }
     draw();
+  }
+  // what the phones send / ask for (dc63): every 8 s while linked
+  let serving = false, serveT = null;
+  function serveLoop(){
+    clearInterval(serveT);
+    serveT = setInterval(async ()=>{
+      if(serving || CL.status!=='online' || !getLink() || typeof dcCloudServe!=='function') return;
+      serving = true;
+      try{ await dcCloudServe(); CL.serveErr = ''; }
+      catch(e){ CL.serveErr = /permission|insufficient/i.test(String(e && (e.code||e.message))) ? 'القواعد القديمة — حط قواعد Firebase الجديدة (تحت) واعمل Publish علشان الموبايلات تبعت وتطلب ملفات.' : ''; }
+      serving = false;
+    }, 8000);
   }
   function queue(k){ if(!getLink()) return; CL.queue.add(k); clearTimeout(CL.t); CL.t = setTimeout(flush, 1500); }
   async function flush(){
@@ -25266,7 +25909,7 @@ try{ document.addEventListener('DOMContentLoaded', fbOfficeMark); fbOfficeMark()
         <button type="button" class="btn" id="clLink" style="margin-top:6px;">☁ ربط الموبايلات</button>`;
     }else{
       const st = {online: CL.busy ? `☁ بيرفع… (${CL.queue.size})` : `✅ متزامن${ago ? ' — آخر رفع '+ago : ''}`, connecting:'☁ بيتصل…', offline:'⚠️ مش متصل بالإنترنت — هيرفع لوحده لما يرجع', blocked:'⛔ متوقف', off:'—'}[CL.status] || CL.status;
-      h += `<div class="off-line">${st}${CL.err ? `<div class="hint" style="color:#B4532F;">${escapeHtml(CL.err)}</div>` : ''}<div class="hint">مشروع Firebase: <span dir="ltr">${escapeHtml(l.config.projectId||'')}</span>. الموبايلات والمتصفحات المربوطة بالأونلاين ده بقت «عرض بس».</div></div>
+      h += `<div class="off-line">${st}${CL.err || CL.serveErr ? `<div class="hint" style="color:#B4532F;">${escapeHtml(CL.err || CL.serveErr)}</div>` : ''}<div class="hint">مشروع Firebase: <span dir="ltr">${escapeHtml(l.config.projectId||'')}</span>. الموبايلات والمتصفحات المربوطة بالأونلاين ده بقت «عرض بس».</div></div>
         <details style="margin-top:6px;"><summary>قواعد Firebase (لازم تتحط مرة واحدة)</summary><div class="hint">من Firebase: Firestore Database ← Rules ← امسح اللي موجود والزق ده ← Publish. ده اللي بيمنع أي حد غير الجهاز الرئيسي إنه يكتب.</div><textarea readonly rows="8" dir="ltr" style="width:100%;font-size:10.5px;font-family:'IBM Plex Mono',monospace;">${escapeHtml(FB_RULES_OFFICE)}</textarea><button type="button" class="btn ghost" id="clCopy">نسخ القواعد</button></details>
         <div style="margin-top:8px;"><button type="button" class="btn ghost" id="clNow">ارفع دلوقتي</button> <button type="button" class="btn ghost" id="clUnlink">فصل الموبايلات</button></div>`;
     }
@@ -25309,6 +25952,111 @@ try{ document.addEventListener('DOMContentLoaded', fbOfficeMark); fbOfficeMark()
     };
     try{ fbRenderSettings(); }catch(e){}
   }
+})();
+</script>
+<script id="off74js">
+/* =====================================================================
+   12 Dec (off74): the office's Xerox → «📥 الوارد للأرشيف» (the main PC of the installed program)
+   main.js watches the copier's scan folder and hands each new PDF here; it is read (dc63) and waits in
+   «الوارد للأرشيف» for the archive's person. «🖧 أجهزة المكتب» ← «🖨 فولدر الزيروكس»: the folder + its password.
+   ===================================================================== */
+(function(){
+  if(!window.officeAPI || !window.officeAPI.onScanFile) return;
+  const OA = window.officeAPI;
+  let ST = null;
+  OA.onScanFile(async f=>{
+    try{
+      await dcInboxIngest({src:'xerox', blob:new Blob([f.u8], {type:'application/pdf'}), name:f.name, at:f.at, by:'ماكينة الزيروكس'});
+      await OA.scanDone(f.key, true);
+    }catch(e){ console.warn('xerox', e); await OA.scanDone(f.key, false, (e && e.message) || ''); }
+  });
+  OA.onScanStatus(s=>{ ST = s; draw(); });
+  const _boot = window.offBoot;
+  window.offBoot = async function(){ const r = await _boot.apply(this, arguments); if(window.OB && OB.mode==='main') OA.scanReady(); return r; };
+  const ago = t=>t ? new Date(t).toLocaleTimeString('ar-EG', {hour:'2-digit', minute:'2-digit'}) : '';
+  async function html(){
+    const c = await OA.scanGet(); ST = c.st || ST;
+    const st = !c.dir ? 'لسه متظبطش.' : !ST || !ST.at ? '⏳ أول فحص خلال ثواني…' : ST.ok ? `✅ شغال — آخر فحص ${ago(ST.at)}${ST.n ? ` · اتسحب ${ST.n} ملف (آخرهم «${escapeHtml(ST.last)}» ${ago(ST.lastAt)})` : ''}` : `⚠️ ${escapeHtml(ST.err||'')}`;
+    return `<div class="step-title">🖨 فولدر الزيروكس</div>
+      <div class="hint">كل Scan بيتحفظ في الفولدر ده بيتسحب لوحده على «📥 الوارد للأرشيف» (والملف بيتنقل لفولدر «اتسحب» جواه).</div>
+      <div class="off-scan-g">
+        <div class="field"><label>مسار الفولدر على الشبكة</label><input type="text" id="scDir" dir="ltr" value="${escapeHtml(c.dir)}" placeholder="\\\\192.168.1.50\\scan"></div>
+        <div class="field"><label>اسم المستخدم <span class="hint">(لو الفولدر عليه باسورد)</span></label><input type="text" id="scUser" dir="ltr" value="${escapeHtml(c.user)}" autocomplete="off"></div>
+        <div class="field"><label>الباسورد</label><input type="password" id="scPass" dir="ltr" placeholder="${c.hasPass ? '•••••• (متحفظ — سيبها فاضية)' : ''}" autocomplete="new-password"></div>
+      </div>
+      <div class="hint">أو سيب الاسم والباسورد فاضيين لو حفظتهم في ويندوز («Remember my credentials»). الباسورد بيتحفظ متشفر على الجهاز ده بس.</div>
+      <div style="margin-top:6px;"><button type="button" class="btn" id="scSave">💾 حفظ واختبار</button>${c.hasPass ? ' <button type="button" class="btn ghost" id="scClr">امسح الباسورد</button>' : ''}</div>
+      <div class="status-line" id="scSt">${st}</div>`;
+  }
+  async function draw(){
+    const x = document.getElementById('offScan'); if(!x || !x.dataset.on) return;
+    if(x.contains(document.activeElement) && /^(INPUT)$/.test(document.activeElement.tagName)){ const s = x.querySelector('#scSt'); if(s && ST) s.innerHTML = ST.ok ? `✅ شغال — آخر فحص ${ago(ST.at)}` : `⚠️ ${escapeHtml(ST.err||'')}`; return; }
+    x.innerHTML = await html(); wire(x);
+  }
+  function wire(x){
+    const st = (t, k)=>{ const e = x.querySelector('#scSt'); if(e){ e.textContent = t; e.className = 'status-line' + (k ? ' '+k : ''); } };
+    const save = async clearPass=>{
+      st('⏳ بجرب أدخل الفولدر…');
+      const r = await OA.scanSet({dir:x.querySelector('#scDir').value, user:x.querySelector('#scUser').value, pass:x.querySelector('#scPass').value, clearPass});
+      if(r.err) st('⚠️ ' + r.err, 'err');
+      else if(r.off) st('اتقفل السحب من الزيروكس.', 'ok');
+      else{ st(`✅ اتحفظ ودخلت الفولدر — فيه ${r.n} ملف PDF دلوقتي. الجديد هيتسحب خلال ثواني.`, 'ok'); setTimeout(draw, 2500); }
+    };
+    x.querySelector('#scSave').onclick = ()=>save(false);
+    const cl = x.querySelector('#scClr'); if(cl) cl.onclick = ()=>{ if(confirm('تمسح الباسورد المتحفظ؟')) save(true); };
+  }
+  // «🖧 أجهزة المكتب»: the managers, on the main PC
+  const _panel = window.offPanel;
+  window.offPanel = async function(){
+    await _panel.apply(this, arguments);
+    const x = document.getElementById('offScan'); if(!x || !window.OB || OB.mode!=='main') return;
+    try{ const a = accounts.find(y=>y.id===currentUser.id); if(!permIsMgr(a)) return; }catch(e){ return; }
+    x.dataset.on = '1'; x.innerHTML = await html(); wire(x);
+  };
+})();
+</script>
+<script id="off72js">
+/* =====================================================================
+   12 Dec (off72): the installed program updates itself (GitHub)
+   • a new version downloads by itself; a bar says it is ready: «حدّث دلوقتي» or «بعدين»
+   • «🖧 أجهزة المكتب» shows this computer's version and «دوّر على تحديث»
+   Only inside the installed program (officeAPI.onUpdate) — nothing in a browser / on the phone.
+   ===================================================================== */
+(function(){
+  if(!window.officeAPI || !window.officeAPI.onUpdate) return;
+  const OA = window.officeAPI;
+  let U = {state:'idle', current:'', version:'', percent:0}, later = '';
+  const fmt = t=>t ? new Date(t).toLocaleTimeString('ar-EG', {hour:'2-digit', minute:'2-digit'}) : '';
+  function bar(){
+    let b = document.getElementById('updBar');
+    if(U.state!=='ready' || later===U.version){ if(b) b.remove(); return; }
+    if(!b){ b = document.createElement('div'); b.id = 'updBar'; b.className = 'fb-bar upd-bar no-print'; document.body.prepend(b); }
+    const main = window.OB && OB.mode==='main';
+    b.innerHTML = `⬆ نسخة جديدة من «المكتب الفني» (<b dir="ltr">${escapeHtml(U.version)}</b>) نزلت وجاهزة.${main ? ' <span class="upd-note">(ده الجهاز الرئيسي: باقي الأجهزة هتبقى «عرض بس» دقيقة لحد ما التحديث يخلص)</span>' : ''} <button type="button" class="viewer-ok" id="updNow">حدّث دلوقتي</button> <button type="button" class="viewer-ok ghost" id="updLater">بعدين</button>`;
+    b.querySelector('#updNow').onclick = now;
+    b.querySelector('#updLater').onclick = ()=>{ later = U.version; bar(); };
+  }
+  async function now(){
+    if(typeof finalFormDirty!=='undefined' && finalFormDirty && !confirm('في تعديلات في النموذج النهائي مش محفوظة وهتضيع. تكمل؟')) return;
+    if(!confirm(`البرنامج هيتقفل ويفتح التسطيب بتاع النسخة ${U.version}.\nويندوز هيسألك «تسمح؟» ← Yes، وبعدين كمّل التسطيب والبرنامج هيفتح تاني.\n\nتكمل؟`)) return;
+    const r = await OA.updateNow();
+    if(r && r.err) alert('مقدرتش أفتح التسطيب: ' + r.err + '\nجرّب تاني بعد شوية أو سطّب النسخة الجديدة يدوي.');
+  }
+  function panelHtml(){
+    const st = {checking:'بيدوّر على تحديث…', latest:`✅ دي آخر نسخة${U.at ? ' (اتأكد '+fmt(U.at)+')' : ''}`, downloading:`⬇ بينزّل النسخة ${escapeHtml(U.version)}… ${U.percent||0}%`, ready:`⬆ النسخة ${escapeHtml(U.version)} جاهزة`, error:'⚠️ مقدرش يكمّل التحديث'+(U.err ? ': <span dir="ltr" class="upd-err">'+escapeHtml(U.err)+'</span>' : ' (اتأكد من الإنترنت)'), idle:''}[U.state] || '';
+    return `<div class="step-title">⬆ التحديثات</div><div class="off-line">إصدار البرنامج على الجهاز ده: <b dir="ltr">${escapeHtml(U.current||'')}</b>${st ? ' — '+st : ''}</div>
+      <div style="margin-top:6px;">${U.state==='ready' ? '<button type="button" class="btn" id="updNow2">حدّث دلوقتي</button>' : (U.enabled ? '<button type="button" class="btn ghost" id="updCheck">دوّر على تحديث</button>' : '')}</div>`;
+  }
+  function panel(){
+    const x = document.getElementById('offUpd'); if(!x) return;
+    x.innerHTML = panelHtml();
+    const c = x.querySelector('#updCheck'); if(c) c.onclick = async()=>{ U = await OA.updateCheck(); panel(); };
+    const n = x.querySelector('#updNow2'); if(n) n.onclick = now;
+  }
+  OA.onUpdate(u=>{ U = u || U; bar(); panel(); });
+  OA.updateInfo().then(u=>{ U = u || U; bar(); }).catch(()=>{});
+  const _panel = window.offPanel;
+  window.offPanel = async function(){ await _panel.apply(this, arguments); try{ U = await OA.updateInfo(); }catch(e){} panel(); };
 })();
 </script>
 </body>
