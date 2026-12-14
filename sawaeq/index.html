@@ -27103,7 +27103,7 @@ body.dark .dcs-fnote{background:#1E2A38;border-color:#33465C;}
 const DCS_KEY = 'drv-cases', DCS_TAG = '⚖️ موقف';
 const DCS_KINDS = {hours:'يومية بالساعات', day:'يومية كاملة', leave:'غياب بإذن (غ.ب)'};
 let DCS = [];
-let DCS_EDIT = null, DCS_ATT = null, DCS_FILE = null;   // the موقف being edited · its attachment · a newly picked file
+let DCS_EDIT = null, DCS_ATT = null, DCS_FILE = null, DCS_INBOX = null;   // the موقف being edited · its attachment · a newly picked file
 async function dcsLoad(){ try{ const a = await storageGet(DCS_KEY, []); DCS = Array.isArray(a) ? a : []; }catch(e){ DCS = []; } return DCS; }
 const dcsSave = ()=>storageSet(DCS_KEY, DCS);
 try{ if(typeof ALL_STORAGE_KEYS!=='undefined' && !ALL_STORAGE_KEYS.includes(DCS_KEY)) ALL_STORAGE_KEYS.push(DCS_KEY); }catch(e){}
@@ -27307,7 +27307,7 @@ function dcsAttDraw(){
   el.querySelector('.dcs-x').onclick = ()=>{ DCS_ATT = null; DCS_FILE = null; dcsAttDraw(); };
 }
 function dcsReset(){
-  DCS_EDIT = null; DCS_ATT = null; DCS_FILE = null;
+  DCS_EDIT = null; DCS_ATT = null; DCS_FILE = null; DCS_INBOX = null;
   ['dcsFrom','dcsTo','dcsReason'].forEach(id=>{ const e = document.getElementById(id); if(e) e.value = ''; });
   const t = document.getElementById('dcsType'); if(t) t.value = 'hours';
   const h = document.getElementById('dcsFormH'); if(h) h.textContent = 'إضافة موقف';
@@ -27340,14 +27340,13 @@ function dcsStartEdit(id){
   dcsTimesPreview(); dcsAttDraw();
   const card = document.getElementById('dcsFormCard'); if(card && card.scrollIntoView) card.scrollIntoView({behavior:'smooth', block:'start'});
 }
-async function dcsSaveForm(){
-  const st = document.getElementById('dcsSt');
-  const err = t=>{ st.textContent = '⚠️ ' + t; st.className = 'status-line err'; };
-  if(!dcsCanEdit()) return err('مالكش صلاحية تضيف أو تعدّل في السواقين.');
+// the form → a checked موقف ({rec} or {err}); the phone sends the same thing to the main PC
+function dcsCollect(){
   const driverId = document.getElementById('dcsDriver').value;
   const fromRaw = document.getElementById('dcsFrom').value.trim(), toRaw = document.getElementById('dcsTo').value.trim();
   const from = parseDMY(fromRaw), to = toRaw ? parseDMY(toRaw) : from;
   const type = document.getElementById('dcsType').value, reason = document.getElementById('dcsReason').value.trim();
+  const err = t=>({err:t});
   if(!driverId) return err('اختار السواق.');
   if(!from) return err('التاريخ لازم يبقى يوم/شهر/سنة، مثال: 03/12/2026');
   if(!to) return err('تاريخ «إلى» مش مظبوط، مثال: 05/12/2026');
@@ -27368,6 +27367,17 @@ async function dcsSaveForm(){
   }
   const other = DCS.find(x=>x.id!==DCS_EDIT && x.driverId===driverId && x.from<=to && x.to>=from);
   if(other) return err(`فيه موقف تاني لنفس السواق في الأيام دي (${DCS_DMY(other.from)}${other.to!==other.from?' ← '+DCS_DMY(other.to):''}) — عدّله هو.`);
+  const rec = {driverId, from, to, type, reason}; if(times) rec.times = times;
+  return {rec};
+}
+async function dcsSaveForm(){
+  const st = document.getElementById('dcsSt');
+  const err = t=>{ st.textContent = '⚠️ ' + t; st.className = 'status-line err'; };
+  const C = dcsCollect(); if(C.err) return err(C.err);
+  // a phone: sent to the main PC (it saves it at once for whoever may edit the drivers, else «الوارد» for review)
+  if(typeof dcPhoneSend==='function' && dcPhoneSend()){ if(typeof mobSendCase==='function') return mobSendCase(C.rec); return err('الموبايل مش متصل بالمكتب.'); }
+  if(!dcsCanEdit()) return err('مالكش صلاحية تضيف أو تعدّل في السواقين.');
+  const {driverId, from, to, type, reason} = C.rec, times = C.rec.times || null;
   const ms = (typeof missions!=='undefined' ? missions : []).filter(m=>m.driverId===driverId && m.from<=to && m.to>=from);
   if(ms.length && !confirm(`السواق ده عليه مأمورية في الأيام دي (${ms.map(m=>DCS_DMY(m.from)+(m.to!==m.from?' ← '+DCS_DMY(m.to):'')).join('، ')}).\nالموقف هو اللي هيتحسب في الأيام اللي فيها الاتنين. تكمل؟`)) return;
   const btn = document.getElementById('dcsSaveBtn'); btn.disabled = true;
@@ -27394,6 +27404,7 @@ async function dcsSaveForm(){
     // the old approval file that was replaced / removed
     if(oldFile && !(c.att && c.att.id===oldFile) && !DCS.some(x=>x.att && x.att.id===oldFile)) try{ await eqFileDel(oldFile); }catch(e){}
     DCS_ATT = null; DCS_FILE = null;
+    if(DCS_INBOX){ const ib = DCS_INBOX; DCS_INBOX = null; try{ if(typeof dcInboxDone==='function') await dcInboxDone(ib); }catch(e){} }   // came from «الوارد» → it leaves it
     const name = dcsDriverName(driverId);
     dcsReset(); dcsRender();
     try{ uiToast(`✅ اتحفظ موقف ${name}`); }catch(e){}
@@ -27651,19 +27662,364 @@ document.addEventListener('focusin', e=>{ if(permLocked(e.target)){ try{ e.targe
 
 /* ---------- the saving refuses what belongs to a section he can't edit (from any page) ---------- */
 let PERM_LAST_ACT = 0;
+// the main PC taking in what a phone sent (the phone's account was checked there): not this computer's user
+let PERM_SYSW = 0;
+async function permAsSystem(fn){ PERM_SYSW++; try{ return await fn(); } finally{ PERM_SYSW--; } }
 ['pointerdown', 'keydown'].forEach(t=>document.addEventListener(t, ()=>{ PERM_LAST_ACT = Date.now(); }, true));
 {
   const _ss = storageSet;
   storageSet = async function(key, value){
     try{
       const sys = permSysOfKey(key);
-      if(sys && currentUser && !permCanEditSys(sys)){
+      if(sys && currentUser && !PERM_SYSW && !permCanEditSys(sys)){
         console.warn('perm: refused saving', key);
         if(Date.now() - PERM_LAST_ACT < 5000){ try{ uiToast(`🔒 مالكش صلاحية تضيف أو تعدّل في «${permSysName(sys)}»`, 'err'); }catch(e){} }
         return false;
       }
     }catch(e){}
     return _ss.apply(this, arguments);
+  };
+}
+</script>
+<style id="mob79css">
+/* «عرض بس»: what is marked open works (the old rule locked every select/textarea even when marked) */
+body.viewer-mode select.viewer-ok:not(#_v1):not(#_v2):not(#_v3), body.viewer-mode textarea.viewer-ok:not(#_v1):not(#_v2):not(#_v3), body.viewer-mode input.viewer-ok:not(#_v1):not(#_v2):not(#_v3), body.viewer-mode label.btn.viewer-ok:not(#_v1):not(#_v2):not(#_v3){pointer-events:auto !important;opacity:1 !important;cursor:auto;}
+body.viewer-mode label.btn.viewer-ok{cursor:pointer;}
+/* the data in a heavier font — on the screen only; the forms / sheets as they print stay as they are */
+@media screen{
+  body .panel :is(td, input, select, textarea, .mono, li, dd):not(:is(.official-form, .xp-sheet, .xp-page, .cr-sheet, .mh-sheet, .mh-shape, [id$=Area], #printFitWrapper, .no-bold) *){font-weight:700;}
+  body .panel :is(td, li) :is(.hint, small, .hint *):not(:is(.official-form, .xp-sheet, .xp-page, .cr-sheet, [id$=Area], #printFitWrapper) *){font-weight:400;}
+  body .panel :is(input, textarea)::placeholder{font-weight:400;}
+  body .mg-modal :is(td, input, select, textarea, .mono){font-weight:700;}
+}
+/* the phone: photographing pages */
+.mob-cap{max-width:560px;width:94vw;}
+.mob-cap-acts{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;}
+.mob-cap-acts .btn{cursor:pointer;}
+.mob-cap-pages{display:flex;flex-wrap:wrap;gap:8px;min-height:20px;}
+.mob-cap-pg{position:relative;width:92px;border:1px solid var(--line,#DDD);border-radius:8px;overflow:hidden;background:#fff;}
+.mob-cap-pg img{display:block;width:100%;height:120px;object-fit:cover;}
+.mob-cap-pg span{position:absolute;bottom:3px;inset-inline-start:5px;background:rgba(0,0,0,.55);color:#fff;border-radius:6px;padding:0 6px;font-size:12px;}
+.mob-cap-pg .dcs-x{position:absolute;top:2px;inset-inline-end:2px;background:#fff;border-radius:50%;}
+.mob-cap-pdf{background:var(--gold-soft,#F6EBDA);border-radius:8px;padding:6px 10px;}
+.mob-wait{background:#FFF6DD;border:1px solid #E9C766;border-radius:10px;padding:8px 12px;margin-bottom:8px;font-size:13px;line-height:1.9;}
+.mob-wait span{display:inline-block;margin-inline-end:6px;}
+</style>
+<script id="mob79js">
+/* =====================================================================
+   14 Dec (mob79): the phone (and «عرض بس»)
+   1) «عرض بس» locked too much: on the phone the search boxes, the filters and some windows' buttons couldn't be
+      touched («مش عاوز يعلم… الشاشة المنبثقة بتفضل معلقة»). What only shows / looks for / opens / prints is open now;
+      what adds / edits / saves / deletes stays locked (and the saving itself refuses anyway — perm78).
+   2) the phone photographs and sends at once:
+      • مواقف السواقين: the form + the approval photographed → the main PC saves it at once if the phone's account may
+        add/edit in السواقين («حد معاه صلاحية … يحفظ من الموبايل على طول على الجهة بتاعته»), else «📥 الوارد» to review
+      • سجل وقت معدة → the main PC reads it and puts it in «غير متسكن» (for whoever may edit المعدات), else «الوارد»
+      • تايم شيت الموارد → «📥 الوارد» (a reading of days/hours is reviewed before it is saved — always)
+      If the main PC is off, what was sent waits online and is taken in when it is on again.
+   3) the data in a heavier font on the screen (the printed forms don't change) — mob79.css
+   ===================================================================== */
+
+/* ---------- 1) «عرض بس»: what only looks is open ---------- */
+const MOB_VIEW_SEL = ['extLogWho','finalFormDriver','eqInvSiteF','eq51_ctr','eq51_st','eq51_from','eq51_to','mhF_project','mhF_person','mhF_month','mhMo_m',
+  'mhS_from','mhS_to','mhS_project','mhR_person','mhR_project','mhR_from','mhR_to','mhR_d1','mhR_d2','mhR_qm','dcFDir','dcFWho','dcFCat','dcFTop','dcFFrom','dcFTo','dcFNeed',
+  'dcLedY','dcOC','dcOT','dcOS','hzPaper','uiLookSel','uiThemeSel','mhPriceMissing'];
+const MOB_VIEW_BTN = /^\s*(✖|×|اقفل|إغلاق|اغلاق|رجوع|↩|←|→|فتح|افتح|👁|📄|📎|🖨|اطبع|⬇|تحميل|🔍|عرض|التالي|السابق|›|‹)/;
+function mobViewOk(root){
+  if(!document.body.classList.contains('viewer-mode')) return;
+  const R = root || document;
+  const mark = e=>{ if(e && !e.classList.contains('viewer-ok')) e.classList.add('viewer-ok'); };
+  R.querySelectorAll('input[type=search]').forEach(mark);
+  R.querySelectorAll('input[type=text], input:not([type])').forEach(e=>{ if(/^\s*(ابحث|دوّر|دور|بحث|مثلاً: ونش)/.test(e.placeholder||'')) mark(e); });
+  MOB_VIEW_SEL.forEach(id=>mark(document.getElementById(id)));
+  R.querySelectorAll('select').forEach(e=>{ const o = e.options && e.options[0]; if(e.classList.contains('dv-pick') || (o && /^\s*(الكل|كل |من الأول|لحد)/.test(o.text))) mark(e); });
+  R.querySelectorAll('button').forEach(e=>{ if(MOB_VIEW_BTN.test(e.textContent||'')) mark(e); });
+}
+{
+  let t = null;
+  const run = ()=>{ t = null; try{ mobViewOk(); }catch(e){} };
+  new MutationObserver(()=>{ if(!t && document.body.classList.contains('viewer-mode')) t = setTimeout(run, 120); }).observe(document.body, {childList:true, subtree:true, attributes:true, attributeFilter:['class']});
+}
+
+/* ---------- 2) the phone: photograph pages → one PDF ---------- */
+const mobIsPhone = ()=>typeof dcPhoneSend==='function' && dcPhoneSend();
+const mobMe = ()=>{ try{ return permMe(); }catch(e){ return null; } };
+async function mobImgPart(file){
+  const url = URL.createObjectURL(file);
+  try{
+    const im = await new Promise((res, rej)=>{ const i = new Image(); i.onload = ()=>res(i); i.onerror = rej; i.src = url; });
+    const k = Math.min(1, 2200/Math.max(im.naturalWidth, im.naturalHeight));
+    const cv = document.createElement('canvas'); cv.width = Math.round(im.naturalWidth*k); cv.height = Math.round(im.naturalHeight*k);
+    cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+    const b = await new Promise(r=>cv.toBlob(r, 'image/jpeg', .82));
+    return {bytes:new Uint8Array(await b.arrayBuffer()), w:cv.width, h:cv.height, thumb:cv.toDataURL('image/jpeg', .5)};
+  }finally{ URL.revokeObjectURL(url); }
+}
+// a window: «📷 صوّر صفحة» / «🖼 من الجهاز» → the pages → onDone(File)
+function mobCapture(title, onDone){
+  const old = document.getElementById('mobCap'); if(old) old.remove();
+  const ov = document.createElement('div'); ov.id = 'mobCap'; ov.className = 'mg-modal no-print';
+  ov.innerHTML = `<div class="mg-box mob-cap"><div class="dc-view-h"><b>📷 ${escapeHtml(title)}</b><button type="button" class="btn ghost viewer-ok" id="mobCapX">✖ اقفل</button></div>
+    <p class="hint">صوّر كل صفحة لوحدها (الورقة كاملة وواضحة)، أو اختار صور أو PDF من الجهاز.</p>
+    <div class="mob-cap-acts">
+      <label class="btn viewer-ok">📷 صوّر صفحة<input type="file" accept="image/*" capture="environment" hidden id="mobCapCam"></label>
+      <label class="btn ghost viewer-ok">🖼 من الجهاز<input type="file" accept="image/*,.pdf,application/pdf" multiple hidden id="mobCapPick"></label>
+    </div>
+    <div class="mob-cap-pages" id="mobCapPages"></div>
+    <div class="status-line" id="mobCapSt"></div>
+    <div class="row" style="margin-top:10px;"><button type="button" class="btn viewer-ok" id="mobCapOk" disabled>✔ تمام</button></div></div>`;
+  document.body.appendChild(ov);
+  const P = []; let pdf = null;
+  const st = (t, k)=>{ const e = ov.querySelector('#mobCapSt'); e.textContent = t; e.className = 'status-line '+(k||''); };
+  const draw = ()=>{
+    const box = ov.querySelector('#mobCapPages');
+    box.innerHTML = pdf ? `<div class="mob-cap-pdf">📄 ${escapeHtml(pdf.name)} <button type="button" class="dcs-x viewer-ok" data-x="pdf">✖</button></div>`
+      : P.map((p, i)=>`<div class="mob-cap-pg"><img src="${p.thumb}" alt=""><span>${i+1}</span><button type="button" class="dcs-x viewer-ok" data-x="${i}">✖</button></div>`).join('');
+    box.querySelectorAll('[data-x]').forEach(b=>b.onclick = ()=>{ if(b.dataset.x==='pdf') pdf = null; else P.splice(+b.dataset.x, 1); draw(); });
+    const n = pdf ? 1 : P.length, ok = ov.querySelector('#mobCapOk');
+    ok.disabled = !n; ok.textContent = pdf ? '✔ تمام (PDF)' : `✔ تمام${n ? ` (${n} صفحة)` : ''}`;
+  };
+  const take = async files=>{
+    for(const f of files){
+      if(/pdf/i.test(f.type) || /\.pdf$/i.test(f.name)){ if(P.length){ st('اختار صور بس، أو PDF واحد لوحده.', 'err'); continue; } pdf = f; continue; }
+      if(pdf){ st('اختار صور بس، أو PDF واحد لوحده.', 'err'); continue; }
+      try{ st('⏳ بجهّز الصورة…'); P.push(await mobImgPart(f)); st(''); }catch(e){ st('الصورة دي مااتفتحتش.', 'err'); }
+    }
+    draw();
+  };
+  ov.querySelector('#mobCapCam').onchange = e=>{ const f = [...e.target.files]; e.target.value = ''; take(f); };
+  ov.querySelector('#mobCapPick').onchange = e=>{ const f = [...e.target.files]; e.target.value = ''; take(f); };
+  const close = ()=>ov.remove();
+  ov.querySelector('#mobCapX').onclick = close;
+  ov.querySelector('#mobCapOk').onclick = ()=>{
+    let file;
+    if(pdf) file = pdf;
+    else{ const d = new Date(), stamp = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; file = new File([dcJpegPdf(P)], `${title} ${stamp}.pdf`, {type:'application/pdf'}); }
+    close(); onDone(file);
+  };
+  draw();
+}
+// a phone → the main PC (online, «inbox»); the account goes with it (the main PC checks what it may do)
+async function mobSend(kind, blob, name, form){
+  const me = mobMe(), by = currentUser ? (currentUser.name || currentUser.username || '') : '';
+  const f = Object.assign({}, form||{}, {__acct: me ? me.id : '', __user: currentUser ? currentUser.username : ''});
+  await dcCloudPut('inbox', 'm_'+uid(), blob, {kind, form:f, touched:{}, by, name, pages:1, at:Date.now()});
+}
+// the موقف from the phone (the same checks as on the office's computers — dcsCollect)
+const MOB_SENT = 'mob-cases-sent';
+const mobSentGet = ()=>{ try{ return JSON.parse(localStorage.getItem(MOB_SENT)||'[]')||[]; }catch(e){ return []; } };
+const mobSentSet = a=>{ try{ localStorage.setItem(MOB_SENT, JSON.stringify(a.slice(-40))); }catch(e){} };
+async function mobSendCase(rec){
+  const st = document.getElementById('dcsSt'), btn = document.getElementById('dcsSaveBtn');
+  const say = (t, k)=>{ st.textContent = t; st.className = 'status-line '+(k||''); };
+  const id = uid(), file = DCS_FILE;
+  btn.disabled = true; say('📤 ببعت للمكتب…');
+  try{
+    const blob = file || new Blob(['{}'], {type:'application/json'});
+    await mobSend('drv-case', blob, file ? file.name : 'موقف', Object.assign({}, rec, {__id:id, __nofile:!file}));
+    mobSentSet(mobSentGet().concat([{id, driverId:rec.driverId, from:rec.from, to:rec.to, type:rec.type, reason:rec.reason, at:Date.now()}]));
+    const name = dcsDriverName(rec.driverId);
+    dcsReset(); dcsRender();
+    say(`📤 اتبعت موقف ${name} للمكتب — بيتحفظ أول ما الجهاز الرئيسي يستلمه (لو الجهاز مقفول بيستنى لحد ما يشتغل).`, 'ok');
+  }catch(e){ say('⚠️ مااتبعتش: '+(typeof fbErrText==='function' ? fbErrText(e) : (e.message||e))+' — اتأكد من الإنترنت وجرّب تاني.', 'err'); }
+  finally{ btn.disabled = false; }
+}
+
+/* ---------- the pages: the phone's buttons ---------- */
+// مواقف السواقين: the form on the phone too (for whoever may see السواقين); «📷 صوّر الموافقة» everywhere
+{
+  const _r = dcsRender;
+  dcsRender = function(){
+    const out = _r.apply(this, arguments);
+    try{
+      const card = document.getElementById('dcsFormCard'); if(!card) return out;
+      if(!document.getElementById('dcsCam')){
+        const arc = document.getElementById('dcsFromArc');
+        if(arc) arc.insertAdjacentHTML('beforebegin', '<button type="button" class="btn ghost viewer-ok" id="dcsCam">📷 صوّر الموافقة</button>');
+        const cam = document.getElementById('dcsCam');
+        if(cam) cam.onclick = ()=>mobCapture('موافقة موقف', f=>{ DCS_FILE = f; DCS_ATT = {kind:'file', name:f.name, type:f.type, pending:true}; dcsAttDraw(); });
+      }
+      if(mobIsPhone()){
+        const me = mobMe(), lv = me ? permLevel(me, 'drv') : 'off';
+        card.style.display = lv==='off' ? 'none' : '';
+        card.querySelectorAll('input, select, textarea, button, label.btn').forEach(e=>e.classList.add('viewer-ok'));
+        const arc = document.getElementById('dcsFromArc'); if(arc) arc.style.display = 'none';   // the archive's files are on the main PC
+        const b = document.getElementById('dcsSaveBtn'); if(b && !DCS_EDIT) b.textContent = lv==='edit' ? '📤 احفظ (بيتبعت للمكتب)' : '📤 ابعت للمكتب للمراجعة';
+        const h = card.querySelector('.hint'); if(h && !h.dataset.mob){ h.dataset.mob = '1'; h.insertAdjacentHTML('beforeend', lv==='edit' ? ' <b>من الموبايل:</b> بيتبعت للجهاز الرئيسي وبيتحفظ على طول.' : ' <b>من الموبايل:</b> بيتبعت للمكتب، وصاحب الصلاحية بيراجعه ويحفظه.'); }
+        // what was sent and isn't in the list yet
+        const month = currentMonth(), wait = mobSentGet().filter(x=>!DCS.some(c=>c.id===x.id) && x.to.slice(0,7)>=month && x.from.slice(0,7)<=month);
+        const keep = mobSentGet().filter(x=>!DCS.some(c=>c.id===x.id) && Date.now()-x.at < 14*864e5); mobSentSet(keep);
+        const wrap = document.getElementById('dcsList');
+        if(wrap && wait.length) wrap.insertAdjacentHTML('afterbegin', `<div class="mob-wait">⏳ اتبعت للمكتب ومستني الجهاز الرئيسي: ${wait.map(x=>`<span>${escapeHtml(dcsDriverName(x.driverId))} — ${DCS_DMY(x.from)}${x.to!==x.from?' ← '+DCS_DMY(x.to):''} (${DCS_KINDS[x.type]||''})</span>`).join(' · ')}</div>`);
+      }
+    }catch(e){ console.warn(e); }
+    return out;
+  };
+}
+// سجل وقت المعدات: «📷 صوّر سجل وقت وابعته» on the phone
+{
+  const _c = eqTsCardEl;
+  eqTsCardEl = function(){
+    const c = _c.apply(this, arguments);
+    try{
+      if(mobIsPhone() && !c.querySelector('#mobEqTs')){
+        const row = c.querySelector('.row') || c;
+        row.insertAdjacentHTML('beforeend', '<button type="button" class="btn viewer-ok" id="mobEqTs">📷 صوّر سجل وقت وابعته للمكتب</button>');
+        c.querySelector('#mobEqTs').onclick = ()=>mobCapture('سجل وقت معدة', async f=>{
+          eqStatus('eqTsStatus', '📤 ببعت للمكتب…');
+          try{ await mobSend('eqts', f, f.name, {}); eqStatus('eqTsStatus', '📤 اتبعت — الجهاز الرئيسي بيقراه وبيحطه في «غير متسكن» (لو حسابك ليه تعديل في المعدات)، وإلا بيروح «الوارد» للمراجعة.', 'ok'); }
+          catch(e){ eqStatus('eqTsStatus', '⚠️ مااتبعتش: '+(typeof fbErrText==='function' ? fbErrText(e) : (e.message||e)), 'err'); }
+        });
+      }
+    }catch(e){}
+    return c;
+  };
+}
+// تايم شيت الموارد: «📷 صوّر التايم شيت وابعته» on the phone (البصمة page)
+function mobHrButton(){
+  if(!mobIsPhone()) return;
+  const P = document.getElementById('panel-hr'); if(!P || document.getElementById('mobHrCard')) return;
+  const card = document.createElement('div'); card.className = 'card no-print'; card.id = 'mobHrCard';
+  card.innerHTML = `<h2>📷 تايم شيت الموارد من الموبايل</h2><p class="hint">صوّر تايم شيت الموارد وابعته — بيوصل «📥 الوارد» على أجهزة المكتب، ويتراجع ويتحفظ هناك (الأيام والساعات بتتراجع قبل الحفظ).</p>
+    <button type="button" class="btn viewer-ok" id="mobHrGo">📷 صوّر التايم شيت وابعته</button><div class="status-line" id="mobHrSt"></div>`;
+  P.insertAdjacentElement('afterbegin', card);
+  card.querySelector('#mobHrGo').onclick = ()=>mobCapture('تايم شيت الموارد', async f=>{
+    const st = document.getElementById('mobHrSt'); st.textContent = '📤 ببعت للمكتب…'; st.className = 'status-line';
+    try{ await mobSend('punch', f, f.name, {}); st.textContent = '📤 اتبعت — هيظهر في «الوارد» على أجهزة المكتب.'; st.className = 'status-line ok'; }
+    catch(e){ st.textContent = '⚠️ مااتبعتش: '+(typeof fbErrText==='function' ? fbErrText(e) : (e.message||e)); st.className = 'status-line err'; }
+  });
+}
+(function(){ const b = document.querySelector('nav.tabs .tab-btn[data-panel="hr"]'); if(b) b.addEventListener('click', ()=>setTimeout(mobHrButton, 50)); })();
+
+/* ---------- the main PC: what the phones send ---------- */
+function mobAcct(form){ try{ return (accounts||[]).find(a=>a.id===(form && form.__acct)) || null; }catch(e){ return null; } }
+function mobCaseCheck(f){
+  if(!f || !drivers.some(d=>d.id===f.driverId)) return 'السواق مش موجود';
+  const iso = /^\d{4}-\d{2}-\d{2}$/;
+  if(!iso.test(f.from||'') || !iso.test(f.to||'') || f.to < f.from) return 'التاريخ مش مظبوط';
+  if(!DCS_KINDS[f.type]) return 'نوع الموقف مش مفهوم';
+  if(f.type==='hours'){ const T = f.times||{}; if(!Object.keys(T).length || Object.values(T).some(t=>!/^\d{2}:\d{2}$/.test(t.in||'') || !/^\d{2}:\d{2}$/.test(t.out||''))) return 'الساعات مش مظبوطة'; }
+  const other = DCS.find(x=>x.driverId===f.driverId && x.from<=f.to && x.to>=f.from && x.id!==f.__id);
+  if(other) return `فيه موقف تاني لنفس السواق في الأيام دي (${DCS_DMY(other.from)})`;
+  return '';
+}
+async function mobCaseIngest(o){
+  const f = o.form || {}, A = mobAcct(f);
+  await dcsLoad();
+  if(DCS.some(x=>x.id===f.__id)) return {done:true};                       // taken in already
+  const why = mobCaseCheck(f);
+  if(A && permLevel(A, 'drv')==='edit' && !why){
+    return permAsSystem(async()=>{
+      let att = null;
+      if(!f.__nofile){ const id = await eqFilePut(o.blob, o.name || 'موافقة.pdf', {kind:'drv-case'}); att = {kind:'file', id, name:o.name || 'موافقة.pdf', type:'application/pdf'}; }
+      const c = {id:f.__id || uid(), driverId:f.driverId, from:f.from, to:f.to, type:f.type, reason:f.reason||'', by:(A.name || A.username || o.by || '')+' (موبايل)', at:o.at || Date.now()};
+      if(f.type==='hours') c.times = f.times;
+      if(att) c.att = att;
+      DCS.push(c);
+      if(await dcsSave()===false){ DCS = DCS.filter(x=>x!==c); if(att) try{ await eqFileDel(att.id); }catch(e){} throw new Error('مااتحفظش'); }
+      try{ uiToast(`⚖️ موقف ${dcsDriverName(c.driverId)} اتحفظ من موبايل ${c.by.replace(' (موبايل)','')}`); }catch(e){}
+      try{ const a = document.querySelector('nav.tabs .tab-btn.active'); if(a && a.dataset.panel==='drv-cases') dcsRender(); }catch(e){}
+      try{ maybeAutoRunComparison(); }catch(e){}
+      return {done:true};
+    });
+  }
+  return {review: why || (A ? 'الحساب ده مالوش «إضافة وتعديل» في السواقين' : 'الحساب مش معروف')};
+}
+async function mobEqtsIngest(o){
+  const A = mobAcct(o.form);
+  if(!(A && permLevel(A, 'eq')==='edit')) return {review: A ? 'الحساب ده مالوش «إضافة وتعديل» في المعدات' : 'الحساب مش معروف'};
+  return permAsSystem(async()=>{
+    try{ eqTsCardEl(); }catch(e){}
+    await eqTsLoad(); const before = new Set(eqTsIn.map(x=>x.id));
+    const role = currentUser && currentUser.role; if(currentUser) currentUser.role = 'admin';
+    try{ await eqTsUpload([new File([o.blob], o.name || 'سجل وقت.pdf', {type:'application/pdf'})]); }
+    finally{ if(currentUser) currentUser.role = role; try{ permForPage(permActivePage()); }catch(e){} }
+    await eqTsLoad(); const added = eqTsIn.filter(x=>!before.has(x.id));
+    if(!added.length) return {review:'مقدرتش أقرا السجل (الصورة مش واضحة؟)'};
+    added.forEach(x=>{ x.addedBy = (A.name || A.username || o.by || '')+' (موبايل)'; });
+    await eqTsSave();
+    try{ uiToast(`🏗 وصل ${added.length} سجل وقت من موبايل ${A.name || A.username} — في «غير متسكن»`); }catch(e){}
+    return {done:true};
+  });
+}
+{
+  const _ing = dcInboxIngest;
+  dcInboxIngest = async function(o){
+    if(o && (o.kind==='drv-case' || o.kind==='eqts')){
+      let r;
+      try{ r = o.kind==='drv-case' ? await mobCaseIngest(o) : await mobEqtsIngest(o); }catch(e){ r = {review:'حصلت مشكلة: '+(e.message||e)}; }
+      if(r && r.done) return {id:null, done:true};
+      // not saved at once → «الوارد», to review
+      const f = o.form || {};
+      const it = await _ing.call(this, Object.assign({}, o, f.__nofile ? {blob:new Blob([], {type:'application/pdf'})} : {}));
+      try{
+        await dcInboxLoad(); const x = dcInbox.find(y=>y.id===it.id);
+        if(x){
+          x.kind = o.kind;
+          x.sum = o.kind==='drv-case'
+            ? {title:`⚖️ موقف ${dcsDriverName(f.driverId)} — ${DCS_DMY(f.from)}${f.to && f.to!==f.from ? ' ← '+DCS_DMY(f.to) : ''}`, sub:[DCS_KINDS[f.type]||'', f.reason||'', f.__nofile ? 'من غير موافقة' : ''].filter(Boolean).join(' · '), dest:`مواقف السواقين — ${r.review}`}
+            : {title:'🏗 سجل وقت معدة (صورة من الموبايل)', sub:o.name||'', dest:`سجلات الوقت (غير متسكن) — ${r.review}`};
+          if(f.__nofile){ x.thumb = ''; x.pages = 0; }
+          await dcInboxSave(); dcInboxBadge();
+          const a = document.querySelector('nav.tabs .tab-btn.active'); if(a && a.dataset.panel==='dc-inbox') dcRenderInbox();
+        }
+      }catch(e){}
+      return it;
+    }
+    return _ing.apply(this, arguments);
+  };
+}
+// «📥 الوارد»: the موقف / the time sheet from a phone — their own label and «✔ راجع واحفظ»
+async function mobInboxCase(it){
+  const blob = it.form && it.form.__nofile ? null : await dcInboxBlob(it);
+  const b = document.querySelector('nav.tabs .tab-btn[data-panel="drv-cases"]'); if(b) b.click();
+  await dcsLoad(); dcsReset(); dcsRender();
+  const f = it.form || {};
+  dcsDrivers();
+  document.getElementById('dcsDriver').value = f.driverId || '';
+  document.getElementById('dcsFrom').value = DCS_DMY(f.from);
+  document.getElementById('dcsTo').value = f.to && f.to!==f.from ? DCS_DMY(f.to) : '';
+  document.getElementById('dcsType').value = f.type || 'hours';
+  document.getElementById('dcsReason').value = f.reason || '';
+  dcsTimesDraw();
+  if(f.type==='hours') document.querySelectorAll('#dcsTimes tr[data-d]').forEach(tr=>{
+    const t = f.times && f.times[tr.dataset.d]; if(!t) return;
+    const a = splitTime12(t.in), c = splitTime12(t.out);
+    tr.querySelector('.dcs-in').value = a.text; tr.querySelector('.dcs-inap').value = a.ampm || 'AM';
+    tr.querySelector('.dcs-out').value = c.text; tr.querySelector('.dcs-outap').value = c.ampm || 'PM';
+  });
+  dcsTimesPreview();
+  if(blob){ DCS_FILE = new File([blob], it.name || 'موافقة.pdf', {type:'application/pdf'}); DCS_ATT = {kind:'file', name:DCS_FILE.name, type:'application/pdf', pending:true}; }
+  dcsAttDraw();
+  DCS_INBOX = it.id;
+  const st = document.getElementById('dcsSt'); st.textContent = `📥 من موبايل ${it.by||''}: راجعه واحفظه — بعد الحفظ بيتشال من الوارد لوحده.`; st.className = 'status-line ok';
+}
+async function mobInboxEqts(it){
+  const blob = await dcInboxBlob(it); if(!blob) return alert('الملف مش موجود (اتمسح؟)');
+  const b = document.querySelector('nav.tabs .tab-btn[data-panel="eq-invoices"]'); if(b) b.click();
+  await new Promise(r=>setTimeout(r, 300));
+  try{ eqTsCardEl(); }catch(e){}
+  await eqTsLoad(); const n0 = eqTsIn.length;
+  await eqTsUpload([new File([blob], it.name || 'سجل وقت.pdf', {type:'application/pdf'})]);
+  await eqTsLoad(); if(eqTsIn.length > n0) await dcInboxDone(it.id);
+  const c = document.getElementById('eqTsCard'); if(c && c.scrollIntoView) c.scrollIntoView({behavior:'smooth', block:'start'});
+}
+{
+  const _ri = dcRenderInbox;
+  dcRenderInbox = async function(){
+    const r = await _ri.apply(this, arguments);
+    try{
+      document.querySelectorAll('#dcInboxRoot .dc-ib').forEach(c=>{
+        const it = dcInbox.find(x=>x.id===c.dataset.id); if(!it || (it.kind!=='drv-case' && it.kind!=='eqts')) return;
+        const tag = c.querySelector('.dc-ib-kind'); if(tag){ tag.textContent = it.kind==='drv-case' ? '⚖️ موقف سواق' : '🏗 سجل وقت معدة'; tag.className = 'dc-ib-kind punch'; }
+        const d = c.querySelector('.dc-ib-dest'); if(d) d.innerHTML = '📁 ' + escapeHtml(it.sum && it.sum.dest || '');
+        const wh = c.querySelector('.dc-ib-where'); if(wh) wh.remove();
+        const go = c.querySelector('.dc-ib-go');
+        if(go){ go.textContent = '✔ راجع واحفظ'; go.onclick = ()=>it.kind==='drv-case' ? mobInboxCase(it) : mobInboxEqts(it); }
+        if(it.form && it.form.__nofile){ const v = c.querySelector('.dc-ib-view'); if(v) v.remove(); }
+      });
+    }catch(e){ console.warn(e); }
+    return r;
   };
 }
 </script>
