@@ -1688,7 +1688,6 @@ body.theme-dark .ce-badge{background:rgba(46,125,79,.2);color:#9FD8B0;}
   <div class="nav-group" data-sys="mh">📦 <span>صرف المهمات</span></div>
   <button class="tab-btn" data-panel="mh-vouchers" data-sys="mh"><i>📥</i><span>أذونات الصرف</span></button>
   <button class="tab-btn" data-panel="mh-month" data-sys="mh"><i>🗓️</i><span>حصر الشهر</span></button>
-  <button class="tab-btn" data-panel="mh-stock" data-sys="mh"><i>🏬</i><span>رصيد المخزن</span></button>
   <button class="tab-btn" data-panel="mh-stats" data-sys="mh"><i>📊</i><span>إحصائيات الصرف</span></button>
   <button class="tab-btn" data-panel="mh-reports" data-sys="mh"><i>🖨️</i><span>بحث وتقارير</span></button>
   <button class="tab-btn" data-panel="mh-lists" data-sys="mh"><i>📋</i><span>المشاريع والمشرفين</span></button>
@@ -1706,6 +1705,7 @@ body.theme-dark .ce-badge{background:rgba(46,125,79,.2);color:#9FD8B0;}
   <div class="nav-group" data-sys="rq">📋 <span>متابعة الطلبات</span></div>
   <button class="tab-btn" data-panel="rq-mat" data-sys="rq"><i>📦</i><span>طلبات المهمات</span></button>
   <button class="tab-btn" data-panel="rq-eq" data-sys="rq"><i>🏗️</i><span>طلبات العمالة الفنية والمعدات</span></button>
+  <button class="tab-btn" data-panel="mh-stock" data-sys="rq"><i>🏬</i><span>رصيد المخزن</span></button>
   <div class="nav-group nav-sep"></div>
   <button class="tab-btn" data-panel="settings" id="settingsTabBtn"><i>⚙️</i><span>الإعدادات</span></button>
 </nav>
@@ -28884,7 +28884,7 @@ async function stkLoad(){
   return STK;
 }
 const stkSave = ()=>storageSet(STK_KEY, STK);
-const stkCanEdit = ()=>{ try{ return typeof permCanEditSys!=='function' || permCanEditSys('mh'); }catch(e){ return true; } };
+const stkCanEdit = ()=>{ try{ return typeof permCanEditSys!=='function' || permCanEditSys('rq'); }catch(e){ return true; } };     // 1.2.30: الصفحة بقت في متابعة الطلبات
 // the manager decides: put it out to tender, or transfer it from the other stores (no users set up = the one person here)
 const stkCanDecide = ()=>{ try{ return !currentUser || !!(currentUser.manager || currentUser.owner); }catch(e){ return false; } };
 const STK_ACT = {tender:'طرح مناقصة', transfer:'تحويل من المخازن الأخرى'};
@@ -28936,7 +28936,7 @@ async function stkReadFile(f){
 }
 async function stkImport(f){
   const st = 'stkStatus';
-  if(!stkCanEdit()){ eqStatus(st, 'معندكش صلاحية إضافة وتعديل في صرف المهمات.', 'err'); return; }
+  if(!stkCanEdit()){ eqStatus(st, 'معندكش صلاحية إضافة وتعديل في متابعة الطلبات.', 'err'); return; }
   eqStatus(st, 'بقرا الشيت…', '');
   try{
     const R = await stkReadFile(f), n = Object.keys(R.items).length;
@@ -29119,7 +29119,7 @@ async function stkOnOpen(){ await mhLoad(); await stkLoad(); stkRender(); }
   const _pp = permPages;
   permPages = function(a){
     const r = _pp.apply(this, arguments);
-    try{ if(a && Array.isArray(a.pages) && !a.pagesStk && !r.includes('mh-stock') && (r.includes('mh-vouchers') || r.includes('mh-stats'))) r.push('mh-stock'); }catch(e){}
+    try{ if(a && Array.isArray(a.pages) && !a.pagesStk && !r.includes('mh-stock') && (r.includes('mh-vouchers') || r.includes('mh-stats') || r.includes('rq-mat'))) r.push('mh-stock'); }catch(e){}
     return r;
   };
 }
@@ -30460,7 +30460,7 @@ function rqFormHtml(kind){
     <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end;">
       <div class="field"><label>تاريخ الطلب</label><input type="date" data-f="date" value="${rqEsc(it.date)}">${it.dateRaw ? `<div class="hint" style="margin:2px 0 0;">مكتوب في الشيت: ${rqEsc(it.dateRaw)}</div>` : ''}</div>
       <div class="field"><label>رقم الطلب PR</label><input type="text" data-f="pr" value="${rqEsc(it.pr)}" dir="ltr" style="width:150px;"><div class="hint rq-prtype" style="margin:2px 0 0;">${rqEsc((rqPrType(it.pr)||{}).name||'')}</div></div>
-      <div class="field"><label>نوع الطلب</label>${rqgTypeSel('data-f="ptype"', it.ptype||'', !rqIs1200(it.pr))}<div class="hint" style="margin:2px 0 0;">للطلبات اللي بتبدأ بـ 1200</div></div>
+      <div class="field"><label>نوع الطلب</label>${rqgTypeSel('data-f="ptype"', it.ptype||'', false)}<div class="hint" style="margin:2px 0 0;">مهمات أو تشهيلات</div></div>
       <div class="field"><label>الصفحة</label><select data-page="1">${Object.keys(RQ_KINDS).map(k=>`<option value="${k}"${E.page===k?' selected':''}>${RQ_KINDS[k].title}</option>`).join('')}</select></div>
       <div class="field"><label>منشئ الطلب</label><input type="text" data-f="creator" value="${rqEsc(it.creator)}" list="rqDlC-${kind}">${dl('creator', 'rqDlC-'+kind)}</div>
       <div class="field"><label>${K.party}</label><input type="text" data-f="party" value="${rqEsc(it.party)}" list="rqDlP-${kind}">${dl('party', 'rqDlP-'+kind)}</div>
@@ -30557,7 +30557,7 @@ function rqBind(kind){
   P.querySelectorAll('.rq-reread').forEach(b=>b.addEventListener('click', async ()=>{ rqFormRead(kind); const E = RQ_EDIT[kind], w = b.dataset.w, i = +b.dataset.i, id = w==='pr' ? E.it.prFileId : (E.it.pos[i]||{}).fileId;
     if(!id) return; const rec = await eqFileGet(id); if(rec && rec.blob) await rqFormReadPdf(kind, w, i, new File([rec.blob], rec.name || 'file.pdf', {type:'application/pdf'})); }));
   const prIn = $('.rq-form [data-f="pr"]'), pgIn = $('.rq-form [data-page]');
-  if(prIn) prIn.addEventListener('input', ()=>{ const E = RQ_EDIT[kind]; const t = rqPrType(rqNo(prIn.value)), h = $('.rq-form .rq-prtype'); if(h) h.textContent = t ? t.name : ''; { const ps = $('.rq-form [data-f="ptype"]'); if(ps) ps.disabled = !rqIs1200(rqNo(prIn.value)); }
+  if(prIn) prIn.addEventListener('input', ()=>{ const E = RQ_EDIT[kind]; const t = rqPrType(rqNo(prIn.value)), h = $('.rq-form .rq-prtype'); if(h) h.textContent = t ? t.name : ''; 
     if(E && !E.pageSet && pgIn){ E.page = rqPageOf(rqNo(prIn.value)); pgIn.value = E.page; } });
   if(pgIn) pgIn.addEventListener('change', ()=>{ const E = RQ_EDIT[kind]; if(E){ E.page = pgIn.value; E.pageSet = true; } });
   rqSugBind(kind);
@@ -31582,7 +31582,7 @@ async function rqgAdd(kind){
   await rqLoad();
   const to = kind==='mat' && pr && rqPrType(pr) && rqPageOf(pr)==='eq' ? 'eq' : kind;
   const p = rqPoCell(v.po);
-  const it = {id:rqId(), kind:to, date, dateRaw:'', pr, ptype:rqIs1200(pr) && RQ_PTYPES.includes(v.ptype) ? v.ptype : '', creator:v.creator, desc:v.desc, party:v.party, pos:p.nos.map(no=>({no})), poText:p.rest, notes:v.notes, statusAuto:true,
+  const it = {id:rqId(), kind:to, date, dateRaw:'', pr, ptype:RQ_PTYPES.includes(v.ptype) ? v.ptype : '', creator:v.creator, desc:v.desc, party:v.party, pos:p.nos.map(no=>({no})), poText:p.rest, notes:v.notes, statusAuto:true,
     at:new Date().toISOString(), by:rqMe(), src:''};
   it.status = rqAutoStatus(it);
   const dup = rqDupOf(it);
@@ -31683,7 +31683,7 @@ function rqgBind(kind){
   const wr = $('#rqgWReset-'+kind); if(wr) wr.addEventListener('click', ()=>{ UI_PREF.set('rqgw-'+kind, ''); rqRender(kind); });
   rqgResizeBind(kind);
   const nprI = P.querySelector('.rqg-new [data-n="pr"]'), nptI = P.querySelector('.rqg-new [data-n="ptype"]');
-  if(nprI && nptI){ const t = ()=>{ nptI.disabled = !rqIs1200(rqNo(nprI.value)); }; nprI.addEventListener('input', t); t(); }
+  
   const seed = async mode=>{ if(RQG.busy) return; RQG.busy = true; try{
       if(mode==='replace' && !confirm(`هتحط ${RQ_SEED.length} سطر من الشيتين مكان الطلبات اللي جاية من استيراد قبل كده.\nملفات الـ PDF المربوطة بنفس الطلب ونفس الوصف هتفضل معاه، واللي ضفته بإيدك ومش في الشيت هيفضل.\nتكمّل؟`)) return;
       await rqLoad(); const n0 = RQ.items.length, ok = await rqgSeedApply(mode); RQG.ask = false;
@@ -31708,19 +31708,21 @@ function rqgBind(kind){
 const RQ_PTYPES = ['مهمات', 'تشهيلات'];
 const rqIs1200 = pr=>String(pr||'').replace(/\D/g, '').startsWith('1200');
 function rqTName(it){
+  if(it && RQ_PTYPES.includes(it.ptype) && !rqPrType(it.pr)) return 'طلب '+it.ptype;
   const t = rqPrType(it && it.pr); if(!t) return '';
-  if(t.p==='1200') return it.ptype && RQ_PTYPES.includes(it.ptype) ? 'طلب '+it.ptype : '';
+  if(it && RQ_PTYPES.includes(it.ptype)) return 'طلب '+it.ptype;     // 1.2.30: the type he chose wins, whatever the PR
+  if(t.p==='1200') return '';
   return t.name;
 }
 // a PO that doesn't fit: مهمات → توريد أو تحويل، تشهيلات → إسناد
 {
   const _pf = rqPoFits;
   rqPoFits = function(pr, no, it){ const o = _pf.apply(this, arguments);
-    if(it && rqIs1200(pr) && it.ptype){ const b = rqPoType(no); if(!b) return true; return it.ptype==='مهمات' ? ['51','71'].includes(b.p) : ['53'].includes(b.p); }
+    if(it && it.ptype && RQ_PTYPES.includes(it.ptype)){ const b = rqPoType(no); if(!b) return true; return it.ptype==='مهمات' ? ['51','71'].includes(b.p) : ['53'].includes(b.p); }
     return o; };
 }
 function rqgTypeSel(attr, cur, off){
-  return `<select ${attr} class="rqg-pt"${off ? ' disabled' : ''}><option value="">— اختار —</option>${RQ_PTYPES.map(t=>`<option value="${t}"${cur===t?' selected':''}>${t}</option>`).join('')}</select>`;
+  return `<select ${attr} class="rqg-pt"><option value="">— اختار —</option>${RQ_PTYPES.map(t=>`<option value="${t}"${cur===t?' selected':''}>${t}</option>`).join('')}</select>`;
 }
 const RQG_EF = ['date', 'pr', 'ptype', 'creator', 'desc', 'party', 'po', 'notes'];
 // the type filter
@@ -31728,7 +31730,7 @@ const RQG_EF = ['date', 'pr', 'ptype', 'creator', 'desc', 'party', 'po', 'notes'
   const _fl = rqFiltered;
   rqFiltered = function(kind){ const L = _fl.apply(this, arguments), U = RQ_UI[kind] || {};
     if(!U.pt) return L;
-    return L.filter(it=>U.pt==='none' ? rqIs1200(it.pr) && !it.ptype : rqIs1200(it.pr) && it.ptype===U.pt); };
+    return L.filter(it=>U.pt==='none' ? rqIs1200(it.pr) && !it.ptype : it.ptype===U.pt); };
 }
 
 /* ---------- column widths (percent of the table, so it always fits the screen) ---------- */
@@ -31802,7 +31804,7 @@ async function rqgEditOpen(kind, id, vals){
     act.querySelector('.rqg-sv').addEventListener('click', ()=>rqgEditSave(kind, id));
     act.querySelector('.rqg-cx').addEventListener('click', ()=>rqgEditClose(kind, id)); }
   const prI = tr.querySelector('[data-e="pr"]'), ptI = tr.querySelector('[data-e="ptype"]');
-  if(prI && ptI) prI.addEventListener('input', ()=>{ ptI.disabled = !rqIs1200(rqNo(prI.value)); });
+  // 1.2.30: نوع الطلب مفتوح دايماً
   tr.querySelectorAll('[data-e]').forEach(x=>x.addEventListener('keydown', e=>{
     if(e.key==='Escape'){ e.preventDefault(); rqgEditClose(kind, id); }
     else if(e.key==='Enter' && !(x.tagName==='TEXTAREA' && e.shiftKey)){ e.preventDefault(); rqgEditSave(kind, id); }
@@ -31834,7 +31836,7 @@ async function rqgEditSave(kind, id, quiet){
   const p = rqPoCell(v.po), old = new Map((it.pos||[]).filter(x=>x.no).map(x=>[rqNo(x.no), x]));
   const drop = (it.pos||[]).filter(x=>x.no && x.fileId && !p.nos.map(rqNo).includes(rqNo(x.no))).map(x=>x.fileId);
   if(drop.length && !confirm('رقم الـ PO اللي اتشال ليه ملف PDF مربوط بيه — هيتمسح الملف معاه. تكمّل؟')) return false;
-  it.date = date; it.dateRaw = ''; it.pr = pr; it.ptype = rqIs1200(pr) && RQ_PTYPES.includes(v.ptype) ? v.ptype : '';
+  it.date = date; it.dateRaw = ''; it.pr = pr; it.ptype = RQ_PTYPES.includes(v.ptype) ? v.ptype : '';
   it.creator = v.creator; it.desc = v.desc; it.party = v.party; it.notes = v.notes;
   it.pos = p.nos.map(no=>old.get(rqNo(no)) || {no}).concat((it.pos||[]).filter(x=>!x.no && x.fileId)); it.poText = p.rest;
   if(move) it.kind = 'eq';
@@ -32289,6 +32291,329 @@ function mhNewProjAsk(name){
   const _fi = mhFileInfo;
   mhFileInfo = function(){ const o = _fi.apply(this, arguments); if(o && o.project) o.project = o.project.replace(/^\s*مشروع\s+/, '').trim() || o.project; return o; };
 }
+
+</script>
+<style id="stkg89css">
+/* stkg89: رصيد المخزن جدول زي متابعة الطلبات */
+@media screen{
+  #panel-mh-stock table.stk-g td{white-space:nowrap;}
+  #panel-mh-stock table.stk-g td.mh-spec{white-space:normal;min-width:240px;max-width:460px;}
+  #panel-mh-stock table.rqg-fixed.stk-g td.mh-spec{min-width:0;max-width:none;}
+  #panel-mh-stock table.stk-g tr.stk-r.bad > td{background:#FDEDEC;}
+  #panel-mh-stock table.stk-g tr.stk-r.warn > td{background:#FFF6E5;}
+  #panel-mh-stock table.stk-g tr.stk-many{cursor:pointer;}
+  #panel-mh-stock .stkg-in{width:100%;min-width:80px;box-sizing:border-box;border:1px solid #C4CFDA;border-radius:6px;padding:3px 5px;font:inherit;text-align:center;background:#fff;}
+  #panel-mh-stock .stkg-in[data-w="note"]{min-width:170px;}
+  #panel-mh-stock .stkg-cat{min-width:90px;font:inherit;}
+  #panel-mh-stock .stkg-rm{padding:0 4px;font-size:12px;}
+  #panel-mh-stock table.stk-g tr.rqg-new td:nth-child(3) input{min-width:220px;}
+  body.theme-dark #panel-mh-stock table.stk-g tr.stk-r.bad > td{background:#3A2222;}
+  body.theme-dark #panel-mh-stock table.stk-g tr.stk-r.warn > td{background:#3A2E17;}
+  body.theme-dark #panel-mh-stock .stkg-in{background:#141A22;color:#E6EDF5;border-color:#3A4E63;}
+}
+</style>
+<script id="stkg89js">
+/* =====================================================================
+   1.2.30 (stkg89): «رصيد المخزن» — his words: «رصيد المخزن عاوز انقلة لتاب متابعة الطلبات … عاوز اظبطة زى متابعة الطلبات
+   كنظام جدول وبعتلك اصناف عاوز اضيفها فى المفضلة ولو فى صنف مش متسجل فى المخزون سجلة والكلام يبقى فى نص الخانة
+   واقدر اتحكم فى كبرها وصغرها ونفس نظام السهم الى بيفلتر» و«عاوز اضيف خانة اسمها رصيد بدر اكتب فىيها الرصيد اللى
+   فى المخازن الثانية واكتب فى الملاحظات عاوز كمية قد ايه تتحول»
+   • the page sits under «متابعة الطلبات» now (its data and who may edit it go with that system)
+   • a grid like the requests one: sort by any title, drag a column's edge, filters with arrows, centered cells
+   • his list «المخزون الإستراتيجى لفرع الأعمال البحرية (05/12/2026)»: 100 codes go to ⭐ once, with «نوع المهمات»;
+     a code that isn't in the stock sheet is registered by hand (STK.extra) and shows «مش في شيت الرصيد»
+   • «رصيد بدر» and «ملاحظات»: typed by him, kept by code across uploads (STK.badr / STK.note)
+   ===================================================================== */
+const STK_SEED89 = [["007001000059", "بدر", "برادة", "قرص حجر قطع 4\" * 3مم * 16 مم حديد"], ["007001000272", "بدر", "برادة", "قرص حجر قطع 4\" * 3مم * 16 مم استانلس استيل"], ["007001004214", "بدر", "برادة", "قرص حجر تجليخ 4\" * 6 مم * 16 مم حديد"], ["007001000140", "بدر", "برادة", "قرص حجر تجليخ 4\" * 6 مم * 16 مم استانلس استيل"], ["007001000061", "بدر", "برادة", "قرص حجر قطع 9\" *3 مم * 22.23 مم حديد"], ["007001000271", "بدر", "برادة", "قرص حجر قطع 9\" *3 مم * 22.23 مم استانلس استيل"], ["007001000125", "بدر", "برادة", "قرص حجر تجليخ 9\" *6 مم * 22.23 مم حديد"], ["007001000969", "بدر", "برادة", "قرص حجر تجليخ 9\" *6 مم * 22.23 مم استانلس استيل"], ["007001004071", "بدر", "برادة", "قرص حجر استانلس قطعية 9\"* 1.9*22.23مم SS"], ["027002000090", "بدر", "برادة", "موتور حجر 9 \" خدمة شاقة Angle Grinder 9\" , heavy duty, 220V/50"], ["027002000009", "بدر", "برادة", "موتور حجر جانبى 9\" MAKiTA-9020"], ["027002000096", "بدر", "برادة", "موتور حجر 4 \" خدمة شاقة Angle Grinder 4\" , heavy duty, 220V/50"], ["027002000114", "بدر", "برادة", "موتور حجر بلحة 6 مم \" خدمة شاقة Straight Grinder 6mm\"(1/4\") ,"], ["028001005086", "بدر", "برادة", "بنطة فدية بلحة(مخروطى)خواشة 6مم SS"], ["028001006017", "", "برادة", "فدية بلحة(بنطة مخروطى)مسلوبة 6مم CS"], ["007001001221", "", "برادة", "وش براد شفاف (ارصدة بمخازن بدر)"], ["007001001349", "", "لحام", "مريله لحام (لا يوجد ارصدة بالشركة) تم عمل مناقصة بعدد 5000 مريلة"], ["007001001816", "بدر", "لحام", "منظم/مانومتر بوتاجاز 1ساعة 0:20 BAR"], ["007001004162", "", "لحام", "منظم/مانومتر بوتاجاز 1ساعة 0:80 BAR"], ["007001001783", "", "برادة", "منظم/مانومتر أكسجين 2ساعة BAR 0:300"], ["007001001800", "بدر", "برادة", "منظم/مانومتر أستيلين 2ساعة BAR 0:300"], ["007001001082", "", "برادة", "منظم/مانومتر استيلين 2ساعة BAR 0:40"], ["007001001790", "", "برادة", "منظم / مانومتر اكسجين 2ساعة 0:315 BAR"], ["007001001813", "", "لحام", "منظم/مانومتر بوتاجاز 2ساعة 0:25 BAR"], ["007001001874", "بدر", "لحام", "منظم ارجون بالفلوميتر بالزجاجة الرأسية - بعداد واحد ( ساعه )"], ["007005000150", "بدر", "لحام", "طورش لحام نص اتوماتيك 500A بطول 4.5 متر"], ["007001001380", "بدر", "لحام", "جوانتى لحام جلد كروم"], ["007001001396", "", "لحام", "جوانتى لحم ارجون جلد غزال"], ["007001004312", "بدر", "بحرية", "جوانتى ضدالقطعAntiCut Gloves(Level 2)"], ["007001004306", "", "بحرية", "جوانتى ترميل/سقالات COTTON 40%-RUBBER60% (تم عمل مناقصة وجارى استخراج الشيك 2000 جوانتى من يونك)"], ["041002000117", "", "بحرية", "جوانتى بحرية 5اصابع تيل"], ["007001001262", "", "لحام", "زجاج أبيض"], ["007001001292", "", "لحام", "زجاج أسود"], ["007005000649", "بدر", "لحام", "وصلة لحام ذكر ونتاية نحاس وعازل كاوتش من الخارج لكابل لحام 50 - 70 مم"], ["007005000632", "", "لحام", "وصلة لحام ذكر ونتاية نحاس عازل 70/70مم"], ["007001001876", "بدر", "لحام", "بنسة لحام برفكتا A 250"], ["007001001883", "", "لحام", "بنسة لحام A600"], ["007005000019", "بدر", "لحام", "26V*8M طورش لحام ارجون تبريد هواء"], ["007001004240", "", "لحام", "وش لحام اوفر هيد - مقاوم للاحتراق - مرن - مقاوم للكسر"], ["027099000502", "", "لحام", "سخان سلك لحام 5 كجم"], ["027099000516", "", "لحام", "سخان سلك لحام 90,9 كجم 380فولت"], ["047001000068", "بدر", "لحام", "كابل لحام شعر نحاس 50 مم بعازل داخلي كاوتش مرن"], ["047001000077", "بدر", "لحام", "كابل لحام شعر نحاس 70 مم بعازل داخلي كاوتش مرن"], ["047001000076", "", "لحام", "كابل لحام شعر نحاس 50 مم بعازل مزدوج داخلي كاوتش مرن"], ["047001002587", "بدر", "لحام", "كابل لحام شعر نحاس 70 مم بعازل مزدوج داخلي كاوتش مرن"], ["032003000011", "بدر", "لحام", "خرطوم اكسجين 2/1 بوصة لون ازرق - يتحمل حتى ضغط 20 بار عزل مزدوج"], ["032003000041", "", "لحام", "خرطوم استلين 2/1 بوصة لون احمر - يتحمل حتى ضغط 20 بار عزل مزدوج"], ["027099004015", "", "برادة", "تم طرح مناقصة (SS استانلس) فرشة سلك يدوى 4 صف بيد خشب"], ["007001000581", "بدر", "برادة", "فرشة سلك جدلة واحدة 7\" * 1/4 \"*7/8\" حديد"], ["007001000500", "بدر", "برادة", "فرشة سلك جلدتين 6\" *1/2 \"*7/8\" حديد"], ["007001004169", "بدر", "برادة", "فرشة سلك جدلة واحدة 7\"*1/4\"*7/8\" استانلس استيل"], ["007001004188", "بدر", "برادة", "SS 12MM*فرشة سلك استانلس2جدلة \"7*\"7/8"], ["027099004017", "", "برادة", "تم طرح مناقصة ولا توجد عروض ايجابية(SS استانلس) فرشة سلك يدوى 5 صف باليد"], ["032099000868", "", "برادة", "كولية معدن قفيز خراطيم (1/2)"], ["032099000869", "", "برادة", "كولية معدن ( قفيز خراطيم ) 3/4"], ["007001001445", "", "لحام", "زوج ذراع لحام جلد كروم محلى (تم طرح مناقصة)"], ["007005000001", "", "لحام", "ماسك(منجلة) ارجون نحاس 2.4مم(لطورش عادى)"], ["007005000044", "", "لحام", "فخارة أرجون سيراميك 5 مم أمريكانى"], ["007005000046", "", "لحام", "فخارة أرجون سيراميك 6 مم أمريكانى"], ["007005000126", "", "لحام", "فخارة ارجون سيراميك رقم(6)-قلاووظ"], ["007005000050", "", "لحام", "فخارة أرجون سيراميك 7 مم أمريكانى"], ["007005000418", "", "لحام", "فخارة أرجون سيراميك 8 مم قلاووظ"], ["007005000679", "", "لحام", "فخارة طورش ارجون مزانق رقم 5"], ["007005000645", "", "لحام", "فونية أرجون نحاس 2.4 مم عريضة- بدون فلتر"], ["007005000086", "", "لحام", "فونية ابرة ارجون نحاس 2.4 مم - بدون فلتر"], ["007001001938", "", "لحام", "تم طرح مناقصة (A 600 ماسك (بنسة) ارضى"], ["007001004141", "", "برادة", "بك لمبة قطعية بوتاجاز قطعتين 10/20"], ["007001004328", "", "برادة", "بك لمبة قطعية بوتاجاز قطعتين 10/16"], ["007001001738", "", "برادة", "بك لمبة قطعية استيلين 10/16"], ["007001001739", "", "برادة", "بك لمبة قطعية اسيتلين 10/20"], ["007001001748", "", "برادة", "بك لمبة قطعية اسيتلين 10/30"], ["007001000735", "", "برادة", "طقم صمام امان عدم رجوع(اكسجين/استلين) (سفتى بلف)"], ["007001001617", "", "برادة", "علبة طباشير علام رخام (العلبة 100 عود)"], ["027001000255", "", "برادة", "قرص صنفرة خشونة 80 مقاس 25مم*50مم (تم طرح مناقصة)"], ["028001400009", "", "برادة", "قرص صنفرة 4\"-خشانة 80"], ["007001001680", "بدر", "برادة", "لمبة قطعية استلين/بوتاجاز كاملة مستوردة"], ["007001001684", "", "برادة", "لمبة تسخين 1\" بالكوشة طول الذراع 100سم"], ["010001001326", "", "برادة", "عجل صب 25 سم"], ["050013000238", "", "برادة", "قلم ماركر ابيض"], ["007003001875", "", "لحام", "10MM*305 عود شربون لحام"], ["007005000039", "", "لحام", "ابرة تنجستين(ارجون) قطر 2.4 مم"], ["007005000439", "", "لحام", "طورش لحام ارجون بالوصلة و الخرطوم طول 3م"], ["041002000065", "", "لحام", "(XXXX)SPEED GLASS خوذة لحام توصل باسطوانة هواء"], ["028001600053", "", "لحام", "لوح (فرخ) اسفنج 1.5*2م كثافة 33 سمك 30سم"], ["027099001125", "", "برادة", "مفتاح فرنساوى 12\" ADJUSTABLE WRENC"], ["041003000613", "", "لحام", "دروة لحام6*8متر هاى سلكاسمك1ممPVCبجانبين"], ["041003000612", "", "لحام", "دروة لحام6*8م هاى سلكاسمك0.5ممPVCبجانبين"], ["007005000654", "", "لحام", "سوستة طورش تبريد هواء 1.6 مم"], ["007001001661", "", "برادة", "بشبورى(بورى)تسخين لحام 2\"*60 سم بالكوشة"], ["027099003067", "", "برادة", "شاكوش حديد مربع باليد 2 كيلو Hammer"], ["007005000459", "", "لحام", "عازل وموزع غازCO2 لطورش لحام 500A"], ["007005000601", "", "لحام", "فونية بنزل 1.2 مم لطورش لحام (مناقصة)"], ["007005000668", "", "لحام", "قاعدة فونية لزوم طورش 1/2 اتوماتيك CO2 5"], ["007005000666", "", "لحام", "كاب لزوم طورش 1/2 اتوماتيك CO2 500"], ["007005000647", "", "لحام", "كاب ارجون قصير لطورش مزانق"], ["027099003804", "", "برادة", "مرزبة حديد 10 كيلو باليد"], ["027099004038", "", "برادة", "ميزان مياة الومنيوم ديجيتال 60 سم"], ["027099004044", "", "برادة", "ميزان مياة الومنيوم عادة 100 سم"], ["027099004169", "", "برادة", "ميزان مياة الومنيوم مغناطيسى عادة 60 سم"], ["007001000159", "", "برادة", "ولاعة GAS LiGHTER-للمبة قطعية يدوى"]];   // [code, store, نوع المهمات, name] from his sheet
+STK_ST.nobal = ['مش في شيت الرصيد', 'muted'];
+try{ if(typeof PERM_KEY_SYS!=='undefined'){ if(PERM_KEY_SYS.mh) PERM_KEY_SYS.mh = PERM_KEY_SYS.mh.filter(k=>k!==STK_KEY); if(PERM_KEY_SYS.rq && !PERM_KEY_SYS.rq.includes(STK_KEY)) PERM_KEY_SYS.rq.push(STK_KEY); } }catch(e){}
+const STKG = {sort:{k:'', d:1}, star:null, cat:'', act:'', busy:false};
+const STKG_CATS0 = ['برادة', 'لحام', 'بحرية'];
+{
+  const _l = stkLoad;
+  stkLoad = async function(){ const S = await _l.apply(this, arguments);
+    ['cat', 'store', 'badr', 'note', 'extra'].forEach(k=>{ if(!S[k] || typeof S[k]!=='object' || Array.isArray(S[k])) S[k] = {}; });
+    return S; };
+}
+// his list goes to ⭐ once (a code not in the stock gets registered)
+async function stkSeed89(){
+  if(STKG.busy || !STK || STK.seed89 || !stkCanEdit()) return false;
+  STKG.busy = true;
+  try{
+    await stkLoad(); if(STK.seed89) return false;
+    const by = (typeof currentUser!=='undefined' && currentUser && (currentUser.name || currentUser.username)) || '', at = new Date().toISOString();
+    STK_SEED89.forEach(([code, store, cat, name])=>{ const k = mhCodeKey(code); if(!k) return;
+      if(!STK.watch.includes(k)) STK.watch.push(k);
+      if(cat && !STK.cat[k]) STK.cat[k] = cat;
+      if(store && !STK.store[k]) STK.store[k] = store;
+      if(!STK.items[k] && !STK.extra[k]) STK.extra[k] = {code, name, unit:'', at, by, src:'المخزون الإستراتيجى 05/12/2026'}; });
+    STK.seed89 = at;
+    const ok = await stkSave(); if(ok===false){ delete STK.seed89; return false; }
+    return true;
+  }finally{ STKG.busy = false; }
+}
+{
+  const _r = stkRows;
+  stkRows = function(){
+    const out = _r.apply(this, arguments); if(!STK) return out;
+    const X = STK.extra||{}, have = new Set(out.map(r=>r.key));
+    Object.keys(X).forEach(k=>{ if(have.has(k)) return; const x = X[k];
+      out.push({key:k, code:x.code||k, name:x.name||'', unit:x.unit||'', bal:null, parts:[], iss:0, last:'', left:null, st: STK.at ? 'nobal' : 'nosheet'}); });
+    out.forEach(r=>{ const x = X[r.key]; if(x){ r.extra = true; if(!r.name) r.name = x.name||''; if(!r.unit) r.unit = x.unit||''; }
+      r.cat = (STK.cat||{})[r.key]||''; r.store = (STK.store||{})[r.key]||''; r.badr = (STK.badr||{})[r.key]; r.note = (STK.note||{})[r.key]||''; });
+    return out;
+  };
+}
+const stkgCats = ()=>{ const s = new Set(STKG_CATS0); Object.values((STK && STK.cat)||{}).forEach(c=>{ if(c) s.add(c); }); return [...s]; };
+const STKG_RANK = {out:0, missing:1, low:2, nobal:3, ok:4, idle:5, zero:6, nosheet:7};
+function stkgCols(fromName){ return [['star', '⭐'], ['code', 'الكود'], ['name', 'الصنف'], ['cat', 'نوع المهمات'], ['unit', 'الوحدة'], ['bal', 'الرصيد'], ['badr', 'رصيد بدر'],
+  ['iss', 'المصروف من '+fromName], ['left', 'الفاضل'], ['st', 'الحالة'], ['tender', 'طرح مناقصة'], ['transfer', 'تحويل من المخازن الأخرى'], ['note', 'ملاحظات']]; }
+const STKG_N = 13;
+function stkgSorted(rows){
+  const S = STKG.sort; if(!S.k) return rows;
+  const num = x=>x==null || x==='' ? -1e15 : +x;
+  const v = r=>({star:r.w?0:1, code:r.code, name:r.name, cat:r.cat, unit:r.unit, bal:num(r.bal), badr:num(r.badr), iss:r.iss, left:r.left==null?1e9:r.left,
+    st:STKG_RANK[r.st]==null?9:STKG_RANK[r.st], tender:r.a && r.a.k==='tender'?0:1, transfer:r.a && r.a.k==='transfer'?0:1, note:r.note})[S.k];
+  return rows.slice().sort((a, b)=>{ const x = v(a), y = v(b); return S.d*(typeof x==='number' ? x-y : String(x||'').localeCompare(String(y||''), 'ar', {numeric:true})); });
+}
+function stkgWidths(){
+  let w = null; try{ w = JSON.parse(UI_PREF.get('stkgw', '') || 'null'); }catch(e){}
+  return Array.isArray(w) && w.length===STKG_N && w.every(x=>x>=24 && x<5000) ? w : null;
+}
+function stkgResizeBind(P){
+  const tb = P.querySelector('table.stk-g'); if(!tb) return;
+  const cols = [...tb.querySelectorAll('colgroup col')];
+  tb.querySelectorAll('.rqg-rz').forEach(h=>{
+    h.addEventListener('click', e=>e.stopPropagation());
+    h.addEventListener('dblclick', e=>{ e.stopPropagation(); UI_PREF.set('stkgw', ''); stkRender(); });
+    h.addEventListener('pointerdown', e=>{
+      if(e.button) return; e.preventDefault(); e.stopPropagation();
+      const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1, i = +h.dataset.i;
+      const ths = [...tb.querySelectorAll('thead tr:first-child th')];
+      const w = stkgWidths() || ths.map(th=>Math.max(24, Math.round(th.getBoundingClientRect().width / z)));
+      const set = ()=>{ tb.classList.add('rqg-fixed'); cols.forEach((c, k)=>{ c.style.width = w[k]+'px'; }); tb.style.width = w.reduce((a, b)=>a+b, 0)+'px'; };
+      set();
+      const a0 = w[i], x0 = e.clientX, rtl = getComputedStyle(tb).direction==='rtl';
+      const mv = ev=>{ const d = (rtl ? x0-ev.clientX : ev.clientX-x0) / z; w[i] = Math.max(30, Math.round(a0+d)); set(); };
+      const up = ()=>{ document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.body.classList.remove('rqg-rzing'); UI_PREF.set('stkgw', JSON.stringify(w)); };
+      document.body.classList.add('rqg-rzing');
+      document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up);
+    });
+  });
+}
+const STKG_F = [['alert', 'محتاج تنبيه'], ['all', 'كل الحالات'], ['low', 'قرب يخلص'], ['out', 'خلص'], ['missing', 'مصروف ومش في الرصيد'], ['nobal', 'مش في شيت الرصيد'], ['ok', 'كويس'], ['idle', 'ما اتصرفش منه'], ['zero', 'رصيده صفر'], ['new', 'جديد في آخر رفع']];
+
+stkRender = function(){
+  const P = document.getElementById('panel-mh-stock'); if(!P || !STK) return;
+  if(!STK.seed89 && stkCanEdit() && !STKG.busy){ stkSeed89().then(d=>{ if(d){ STKG.star = 'y'; STK_FILTER = 'all'; stkRender(); eqStatus('stkStatus', `✓ ضفت ${STK_SEED89.length} صنف من شيت «المخزون الإستراتيجى» للمفضلة ⭐، واللي مكانش متسجل في الرصيد اتسجل.`, 'ok'); } }); }
+  const S = STK.set, d = stkDays(STK.at), late = !STK.at || d >= S.days, rows = stkRows(), c = stkCounts(rows), ed = stkCanEdit(), dec = stkCanDecide();
+  const fromName = typeof mhMonName==='function' ? mhMonName(S.from) : S.from;
+  const mt = `«قرب يخلص» لما الفاضل يبقى ${S.pct}% أو أقل، والفاضل = الرصيد ÷ (الرصيد + اللي اتصرف من أول ${fromName})`;
+  const W = new Set(STK.watch), NEW = new Set(STK.newKeys||[]), ACT = STK.act||{}; rows.forEach(r=>{ r.w = W.has(r.key); r.a = ACT[r.key] || null; });
+  if(STK_FILTER==='watch'){ STKG.star = 'y'; STK_FILTER = 'all'; }
+  if(STK_FILTER==='tender' || STK_FILTER==='transfer'){ STKG.act = STK_FILTER; STK_FILTER = 'all'; }
+  if(STKG.star==null) STKG.star = W.size ? 'y' : '';
+  if(!STK_FILTER) STK_FILTER = W.size ? 'all' : 'alert';
+  const f = STK_FILTER, q = normName(STK_Q).toLowerCase(), nb = rows.filter(r=>r.st==='nobal').length;
+  const wN = rows.filter(r=>r.w).length, wBad = rows.filter(r=>r.w && ['out','low','missing'].includes(r.st)).length;
+  const nTen = rows.filter(r=>r.a && r.a.k==='tender').length, nTra = rows.filter(r=>r.a && r.a.k==='transfer').length;
+  const shown = stkgSorted(rows.filter(r=>(f==='all' || (f==='new' ? NEW.has(r.key) : f==='alert' ? ['out','low','missing'].includes(r.st) : r.st===f))
+    && (!STKG.star || (STKG.star==='y' ? r.w : !r.w)) && (!STKG.cat || (STKG.cat==='-' ? !r.cat : r.cat===STKG.cat))
+    && (!STKG.act || (STKG.act==='any' ? !!r.a : STKG.act==='none' ? !r.a : (r.a && r.a.k===STKG.act)))
+    && (!q || normName(r.code+' '+r.name+' '+r.cat+' '+r.note+' '+r.parts.map(p=>p.budget).join(' ')).toLowerCase().includes(q))));
+  const tile = (n, l, cls, on, a)=>`<button type="button" class="stk-tile viewer-ok ${cls}${on?' on':''}" data-t="${a}"><b>${n}</b><span>${l}</span></button>`;
+  const fmt = n=>n==null ? '—' : mhQ(n), E = escapeHtml, cats = stkgCats(), SO = STKG.sort, Wd = stkgWidths(), cols = stkgCols(fromName);
+  const opt = (v, l, cur)=>`<option value="${E(v)}"${cur===v?' selected':''}>${E(l)}</option>`;
+  const wrapOld = P.querySelector('.rqg-wrap'), keep = wrapOld ? [wrapOld.scrollTop, wrapOld.scrollLeft] : null;
+  const st0 = P.querySelector('#stkStatus'), stTxt = st0 ? [st0.textContent, st0.className] : null;
+  const noTxt = ed ? '' : ' title="معندكش صلاحية إضافة وتعديل في متابعة الطلبات"';
+  const anyF = f!=='all' || STKG.star || STKG.cat || STKG.act || STK_Q;
+  P.innerHTML = `
+  <div class="card">
+    <h2>رصيد المخزن</h2>
+    <p class="hint">ارفع شيت رصيد المخزن زي ما بينزل من SAP (عمود A كود الصنف · B اسم الصنف · C الكمية المتاحة · D الوحدة · E كود المخزن · F الفرع · I الموازنة). البرنامج بيدوّر على كل صنف <b>بالكود</b>، ويجمع كمياته من كل الموازنات والمخازن، ويقارنها باللي اتصرف منه في أذونات الصرف. «رصيد بدر» و«الملاحظات» بتكتبهم بإيدك وبيفضلوا مع الصنف حتى لو رفعت شيت جديد.</p>
+    ${late ? `<div class="stk-late">${STK.at ? `⚠️ آخر رصيد اترفع من ${d} يوم (${stkDay(STK.at)}) — ارفع رصيد جديد.` : '⚠️ لسه مفيش رصيد مخزن مترفع.'}</div>` : ''}
+    <div class="row" style="align-items:center;gap:10px;">
+      <label class="btn" style="cursor:pointer;"${noTxt}>📎 رفع شيت الرصيد<input type="file" id="stkFile" accept=".xlsx,.xls,.xlsm,.csv" style="display:none;"${ed?'':' disabled'}></label>
+      ${STK.at ? `<span class="hint" style="margin:0;">آخر رفع: <b>${stkDay(STK.at)}</b>${d===0?' (النهارده)':d===1?' (امبارح)':` (من ${d} يوم)`} — ${E(STK.file||'')}${STK.by ? ` — ${E(STK.by)}` : ''}</span>` : ''}
+      <span style="flex:1"></span>
+      <button type="button" class="btn ghost viewer-ok" id="stkXlsx"${rows.length?'':' disabled'}>⬇ تصدير إكسل</button>
+    </div>
+    <div class="status-line" id="stkStatus"></div>
+    <details class="stk-set"><summary>⚙️ إعدادات التنبيه</summary>
+      <div class="row" style="margin-top:8px;align-items:flex-end;">
+        <div class="field"><label>نبّهني لما الفاضل يوصل (%)</label><input type="number" id="stkPct" min="1" max="99" step="1" value="${S.pct}" style="width:90px;" dir="ltr"></div>
+        <div class="field"><label>نبّهني لو مرفعتش رصيد خلال (يوم)</label><input type="number" id="stkDaysIn" min="1" max="60" step="1" value="${S.days}" style="width:90px;" dir="ltr"></div>
+        <div class="field"><label>احسب المصروف من أول شهر</label><input type="month" id="stkFrom" value="${E(S.from)}"></div>
+        <button type="button" class="btn" id="stkSetSave">💾 حفظ</button>
+      </div>
+      <p class="hint" style="margin-top:6px;">دلوقتي: ${E(mt)}.</p>
+      <button type="button" class="btn ghost" id="stkgWReset" style="margin-top:6px;">↔ رجّع عرض الأعمدة زي ما كان</button>
+    </details>
+  </div>
+  <div class="card rqg-head">
+    <div class="stk-tiles">
+      ${tile(wN ? `${wBad} من ${wN}` : '0', '⭐ المفضلة', wBad ? 'bad' : '', STKG.star==='y' && f==='all' && !STKG.act, 'watch')}
+      ${tile(c.out+c.low+c.missing, 'محتاج تنبيه', 'bad', f==='alert' && !STKG.star, 'alert')}
+      ${tile(c.low, 'قرب يخلص', 'warn', f==='low' && !STKG.star, 'low')}
+      ${tile(c.out, 'خلص', 'bad', f==='out' && !STKG.star, 'out')}
+      ${tile(c.missing, 'مصروف ومش في الرصيد', 'bad', f==='missing' && !STKG.star, 'missing')}
+      ${nb ? tile(nb, 'مش في شيت الرصيد', '', f==='nobal' && !STKG.star, 'nobal') : ''}
+      ${tile(c.items, 'صنف في الرصيد', '', f==='all' && !STKG.star && !STKG.act, 'all')}
+      ${NEW.size ? tile(NEW.size, 'جديد في آخر رفع', '', f==='new', 'new') : ''}
+      ${tile(nTen, '📢 طرح مناقصة', '', STKG.act==='tender', 'tender')}
+      ${tile(nTra, '🔁 تحويل من المخازن الأخرى', '', STKG.act==='transfer', 'transfer')}
+    </div>
+    ${dec ? '' : '<p class="hint" style="margin:8px 0 0;">خانتين «طرح مناقصة» و«تحويل من المخازن الأخرى» المدير بس اللي يعلّم عليهم.</p>'}
+    <div class="rqg-flt">
+      <input type="text" id="stkQ" placeholder="🔎 دوّر بكود أو اسم صنف أو موازنة أو ملاحظة…" value="${E(STK_Q)}">
+      <select id="stkgF" class="viewer-ok">${STKG_F.map(([k, l])=>opt(k, l, f)).join('')}</select>
+      <select id="stkgStar" class="viewer-ok">${opt('', '⭐ الكل', STKG.star||'')}${opt('y', '⭐ المفضلة بس', STKG.star||'')}${opt('n', 'من غير ⭐', STKG.star||'')}</select>
+      <select id="stkgCat" class="viewer-ok">${opt('', 'نوع المهمات: الكل', STKG.cat)}${cats.map(x=>opt(x, x, STKG.cat)).join('')}${opt('-', 'من غير نوع', STKG.cat)}</select>
+      <select id="stkgAct" class="viewer-ok">${opt('', 'مناقصة / تحويل: الكل', STKG.act)}${opt('tender', '📢 طرح مناقصة', STKG.act)}${opt('transfer', '🔁 تحويل', STKG.act)}${opt('any', 'متعلّم عليه', STKG.act)}${opt('none', 'مش متعلّم عليه', STKG.act)}</select>
+      ${anyF ? '<button type="button" class="btn ghost viewer-ok" id="stkgReset">✕ شيل الفلتر</button>' : ''}
+      <span class="rqg-cnt">ظاهر <b>${shown.length}</b> من ${rows.length}</span>
+    </div>
+  </div>
+  <div class="card rqg-card"><div class="rqg-wrap"><table class="rqg stk-g${Wd ? ' rqg-fixed' : ''}"${Wd ? ` style="width:${Wd.reduce((a, b)=>a+b, 0)}px"` : ''}><colgroup>${cols.map((x, i)=>`<col${Wd ? ` style="width:${Wd[i]}px"` : ''}>`).join('')}</colgroup><thead>
+    <tr>${cols.map(([k, l], i)=>`<th data-s="${k}" class="${SO.k===k ? 'on' : ''}${k==='tender'||k==='transfer' ? ' stk-ah' : ''}" title="رتّب">${E(l)}${SO.k===k ? (SO.d<0 ? ' ▼' : ' ▲') : ''}${i<cols.length-1 ? `<span class="rqg-rz" data-i="${i}" title="اسحب عشان تضيّق أو توسّع العمود (دبل كليك = كل الأعمدة ترجع لوحدها)"></span>` : ''}</th>`).join('')}</tr>
+    ${ed ? `<tr class="rqg-new"><td>➕</td><td><input data-n="code" dir="ltr" placeholder="كود ساب"></td><td><input data-n="name" placeholder="اسم الصنف"></td>
+      <td><input data-n="cat" list="stkgDlC" placeholder="نوع المهمات"></td><td><input data-n="unit" placeholder="الوحدة"></td>
+      <td colspan="${STKG_N-5}" style="text-align:start !important;"><button type="button" class="btn rqg-addb" id="stkgAdd" title="ضيف للمفضلة (أو Enter)">⭐ ضيف صنف للمفضلة</button> <span class="rqg-mt">لو الكود موجود في الرصيد بيتعلّم ⭐ بس، ولو مش موجود بيتسجل.</span></td></tr>` : ''}
+  </thead><tbody>${shown.slice(0, 2000).map(r=>{
+      const [lbl, cls] = STK_ST[r.st] || ['', ''], open = STK_OPEN.has(r.key), many = r.parts.length>1, K = E(r.key);
+      return `<tr class="stk-r ${cls}${many?' stk-many':''}" data-k="${K}">
+        <td><button type="button" class="stk-star${r.w?' on':''}" data-k="${K}" title="${r.w?'شيل الصنف من المفضلة':'ضيف الصنف للمفضلة'}"${ed?'':' disabled'}>${r.w?'★':'☆'}</button></td>
+        <td class="mono">${E(r.code)}</td>
+        <td class="mh-spec">${E(r.name)}${NEW.has(r.key) ? ' <span class="stk-new">جديد</span>' : ''}${r.extra && r.bal==null && ed ? ` <button type="button" class="btn ghost stkg-rm" data-k="${K}" title="امسح الصنف ده (متسجل بإيدك ومش في شيت الرصيد)">🗑</button>` : ''}</td>
+        <td>${ed ? `<select class="stkg-cat" data-k="${K}"><option value="">—</option>${cats.map(x=>`<option${r.cat===x?' selected':''}>${E(x)}</option>`).join('')}<option value="+">+ نوع جديد…</option></select>` : E(r.cat)}</td>
+        <td>${E(r.unit)}</td>
+        <td class="mono"><b>${fmt(r.bal)}</b>${many ? ` <span class="stk-parts" title="متوزع على أكتر من موازنة أو مخزن — دوس تشوف التفاصيل">${open?'▾':'▸'} ${r.parts.length}</span>` : ''}</td>
+        <td class="mono">${ed ? `<input class="stkg-in" data-k="${K}" data-w="badr" dir="ltr" inputmode="decimal" value="${r.badr==null?'':E(String(r.badr))}" placeholder="${r.store ? 'فيه في '+E(r.store) : ''}">` : (r.badr==null ? '' : fmt(r.badr))}</td>
+        <td class="mono">${fmt(r.iss)}</td><td class="mono">${r.left==null ? '—' : (Math.floor(r.left*10)/10)+'%'}</td><td><span class="stk-st ${cls}">${lbl}</span></td>
+        ${['tender', 'transfer'].map(k=>`<td class="stk-ac${r.a && r.a.k===k ? ' on' : ''}" title="${E(r.a && r.a.k===k ? stkActTip(r.a) : STK_ACT[k])}"><input type="checkbox" class="stk-act viewer-ok" data-k="${K}" data-a="${k}"${r.a && r.a.k===k ? ' checked' : ''}${dec ? '' : ' disabled'}></td>`).join('')}
+        <td>${ed ? `<input class="stkg-in" data-k="${K}" data-w="note" value="${E(r.note)}" placeholder="مثلاً: عاوز يتحول كام">` : E(r.note)}</td></tr>
+        ${open && many ? `<tr class="stk-sub"><td colspan="${STKG_N}"><table class="stk-pt"><thead><tr><th>الموازنة</th><th>المخزن</th><th>الفرع</th><th>الكمية</th></tr></thead><tbody>${r.parts.map(p=>`<tr><td class="mono">${E(p.budget||'—')}</td><td>${E([p.store, p.storeName].filter(Boolean).join(' — ')||'—')}</td><td>${E(p.branch||'—')}</td><td class="mono">${fmt(p.qty)}</td></tr>`).join('')}</tbody></table></td></tr>` : ''}`; }).join('')}
+  </tbody></table>
+  ${!shown.length ? `<div class="empty">${!rows.length ? 'لسه مفيش أصناف — ارفع شيت الرصيد أو ضيف صنف في السطر اللي فوق.' : f==='alert' && !STKG.star ? '✓ مفيش صنف قرب يخلص.' : 'مفيش أصناف بالفلتر ده.'}</div>` : ''}
+  ${shown.length>2000 ? `<div class="hint" style="padding:6px;">و${shown.length-2000} صنف كمان — دوّر بالكود.</div>` : ''}
+  <datalist id="stkgDlC">${cats.map(x=>`<option value="${E(x)}">`).join('')}</datalist>
+  </div></div>`;
+  if(stTxt && stTxt[0]){ const n = P.querySelector('#stkStatus'); if(n){ n.textContent = stTxt[0]; n.className = stTxt[1]; } }
+  if(keep){ const w2 = P.querySelector('.rqg-wrap'); if(w2){ w2.scrollTop = keep[0]; w2.scrollLeft = keep[1]; } }
+  const $ = s=>P.querySelector(s), noEd = ()=>{ eqStatus('stkStatus', 'معندكش صلاحية إضافة وتعديل في متابعة الطلبات.', 'err'); };
+  const fi = $('#stkFile'); if(fi) fi.addEventListener('change', e=>{ const x = e.target.files && e.target.files[0]; e.target.value = ''; if(x) stkImport(x); });
+  P.querySelectorAll('.stk-tile').forEach(b=>b.addEventListener('click', ()=>{ const t = b.dataset.t;
+    if(t==='watch'){ STKG.star = 'y'; STK_FILTER = 'all'; STKG.act = ''; }
+    else if(t==='tender' || t==='transfer'){ STKG.act = t; STKG.star = ''; STK_FILTER = 'all'; }
+    else { STK_FILTER = t; STKG.star = ''; STKG.act = ''; }
+    stkRender(); }));
+  const qi = $('#stkQ'); if(qi) qi.addEventListener('input', ()=>{ STK_Q = qi.value; clearTimeout(qi._t); qi._t = setTimeout(()=>{ stkRender(); const n = document.getElementById('stkQ'); if(n){ n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250); });
+  const sel = (id, fn)=>{ const x = $(id); if(x) x.addEventListener('change', ()=>{ fn(x.value); stkRender(); }); };
+  sel('#stkgF', v=>{ STK_FILTER = v; }); sel('#stkgStar', v=>{ STKG.star = v; }); sel('#stkgCat', v=>{ STKG.cat = v; }); sel('#stkgAct', v=>{ STKG.act = v; });
+  const rs = $('#stkgReset'); if(rs) rs.addEventListener('click', ()=>{ STK_FILTER = 'all'; STKG.star = ''; STKG.cat = ''; STKG.act = ''; STK_Q = ''; stkRender(); });
+  const wr = $('#stkgWReset'); if(wr) wr.addEventListener('click', ()=>{ UI_PREF.set('stkgw', ''); stkRender(); });
+  P.querySelectorAll('table.stk-g thead th[data-s]').forEach(th=>th.addEventListener('click', ()=>{ const k = th.dataset.s;
+    if(SO.k===k){ if(SO.d>0) SO.d = -1; else { SO.k = ''; SO.d = 1; } } else { SO.k = k; SO.d = ['bal', 'badr', 'iss'].includes(k) ? -1 : 1; } stkRender(); }));
+  stkgResizeBind(P);
+  P.querySelectorAll('.stk-star').forEach(b=>b.addEventListener('click', async e=>{
+    e.stopPropagation(); if(!stkCanEdit()){ noEd(); return; }
+    await stkLoad(); const k = b.dataset.k, i = STK.watch.indexOf(k);
+    if(i>=0) STK.watch.splice(i, 1); else STK.watch.push(k);
+    await stkSave(); stkRender();
+  }));
+  P.querySelectorAll('td.stk-ac, .stkg-in, .stkg-cat, .stkg-rm').forEach(x=>x.addEventListener('click', e=>e.stopPropagation()));
+  P.querySelectorAll('.stk-act').forEach(cb=>cb.addEventListener('change', async ()=>{
+    const k = cb.dataset.k, a = cb.dataset.a, want = cb.checked;
+    if(!stkCanDecide()){ cb.checked = !want; eqStatus('stkStatus', 'المدير بس اللي يعلّم على طرح مناقصة أو تحويل.', 'err'); return; }
+    await stkLoad(); const old = STK.act[k];
+    if(want) STK.act[k] = {k:a, by:(currentUser && (currentUser.name || currentUser.username)) || '', at:new Date().toISOString()};
+    else if(old && old.k===a) delete STK.act[k];
+    const ok = await stkSave();
+    if(ok===false){ if(old) STK.act[k] = old; else delete STK.act[k]; eqStatus('stkStatus', 'الحفظ فشل — العلامة متسجلتش.', 'err'); }
+    stkRender();
+  }));
+  // رصيد بدر / ملاحظات: saved when he leaves the cell or presses Enter, only that cell changes
+  P.querySelectorAll('.stkg-in').forEach(inp=>{
+    const k = inp.dataset.k, w = inp.dataset.w; inp._v0 = inp.value;
+    const save = async ()=>{
+      const raw = inp.value.trim(); if(raw===String(inp._v0).trim()) return;
+      if(!stkCanEdit()){ noEd(); inp.value = inp._v0; return; }
+      let val = raw;
+      if(w==='badr' && raw!==''){ val = stkNum(raw); if(val==null){ eqStatus('stkStatus', '«رصيد بدر» لازم يبقى رقم.', 'err'); inp.focus(); return; } }
+      await stkLoad(); const M = STK[w], old = M[k];
+      if(raw==='') delete M[k]; else M[k] = val;
+      const ok = await stkSave();
+      if(ok===false){ if(old===undefined) delete M[k]; else M[k] = old; inp.value = inp._v0; eqStatus('stkStatus', 'الحفظ فشل — متسجلش.', 'err'); return; }
+      inp._v0 = raw==='' ? '' : String(val); if(w==='badr') inp.value = inp._v0;
+      eqStatus('stkStatus', `✓ اتحفظ ${w==='badr' ? 'رصيد بدر' : 'الملاحظة'}.`, 'ok');
+    };
+    inp.addEventListener('change', save);
+    inp.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); inp.blur(); } else if(e.key==='Escape'){ inp.value = inp._v0; inp.blur(); } });
+  });
+  P.querySelectorAll('.stkg-cat').forEach(s=>s.addEventListener('change', async ()=>{
+    const k = s.dataset.k; let v = s.value;
+    if(!stkCanEdit()){ noEd(); stkRender(); return; }
+    if(v==='+'){ v = (prompt('اكتب نوع المهمات الجديد:') || '').trim(); if(!v){ stkRender(); return; } }
+    await stkLoad(); if(v) STK.cat[k] = v; else delete STK.cat[k];
+    await stkSave(); stkRender();
+  }));
+  P.querySelectorAll('.stkg-rm').forEach(b=>b.addEventListener('click', async ()=>{
+    if(!stkCanEdit()){ noEd(); return; }
+    const k = b.dataset.k; await stkLoad(); const x = STK.extra[k]; if(!x) return;
+    if(!confirm(`هتمسح الصنف «${x.name || x.code}» من المفضلة ومن الأصناف المتسجلة بإيدك. تكمّل؟`)) return;
+    delete STK.extra[k]; const i = STK.watch.indexOf(k); if(i>=0) STK.watch.splice(i, 1);
+    await stkSave(); stkRender();
+  }));
+  const add = async ()=>{
+    if(!stkCanEdit()){ noEd(); return; }
+    const v = {}; P.querySelectorAll('.rqg-new [data-n]').forEach(x=>v[x.dataset.n] = x.value.trim());
+    const code = (v.code||'').replace(/\s+/g, ''), k = mhCodeKey(code);
+    if(!k || !/\d/.test(code)){ eqStatus('stkStatus', 'اكتب كود ساب للصنف.', 'err'); const c0 = P.querySelector('.rqg-new [data-n="code"]'); if(c0) c0.focus(); return; }
+    await stkLoad();
+    const inSheet = !!STK.items[k], had = !!STK.extra[k];
+    if(!inSheet && !had && !v.name){ eqStatus('stkStatus', 'الكود ده مش في شيت الرصيد — اكتب اسم الصنف عشان يتسجل.', 'err'); const n0 = P.querySelector('.rqg-new [data-n="name"]'); if(n0) n0.focus(); return; }
+    if(!inSheet && !had) STK.extra[k] = {code, name:v.name, unit:v.unit||'', at:new Date().toISOString(), by:(currentUser && (currentUser.name || currentUser.username)) || ''};
+    else if(had){ if(v.name) STK.extra[k].name = v.name; if(v.unit) STK.extra[k].unit = v.unit; }
+    if(v.cat) STK.cat[k] = v.cat;
+    const wasW = STK.watch.includes(k); if(!wasW) STK.watch.push(k);
+    const ok = await stkSave(); if(ok===false){ eqStatus('stkStatus', 'الحفظ فشل — متسجلش.', 'err'); return; }
+    stkRender();
+    eqStatus('stkStatus', inSheet ? `✓ الصنف ${code} موجود في الرصيد${wasW ? ' ومتعلّم ⭐ من قبل' : ' واتعلّم ⭐'}.` : had ? `✓ الصنف ${code} متسجل قبل كده${wasW ? '' : ' واتعلّم ⭐'}.` : `✓ الصنف ${code} اتسجل واتضاف للمفضلة ⭐.`, 'ok');
+    const c1 = document.querySelector('#panel-mh-stock .rqg-new [data-n="code"]'); if(c1) c1.focus();
+  };
+  const ab = $('#stkgAdd'); if(ab) ab.addEventListener('click', add);
+  P.querySelectorAll('.rqg-new [data-n]').forEach(i=>i.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); add(); } }));
+  P.querySelectorAll('tr.stk-many').forEach(tr=>tr.addEventListener('click', ()=>{ const k = tr.dataset.k; if(STK_OPEN.has(k)) STK_OPEN.delete(k); else STK_OPEN.add(k); stkRender(); }));
+  const sv = $('#stkSetSave'); if(sv) sv.addEventListener('click', async ()=>{
+    if(!stkCanEdit()){ noEd(); return; }
+    const p = Math.round(stkNum(P.querySelector('#stkPct').value)), dd = Math.round(stkNum(P.querySelector('#stkDaysIn').value));
+    if(!(p>=1 && p<=99)){ eqStatus('stkStatus', 'النسبة لازم تبقى من 1 لـ 99.', 'err'); return; }
+    if(!(dd>=1 && dd<=60)){ eqStatus('stkStatus', 'عدد الأيام لازم يبقى من 1 لـ 60.', 'err'); return; }
+    const fr = P.querySelector('#stkFrom').value; if(!/^\d{4}-\d{2}$/.test(fr)){ eqStatus('stkStatus', 'اختار الشهر اللي يتحسب منه المصروف.', 'err'); return; }
+    await stkLoad(); STK.set = {pct:p, days:dd, from:fr};
+    await stkSave(); stkRender(); eqStatus('stkStatus', '✓ الإعدادات اتحفظت.', 'ok');
+  });
+  const xb = $('#stkXlsx'); if(xb) xb.addEventListener('click', stkExcel);
+};
+// the Excel sheet gets the new columns
+stkExcel = async function(){
+  try{
+    const X = await eqEnsureXlsx(), S = STK.set, rows = stkRows();
+    const head = ['المفضلة','الكود','الصنف','نوع المهمات','الوحدة','الرصيد','رصيد بدر',`المصروف من ${S.from}`,'الفاضل %','الحالة','عدد الموازنات/المخازن','طرح مناقصة','تحويل من المخازن الأخرى','علّمه','يوم','ملاحظات'];
+    const W = new Set(STK.watch||[]);
+    const body = rows.map(r=>[W.has(r.key)?'⭐':'', r.code, r.name, r.cat, r.unit, r.bal==null?'':r.bal, r.badr==null?'':r.badr, r.iss, r.left==null?'':Math.floor(r.left*10)/10, (STK_ST[r.st]||[''])[0], r.parts.length||'',
+      ...(a=>[a && a.k==='tender' ? '✓' : '', a && a.k==='transfer' ? '✓' : '', a ? a.by||'' : '', a && a.at ? stkDay(a.at) : ''])((STK.act||{})[r.key]), r.note]);
+    const det = [['الكود','الصنف','الموازنة','كود المخزن','المخزن','الفرع','الكمية']];
+    rows.forEach(r=>r.parts.forEach(p=>det.push([r.code, r.name, p.budget, p.store, p.storeName, p.branch, p.qty])));
+    const wb = X.utils.book_new(), ws = X.utils.aoa_to_sheet([head].concat(body)), wd = X.utils.aoa_to_sheet(det);
+    ws['!cols'] = head.map((h, i)=>({wch: i===2 ? 48 : i===15 ? 36 : i===12 ? 22 : 14})); wd['!cols'] = det[0].map((h, i)=>({wch: i===1 ? 48 : 16}));
+    wb.Workbook = {Views:[{RTL:true}]};
+    X.utils.book_append_sheet(wb, ws, 'المقارنة'); X.utils.book_append_sheet(wb, wd, 'تفاصيل الموازنات');
+    const out = X.write(wb, {bookType:'xlsx', type:'array'});
+    eqDownloadBlob(new Blob([out], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}), `رصيد-المخزن-والمصروف-${new Date().toISOString().slice(0,10)}.xlsx`);
+  }catch(e){ console.warn(e); eqStatus('stkStatus', 'مقدرتش أعمل ملف الإكسل: '+(e.message||e), 'err'); }
+};
 
 </script>
 </body>
