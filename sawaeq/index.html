@@ -110,7 +110,7 @@
     nav.tabs button.tab-btn.active{border-bottom-color:var(--rust);}
   }
   main{
-    max-width:1240px;
+    max-width:none;     /* 1.2.29: كان 1240px فكان بيسيب فراغ على الجنبين لما يصغّر */
     margin:0 auto;
     padding:28px 24px 80px;
   }
@@ -31359,23 +31359,28 @@ const RQ_SEED = [["mat","موقف طلبات المهمات",3,"18/02/2025","120
   body.theme-dark table.rqg tr.rqg-flash td{background:#1F3626 !important;}
   body.theme-dark .rqg-in{color:inherit;}
 }
-/* 1.2.28: the table fits the screen at any zoom; columns are dragged wider or narrower; ✏️ opens a row */
+/* 1.2.29: his words «رجع الجدول زى الاول بس لما اكبر الخط او اصغرة يستغل المساحات الفاضية … وخلى الجدول ظاهر الخطوط بتاعتة
+   وخلى البيانات فى نص الحقل» و«خطوط الفواصل ظاهرة مش بخط خفيف» */
 @media screen{
-  table.rqg{table-layout:fixed;width:100%;}
-  table.rqg th, table.rqg td{white-space:normal !important;overflow-wrap:anywhere;word-break:normal;min-width:0 !important;max-width:none !important;width:auto;}
-  table.rqg thead th{position:sticky;padding-inline-end:10px;}
+  table.rqg{border-collapse:collapse;border:1.5px solid #7D8B9C;}
+  table.rqg th, table.rqg td{border:1px solid #8E9BAA !important;text-align:center !important;vertical-align:middle !important;}
+  table.rqg thead th{border-bottom:2px solid #5F6F82 !important;position:sticky;}
+  table.rqg thead tr.rqg-new td{border-bottom:2px solid #6FA06D !important;}
+  .rqg-c-desc, .rqg-c-notes{text-align:center !important;}
   .rqg-rz{position:absolute;top:0;bottom:0;inset-inline-end:-4px;width:9px;cursor:col-resize;z-index:4;}
   .rqg-rz:hover, body.rqg-rzing .rqg-rz{background:rgba(29,92,143,.25);}
   body.rqg-rzing{cursor:col-resize !important;user-select:none;}
-  table.rqg tr.rqg-new input, table.rqg tr.rqg-new select{width:100%;min-width:0 !important;box-sizing:border-box;}
-  table.rqg tr.rqg-new td:nth-child(5) input{min-width:0;}
-  .rqg-wrap{overflow-x:hidden;}
-  .rqg-c-act{width:auto;}
-  .rqg-c-act .btn{padding:2px 4px;margin:1px;}
+  table.rqg.rqg-fixed{table-layout:fixed;}
+  table.rqg.rqg-fixed th, table.rqg.rqg-fixed td{white-space:normal !important;overflow-wrap:anywhere;min-width:0 !important;max-width:none !important;}
+  table.rqg.rqg-fixed tr.rqg-new input, table.rqg.rqg-fixed tr.rqg-new select{min-width:0 !important;}
+  table.rqg tr.rqg-new select{width:100%;box-sizing:border-box;}
+  table.rqg tr.rqg-new input{text-align:center;}
   table.rqg tr.rqg-on td{background:#FFFBEA;padding:2px;}
-  table.rqg tr.rqg-on .rqg-in, table.rqg tr.rqg-on select{width:100%;min-width:0;box-sizing:border-box;border:1px solid #9FB6CC;border-radius:6px;background:#fff;padding:3px 5px;font:inherit;}
-  .rqg-pt{width:100%;}
+  table.rqg tr.rqg-on .rqg-in, table.rqg tr.rqg-on select{width:100%;min-width:90px;box-sizing:border-box;border:1px solid #9FB6CC;border-radius:6px;background:#fff;padding:3px 5px;font:inherit;text-align:center;}
+  table.rqg tr.rqg-on td.rqg-c-desc .rqg-in{min-width:220px;}
   .rqg-sv{padding:2px 8px !important;}
+  body.theme-dark table.rqg{border-color:#566577;}
+  body.theme-dark table.rqg th, body.theme-dark table.rqg td{border-color:#4A5868 !important;}
   body.theme-dark table.rqg tr.rqg-on td{background:#2A2A1C;}
   body.theme-dark table.rqg tr.rqg-on .rqg-in, body.theme-dark table.rqg tr.rqg-on select{background:#141A22;color:#E6EDF5;border-color:#3A4E63;}
 }
@@ -31534,8 +31539,8 @@ rqRender = function(kind){
   ${I ? rqImpHtml(kind) : ''}
   ${RQ_BULK[kind] ? rqBulkHtml(kind) : ''}
   ${E ? rqFormHtml(kind) : ''}
-  <div class="card rqg-card"><div class="rqg-wrap"><table class="rqg"><colgroup>${rqgWidths(kind).map((w, i)=>`<col data-i="${i}" style="width:${w}%">`).join('')}</colgroup><thead>
-    <tr>${RQG_COLS(kind).map(([f, l], i)=>`<th data-s="${f}" class="rqg-c-${f}${S.k===f ? ' on' : ''}" title="رتّب">${l}${S.k===f ? (S.d<0 ? ' ▼' : ' ▲') : ''}<span class="rqg-rz" data-i="${i}" title="اسحب عشان تضيّق أو توسّع العمود (دبل كليك = يرجع زي ما كان)"></span></th>`).join('')}<th class="rqg-c-act"></th></tr>
+  <div class="card rqg-card"><div class="rqg-wrap">${(()=>{ const W = rqgWidths(kind); return `<table class="rqg${W ? ' rqg-fixed' : ''}"${W ? ` style="width:${W.reduce((a, b)=>a+b, 0)}px"` : ''}><colgroup>${RQG_W0.map((x, i)=>`<col data-i="${i}"${W ? ` style="width:${W[i]}px"` : ''}>`).join('')}</colgroup>`; })()}<thead>
+    <tr>${RQG_COLS(kind).map(([f, l], i)=>`<th data-s="${f}" class="rqg-c-${f}${S.k===f ? ' on' : ''}" title="رتّب">${l}${S.k===f ? (S.d<0 ? ' ▼' : ' ▲') : ''}<span class="rqg-rz" data-i="${i}" title="اسحب عشان تضيّق أو توسّع العمود (دبل كليك = كل الأعمدة ترجع لوحدها)"></span></th>`).join('')}<th class="rqg-c-act"></th></tr>
     ${ed ? `<tr class="rqg-new"><td class="rqg-c-line">➕</td>
       <td><input data-n="date" value="${rqEsc(rqShowDate(rqToday()))}" dir="ltr" placeholder="يوم/شهر/سنة"></td>
       <td><input data-n="pr" dir="ltr" placeholder="رقم الطلب"></td>
@@ -31727,27 +31732,30 @@ const RQG_EF = ['date', 'pr', 'ptype', 'creator', 'desc', 'party', 'po', 'notes'
 }
 
 /* ---------- column widths (percent of the table, so it always fits the screen) ---------- */
-const RQG_W0 = [3.5, 7.5, 9, 6.5, 8, 21, 9, 10, 12, 9, 4.5];
+const RQG_W0 = Array(11).fill(0);   // 11 columns; no saved widths = the table sizes itself like before
+// the widths he dragged (px), or null
 function rqgWidths(kind){
   let w = null; try{ w = JSON.parse(UI_PREF.get('rqgw-'+kind, '') || 'null'); }catch(e){}
-  if(!Array.isArray(w) || w.length!==RQG_W0.length || w.some(x=>!(x>0))) w = RQG_W0.slice();
-  const t = w.reduce((a, b)=>a+b, 0); return w.map(x=>Math.round(x*10000/t)/100);
+  return Array.isArray(w) && w.length===RQG_W0.length && w.every(x=>x>=24 && x<5000) ? w : null;
 }
+// Excel-like: dragging a column's edge makes that column (and the table) wider or narrower
 function rqgResizeBind(kind){
   const P = rqPanel(kind), tb = P && P.querySelector('table.rqg'); if(!tb) return;
   const cols = [...tb.querySelectorAll('colgroup col')];
   tb.querySelectorAll('.rqg-rz').forEach(h=>{
     h.addEventListener('click', e=>e.stopPropagation());
-    h.addEventListener('dblclick', e=>{ e.stopPropagation(); const w = rqgWidths(kind), i = +h.dataset.i; w[i] = RQG_W0[i]; UI_PREF.set('rqgw-'+kind, JSON.stringify(w)); rqRender(kind); });
+    h.addEventListener('dblclick', e=>{ e.stopPropagation(); UI_PREF.set('rqgw-'+kind, ''); rqRender(kind); });
     h.addEventListener('pointerdown', e=>{
       if(e.button) return; e.preventDefault(); e.stopPropagation();
-      const i = +h.dataset.i, j = i+1, W = tb.getBoundingClientRect().width || 1;
-      const w = rqgWidths(kind), a0 = w[i], b0 = w[j], x0 = e.clientX, rtl = getComputedStyle(tb).direction==='rtl';
-      const min = 3, mv = ev=>{ const d = ((rtl ? x0-ev.clientX : ev.clientX-x0) / W) * 100;
-        const a = Math.max(min, Math.min(a0+b0-min, a0+d)); w[i] = a; w[j] = a0+b0-a;
-        cols[i].style.width = w[i]+'%'; cols[j].style.width = w[j]+'%'; };
+      const i = +h.dataset.i, ths = [...tb.querySelectorAll('thead tr:first-child th')];
+      const w = rqgWidths(kind) || ths.map(th=>Math.max(24, Math.round(th.getBoundingClientRect().width / (parseFloat(getComputedStyle(document.documentElement).zoom) || 1))));
+      const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+      const set = ()=>{ tb.classList.add('rqg-fixed'); cols.forEach((c, k)=>{ c.style.width = w[k]+'px'; }); tb.style.width = w.reduce((a, b)=>a+b, 0)+'px'; };
+      set();
+      const a0 = w[i], x0 = e.clientX, rtl = getComputedStyle(tb).direction==='rtl';
+      const mv = ev=>{ const d = (rtl ? x0-ev.clientX : ev.clientX-x0) / z; w[i] = Math.max(30, Math.round(a0+d)); set(); };
       const up = ()=>{ document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.body.classList.remove('rqg-rzing');
-        UI_PREF.set('rqgw-'+kind, JSON.stringify(w.map(x=>Math.round(x*100)/100))); };
+        UI_PREF.set('rqgw-'+kind, JSON.stringify(w)); };
       document.body.classList.add('rqg-rzing');
       document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up);
     });
