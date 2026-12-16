@@ -29903,7 +29903,7 @@ html body.theme-dark .hm-a-sys.rq{background-color:#E3EEF8 !important;color:#1B2
 <script id="rq86js">
 /* Number prefixes, as mohamed gave them on Dec 16 2026 */
 const RQ_PR_TYPES = [
-  {p:'1200', name:'طلب مهمات / تسهيلات', po:['51','71','53']},
+  {p:'1200', name:'', po:['51','71','53']},     // 1.2.28: مهمات أو تشهيلات — هو اللي بيختار (it.ptype)
   {p:'18',   name:'طلب معدات',          po:['53'], page:'eq'},
   {p:'2200', name:'طلب عمالة فنية',      po:['53'], page:'eq'},
   {p:'13',   name:'طلب فئوي',           po:['53','51']},
@@ -30460,6 +30460,7 @@ function rqFormHtml(kind){
     <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end;">
       <div class="field"><label>تاريخ الطلب</label><input type="date" data-f="date" value="${rqEsc(it.date)}">${it.dateRaw ? `<div class="hint" style="margin:2px 0 0;">مكتوب في الشيت: ${rqEsc(it.dateRaw)}</div>` : ''}</div>
       <div class="field"><label>رقم الطلب PR</label><input type="text" data-f="pr" value="${rqEsc(it.pr)}" dir="ltr" style="width:150px;"><div class="hint rq-prtype" style="margin:2px 0 0;">${rqEsc((rqPrType(it.pr)||{}).name||'')}</div></div>
+      <div class="field"><label>نوع الطلب</label>${rqgTypeSel('data-f="ptype"', it.ptype||'', !rqIs1200(it.pr))}<div class="hint" style="margin:2px 0 0;">للطلبات اللي بتبدأ بـ 1200</div></div>
       <div class="field"><label>الصفحة</label><select data-page="1">${Object.keys(RQ_KINDS).map(k=>`<option value="${k}"${E.page===k?' selected':''}>${RQ_KINDS[k].title}</option>`).join('')}</select></div>
       <div class="field"><label>منشئ الطلب</label><input type="text" data-f="creator" value="${rqEsc(it.creator)}" list="rqDlC-${kind}">${dl('creator', 'rqDlC-'+kind)}</div>
       <div class="field"><label>${K.party}</label><input type="text" data-f="party" value="${rqEsc(it.party)}" list="rqDlP-${kind}">${dl('party', 'rqDlP-'+kind)}</div>
@@ -30481,7 +30482,7 @@ function rqFormHtml(kind){
         <span class="rq-potype">${rqEsc((rqPoType(p.no)||{}).name||'')}</span>
         <label class="btn ghost" style="cursor:pointer;">${p.fileId ? '🔄 غيّر الملف' : '📎 PDF أمر التوريد / الإسناد'}<input type="file" class="rq-fin" data-w="po" data-i="${i}" accept=".pdf,image/*" style="display:none;"></label>
         ${p.fileId && /\.pdf$/i.test(p.fileName||'') && !E.pdf ? `<button type="button" class="btn ghost rq-reread" data-w="po" data-i="${i}">🔎 اقرا الملف</button>` : ''}
-        ${p.no && it.pr && !rqPoFits(it.pr, p.no) ? `<span class="rq-q" title="مش النوع المعتاد للطلب ده">⚠️ ${rqEsc((rqPrType(it.pr)||{}).name||'')} عادةً بيطلع عليه ${rqEsc(rqPrType(it.pr).po.map(x=>(RQ_PO_TYPES.find(t=>t.p===x)||{}).short).join(' أو '))}</span>` : ''}
+        ${p.no && it.pr && !rqPoFits(it.pr, p.no, it) ? `<span class="rq-q" title="مش النوع المعتاد للطلب ده">⚠️ ${rqEsc(rqTName(it)||'الطلب')} عادةً مبيطلعش عليه ${rqEsc((rqPoType(p.no)||{}).name||'')}</span>` : ''}
         ${p.meta ? `<div class="hint" style="margin:0;flex-basis:100%;">${rqEsc(rqMetaTxt(p.meta))}</div>` : ''}
         ${it.pos.length>1 ? `<button type="button" class="btn danger rq-podel" data-i="${i}" title="شيل الـ PO ده">✕</button>` : ''}
       </div>`).join('')}
@@ -30556,7 +30557,7 @@ function rqBind(kind){
   P.querySelectorAll('.rq-reread').forEach(b=>b.addEventListener('click', async ()=>{ rqFormRead(kind); const E = RQ_EDIT[kind], w = b.dataset.w, i = +b.dataset.i, id = w==='pr' ? E.it.prFileId : (E.it.pos[i]||{}).fileId;
     if(!id) return; const rec = await eqFileGet(id); if(rec && rec.blob) await rqFormReadPdf(kind, w, i, new File([rec.blob], rec.name || 'file.pdf', {type:'application/pdf'})); }));
   const prIn = $('.rq-form [data-f="pr"]'), pgIn = $('.rq-form [data-page]');
-  if(prIn) prIn.addEventListener('input', ()=>{ const E = RQ_EDIT[kind]; const t = rqPrType(rqNo(prIn.value)), h = $('.rq-form .rq-prtype'); if(h) h.textContent = t ? t.name : '';
+  if(prIn) prIn.addEventListener('input', ()=>{ const E = RQ_EDIT[kind]; const t = rqPrType(rqNo(prIn.value)), h = $('.rq-form .rq-prtype'); if(h) h.textContent = t ? t.name : ''; { const ps = $('.rq-form [data-f="ptype"]'); if(ps) ps.disabled = !rqIs1200(rqNo(prIn.value)); }
     if(E && !E.pageSet && pgIn){ E.page = rqPageOf(rqNo(prIn.value)); pgIn.value = E.page; } });
   if(pgIn) pgIn.addEventListener('change', ()=>{ const E = RQ_EDIT[kind]; if(E){ E.page = pgIn.value; E.pageSet = true; } });
   rqSugBind(kind);
@@ -30597,7 +30598,7 @@ async function rqExport(kind){
   try{
     const X = await eqEnsureXlsx(), K = RQ_KINDS[kind], rows = rqFiltered(kind);
     const head = ['التاريخ', 'رقم الطلب PR', 'نوع الطلب', 'منشئ الطلب', K.desc, K.party, 'أمر التوريد / الإسناد PO', 'نوع الأمر', 'المورد / المقاول', 'الحالة', 'ملاحظات', 'PDF الطلب', 'PDF أمر التوريد / الإسناد', `عدد الأيام من غير PO`];
-    const body = rows.map(it=>[it.date ? rqShowDate(it.date) : it.dateRaw, it.pr, (rqPrType(it.pr)||{}).name||'', it.creator, it.desc, it.party, [...it.pos.map(p=>p.no).filter(Boolean), it.poText].filter(Boolean).join(' / '),
+    const body = rows.map(it=>[it.date ? rqShowDate(it.date) : it.dateRaw, it.pr, rqTName(it), it.creator, it.desc, it.party, [...it.pos.map(p=>p.no).filter(Boolean), it.poText].filter(Boolean).join(' / '),
       [...new Set(it.pos.map(p=>(rqPoType(p.no)||{}).short).filter(Boolean))].join(' / '), [...new Set(it.pos.map(p=>p.meta && p.meta.vendor).filter(Boolean))].join(' / '), (RQ_ST[it.status]||[''])[0], it.notes,
       it.prFileId ? 'مرفوع' : '', it.pos.some(p=>p.fileId) ? `${it.pos.filter(p=>p.fileId).length} مرفوع` : '', rqLate(it) ? rqAge(it.date) : '']);
     const wb = X.utils.book_new(), ws = X.utils.aoa_to_sheet([head].concat(body));
@@ -31358,6 +31359,26 @@ const RQ_SEED = [["mat","موقف طلبات المهمات",3,"18/02/2025","120
   body.theme-dark table.rqg tr.rqg-flash td{background:#1F3626 !important;}
   body.theme-dark .rqg-in{color:inherit;}
 }
+/* 1.2.28: the table fits the screen at any zoom; columns are dragged wider or narrower; ✏️ opens a row */
+@media screen{
+  table.rqg{table-layout:fixed;width:100%;}
+  table.rqg th, table.rqg td{white-space:normal !important;overflow-wrap:anywhere;word-break:normal;min-width:0 !important;max-width:none !important;width:auto;}
+  table.rqg thead th{position:sticky;padding-inline-end:10px;}
+  .rqg-rz{position:absolute;top:0;bottom:0;inset-inline-end:-4px;width:9px;cursor:col-resize;z-index:4;}
+  .rqg-rz:hover, body.rqg-rzing .rqg-rz{background:rgba(29,92,143,.25);}
+  body.rqg-rzing{cursor:col-resize !important;user-select:none;}
+  table.rqg tr.rqg-new input, table.rqg tr.rqg-new select{width:100%;min-width:0 !important;box-sizing:border-box;}
+  table.rqg tr.rqg-new td:nth-child(5) input{min-width:0;}
+  .rqg-wrap{overflow-x:hidden;}
+  .rqg-c-act{width:auto;}
+  .rqg-c-act .btn{padding:2px 4px;margin:1px;}
+  table.rqg tr.rqg-on td{background:#FFFBEA;padding:2px;}
+  table.rqg tr.rqg-on .rqg-in, table.rqg tr.rqg-on select{width:100%;min-width:0;box-sizing:border-box;border:1px solid #9FB6CC;border-radius:6px;background:#fff;padding:3px 5px;font:inherit;}
+  .rqg-pt{width:100%;}
+  .rqg-sv{padding:2px 8px !important;}
+  body.theme-dark table.rqg tr.rqg-on td{background:#2A2A1C;}
+  body.theme-dark table.rqg tr.rqg-on .rqg-in, body.theme-dark table.rqg tr.rqg-on select{background:#141A22;color:#E6EDF5;border-color:#3A4E63;}
+}
 </style>
 <script id="rqg88js">
 /* =====================================================================
@@ -31436,7 +31457,7 @@ async function rqgSeedApply(mode){
 const rqgSeedCount = k=>RQ_SEED.filter(r=>r[0]===k).length;
 
 /* ---------- the table ---------- */
-const RQG_COLS = kind=>[['line', '#'], ['date', 'التاريخ'], ['pr', 'رقم الطلب PR'], ['creator', 'منشئ الطلب'], ['desc', RQ_KINDS[kind].desc], ['party', RQ_KINDS[kind].party], ['po', 'أمر التوريد / الإسناد PO'], ['notes', 'ملاحظات'], ['status', 'الحالة']];
+const RQG_COLS = kind=>[['line', '#'], ['date', 'التاريخ'], ['pr', 'رقم الطلب PR'], ['ptype', 'نوع الطلب'], ['creator', 'منشئ الطلب'], ['desc', RQ_KINDS[kind].desc], ['party', RQ_KINDS[kind].party], ['po', 'أمر التوريد / الإسناد PO'], ['notes', 'ملاحظات'], ['status', 'الحالة']];
 function rqgSorted(kind, list){
   const S = RQG.sort[kind], d = S.d;
   const v = it=>S.k==='po' ? [...it.pos.map(p=>p.no), it.poText].join(' ') : S.k==='status' ? RQ_ST_ORDER.indexOf(it.status) : S.k==='line' ? null : String(it[S.k]||'');
@@ -31448,13 +31469,21 @@ function rqgCell(it, f){
   if(f==='date'){ const fut = it.date && it.date > rqToday(), late = rqLate(it);
     return (it.date ? rqShowDate(it.date) : (it.dateRaw ? `<span class="rq-q" title="التاريخ ده مش مفهوم، دوس واكتبه يوم/شهر/سنة">${rqEsc(it.dateRaw)}</span>` : '<span class="rqg-mt">—</span>'))
       + (fut ? ' <span class="rq-q" title="التاريخ ده لسه مجاش — غالباً السنة غلط">⚠ مستقبل</span>' : '') + (late ? `<div class="rq-age">من ${rqAge(it.date)} يوم من غير PO</div>` : ''); }
-  if(f==='pr') return `${rqEsc(it.pr || '—')}${rqPrType(it.pr) ? `<div class="rq-type">${rqEsc(rqPrType(it.pr).name)}</div>` : ''}${it.prFileId ? `<div>${rqFileBtn(it.prFileId, it.prFileName, 'الطلب')}</div>` : ''}`;
-  if(f==='po') return (it.pos.map(p=>`<div class="rq-po">${rqEsc(p.no || '')}${rqPoType(p.no) ? ` <span class="rq-type">${rqEsc(rqPoType(p.no).short)}</span>` : ''} ${rqFileBtn(p.fileId, p.fileName, 'PDF')}${p.no && it.pr && !rqPoFits(it.pr, p.no) ? ' <span class="rq-q" title="مش النوع المعتاد للطلب ده">⚠️</span>' : ''}</div>`).join('')
+  if(f==='ptype'){ const t = rqTName(it); return t ? rqEsc(t) : (rqIs1200(it.pr) ? '<span class="rqg-mt" title="دوس ✏️ واختار مهمات أو تشهيلات">— اختار —</span>' : ''); }
+  if(f==='pr') return `${rqEsc(it.pr || '—')}${it.prFileId ? `<div>${rqFileBtn(it.prFileId, it.prFileName, 'الطلب')}</div>` : ''}`;
+  if(f==='po') return (it.pos.map(p=>`<div class="rq-po">${rqEsc(p.no || '')}${rqPoType(p.no) ? ` <span class="rq-type">${rqEsc(rqPoType(p.no).short)}</span>` : ''} ${rqFileBtn(p.fileId, p.fileName, 'PDF')}${p.no && it.pr && !rqPoFits(it.pr, p.no, it) ? ' <span class="rq-q" title="مش النوع المعتاد لنوع الطلب ده">⚠️</span>' : ''}</div>`).join('')
       + (it.poText ? `<div class="rq-potx">${rqEsc(it.poText)}</div>` : '')) || '<span class="rqg-mt">—</span>';
   return rqEsc(it[f]||'');
 }
 const rqgEditVal = (it, f)=>f==='date' ? (it.date ? rqShowDate(it.date) : (it.dateRaw||'')) : f==='po' ? [...it.pos.map(p=>p.no).filter(Boolean), it.poText].filter(Boolean).join(' ') : String(it[f]||'');
 
+function rqgRowHtml(kind, it, i, ed, E){
+    const [, cls] = RQ_ST[it.status] || ['', ''];
+    return `<tr data-id="${rqEsc(it.id)}" class="${rqLate(it) ? 'rq-late' : ''}${RQG.flash===it.id ? ' rqg-flash' : ''}${E && E.it.id===it.id ? ' rq-editing' : ''}">
+      <td class="rqg-c-line" title="${it.line ? 'سطر '+it.line+' في '+rqEsc(it.src||'الشيت') : 'اتضاف في البرنامج'}">${i+1}</td>
+      ${RQG_EF.map(f=>`<td class="rqg-c-${f}" data-f="${f}">${rqgCell(it, f)}</td>`).join('')}
+      <td class="rqg-c-status"><select class="rq-st ${cls}" data-id="${rqEsc(it.id)}"${ed?'':' disabled'}>${RQ_ST_ORDER.map(s=>`<option value="${s}"${it.status===s?' selected':''}>${RQ_ST[s][0]}</option>`).join('')}${it.statusAuto===false ? '<option value="auto">↺ رجّعها تلقائي</option>' : ''}</select>${it.statusAuto===false ? '<div class="rq-age" title="الحالة دي متغيرة باليد">باليد</div>' : ''}</td>
+      <td class="rqg-c-act"><button type="button" class="btn ghost rqg-edit" data-id="${rqEsc(it.id)}" title="عدّل السطر ده"${ed?'':' disabled'}>✏️</button><button type="button" class="btn ghost rq-ed" data-id="${rqEsc(it.id)}" title="النموذج المفصّل: ملفات PDF وأكتر من PO"${ed?'':' disabled'}>📎</button><button type="button" class="btn ghost rq-del" data-id="${rqEsc(it.id)}" title="مسح"${ed?'':' disabled'}>🗑</button></td></tr>`; }
 rqRender = function(kind){
   const P = rqPanel(kind); if(!P || !RQ) return;
   const K = RQ_KINDS[kind], U = RQ_UI[kind], all = rqItems(kind), ed = rqCanEdit(), E = RQ_EDIT[kind], I = RQ_IMP[kind];
@@ -31484,17 +31513,19 @@ rqRender = function(kind){
       <details class="rqg-set"><summary class="btn ghost rqg-b">⚙️</summary><div class="rqg-setin">
         <div class="field"><label>نبّهني لو الطلب عدّى عليه (يوم) من غير PO</label><div class="row" style="gap:6px;"><input type="number" id="rqDays-${kind}" min="1" max="365" step="1" value="${RQ.set.days}" style="width:90px;" dir="ltr"><button type="button" class="btn" id="rqDaysSave-${kind}"${ed?'':' disabled'}>💾 حفظ</button></div></div>
         <p class="hint">التنبيه للطلبات اللي حالتها «تحت المراجعة والاعتماد» ومفيهاش PO، هنا وفي الرئيسية. الرقم ده واحد للصفحتين.</p>
+        <button type="button" class="btn ghost" id="rqgWReset-${kind}" style="margin-bottom:8px;">↔ رجّع عرض الأعمدة زي ما كان</button><br>
         <button type="button" class="btn danger" id="rqClear-${kind}"${ed && all.length?'':' disabled'}>🗑 مسح كل ${K.title}</button>
       </div></details>
     </div>
     <div class="rqg-flt">
       <input type="text" id="rqQ-${kind}" placeholder="🔎 دوّر بأي حاجة: رقم الطلب، الـ PO، الوصف، الملاحظات…" value="${rqEsc(U.q)}">
       <select id="rqgF-${kind}" class="viewer-ok">${fOpt('all', 'كل الحالات', c.all)}${fOpt('late', `عدّى ${RQ.set.days} يوم من غير PO`, c.late)}${fOpt('nopo', 'من غير PO', c.nopo)}${RQ_ST_ORDER.map(s=>fOpt(s, RQ_ST[s][0], c[s])).join('')}${fOpt('nopdf', 'ناقصه PDF', c.nopdf)}</select>
+      ${kind==='mat' ? `<select id="rqgPt-${kind}" class="viewer-ok"><option value="">نوع الطلب: الكل</option>${RQ_PTYPES.map(t=>`<option value="${t}"${U.pt===t?' selected':''}>${t}</option>`).join('')}<option value="none"${U.pt==='none'?' selected':''}>1200 لسه من غير نوع</option></select>` : ''}
       <select id="rqParty-${kind}" class="viewer-ok"><option value="">${K.party}: الكل</option>${parties.map(([k, v])=>`<option value="${rqEsc(k)}"${U.party===k?' selected':''}>${rqEsc(v)}</option>`).join('')}</select>
       <select id="rqCreator-${kind}" class="viewer-ok"><option value="">منشئ الطلب: الكل</option>${creators.map(([k, v])=>`<option value="${rqEsc(k)}"${U.creator===k?' selected':''}>${rqEsc(v)}</option>`).join('')}</select>
       <label class="rq-dt">من <input type="date" id="rqFrom-${kind}" class="viewer-ok" value="${rqEsc(U.from)}"></label>
       <label class="rq-dt">لحد <input type="date" id="rqTo-${kind}" class="viewer-ok" value="${rqEsc(U.to)}"></label>
-      ${U.f!=='all' || U.q || U.party || U.creator || U.from || U.to ? `<button type="button" class="btn ghost viewer-ok" id="rqgReset-${kind}">✕ شيل الفلتر</button>` : ''}
+      ${U.f!=='all' || U.q || U.party || U.creator || U.from || U.to || U.pt ? `<button type="button" class="btn ghost viewer-ok" id="rqgReset-${kind}">✕ شيل الفلتر</button>` : ''}
       <span class="rqg-cnt">ظاهر <b>${shown.length}</b> من ${all.length}${c.late ? ` · <a href="#" id="rqgLate-${kind}" class="rqg-late">${c.late} متأخر</a>` : ''}</span>
     </div>
     <div class="status-line" id="rqStatus-${kind}"></div>
@@ -31503,11 +31534,12 @@ rqRender = function(kind){
   ${I ? rqImpHtml(kind) : ''}
   ${RQ_BULK[kind] ? rqBulkHtml(kind) : ''}
   ${E ? rqFormHtml(kind) : ''}
-  <div class="card rqg-card"><div class="rqg-wrap"><table class="rqg"><thead>
-    <tr>${RQG_COLS(kind).map(([f, l])=>`<th data-s="${f}" class="rqg-c-${f}${S.k===f ? ' on' : ''}" title="رتّب">${l}${S.k===f ? (S.d<0 ? ' ▼' : ' ▲') : ''}</th>`).join('')}<th class="rqg-c-act"></th></tr>
+  <div class="card rqg-card"><div class="rqg-wrap"><table class="rqg"><colgroup>${rqgWidths(kind).map((w, i)=>`<col data-i="${i}" style="width:${w}%">`).join('')}</colgroup><thead>
+    <tr>${RQG_COLS(kind).map(([f, l], i)=>`<th data-s="${f}" class="rqg-c-${f}${S.k===f ? ' on' : ''}" title="رتّب">${l}${S.k===f ? (S.d<0 ? ' ▼' : ' ▲') : ''}<span class="rqg-rz" data-i="${i}" title="اسحب عشان تضيّق أو توسّع العمود (دبل كليك = يرجع زي ما كان)"></span></th>`).join('')}<th class="rqg-c-act"></th></tr>
     ${ed ? `<tr class="rqg-new"><td class="rqg-c-line">➕</td>
       <td><input data-n="date" value="${rqEsc(rqShowDate(rqToday()))}" dir="ltr" placeholder="يوم/شهر/سنة"></td>
       <td><input data-n="pr" dir="ltr" placeholder="رقم الطلب"></td>
+      <td>${rqgTypeSel('data-n="ptype"', L.ptype||'', true)}</td>
       <td><input data-n="creator" value="${rqEsc(lastCreator)}" list="rqgDlC-${kind}"></td>
       <td><input data-n="desc" placeholder="${rqEsc(K.desc)}"></td>
       <td><input data-n="party" value="${rqEsc(L.party||'')}" list="rqgDlP-${kind}"></td>
@@ -31515,13 +31547,7 @@ rqRender = function(kind){
       <td><input data-n="notes"></td>
       <td><span class="rqg-mt">بتتحدد لوحدها</span></td>
       <td><button type="button" class="btn rqg-addb" id="rqgAdd-${kind}" title="ضيف (أو Enter)">➕ ضيف</button></td></tr>` : ''}
-  </thead><tbody>${shown.slice(0, 2000).map((it, i)=>{
-    const [, cls] = RQ_ST[it.status] || ['', ''];
-    return `<tr data-id="${rqEsc(it.id)}" class="${rqLate(it) ? 'rq-late' : ''}${RQG.flash===it.id ? ' rqg-flash' : ''}${E && E.it.id===it.id ? ' rq-editing' : ''}">
-      <td class="rqg-c-line" title="${it.line ? 'سطر '+it.line+' في '+rqEsc(it.src||'الشيت') : 'اتضاف في البرنامج'}">${i+1}</td>
-      ${['date', 'pr', 'creator', 'desc', 'party', 'po', 'notes'].map(f=>`<td class="rqg-c-${f}${ed ? ' rqg-ed' : ''}" data-f="${f}">${rqgCell(it, f)}</td>`).join('')}
-      <td class="rqg-c-status"><select class="rq-st ${cls}" data-id="${rqEsc(it.id)}"${ed?'':' disabled'}>${RQ_ST_ORDER.map(s=>`<option value="${s}"${it.status===s?' selected':''}>${RQ_ST[s][0]}</option>`).join('')}${it.statusAuto===false ? '<option value="auto">↺ رجّعها تلقائي</option>' : ''}</select>${it.statusAuto===false ? '<div class="rq-age" title="الحالة دي متغيرة باليد">باليد</div>' : ''}</td>
-      <td class="rqg-c-act"><button type="button" class="btn ghost rq-ed" data-id="${rqEsc(it.id)}" title="النموذج المفصّل: ملفات PDF وأكتر من PO"${ed?'':' disabled'}>📎</button><button type="button" class="btn ghost rq-del" data-id="${rqEsc(it.id)}" title="مسح"${ed?'':' disabled'}>🗑</button></td></tr>`; }).join('')}
+  </thead><tbody>${shown.slice(0, 2000).map((it, i)=>rqgRowHtml(kind, it, i, ed, E)).join('')}
   </tbody></table>
   ${!shown.length ? `<div class="empty">${all.length ? 'مفيش طلبات بالفلتر ده.' : (ed ? 'لسه مفيش طلبات — اكتب أول طلب في السطر اللي فوق ودوس Enter، أو استورد الشيت.' : 'لسه مفيش طلبات.')}</div>` : ''}
   ${shown.length>2000 ? `<div class="hint" style="padding:6px;">و${shown.length-2000} كمان — دوّر أو فلتر.</div>` : ''}
@@ -31536,7 +31562,7 @@ rqRender = function(kind){
   if(RQG.seeded){ RQG.seeded = false; eqStatus('rqStatus-'+kind, `✓ نزلت بيانات الشيتين بتاعتك: ${rqItems('mat').length} طلب مهمات و${rqItems('eq').length} طلب عمالة فنية ومعدات.`, 'ok'); }
   if(RQG.flash){ const tr = P.querySelector(`tr[data-id="${CSS.escape(RQG.flash)}"]`), id = RQG.flash; RQG.flash = null;
     if(tr){ try{ tr.scrollIntoView({block:'center'}); }catch(e){} setTimeout(()=>{ const t = document.querySelector(`tr[data-id="${CSS.escape(id)}"]`); if(t) t.classList.remove('rqg-flash'); }, 4000); } }
-  rqgReopen(kind);
+  rqgEditRestore(kind);
 };
 
 /* ---------- a new line ---------- */
@@ -31551,7 +31577,7 @@ async function rqgAdd(kind){
   await rqLoad();
   const to = kind==='mat' && pr && rqPrType(pr) && rqPageOf(pr)==='eq' ? 'eq' : kind;
   const p = rqPoCell(v.po);
-  const it = {id:rqId(), kind:to, date, dateRaw:'', pr, creator:v.creator, desc:v.desc, party:v.party, pos:p.nos.map(no=>({no})), poText:p.rest, notes:v.notes, statusAuto:true,
+  const it = {id:rqId(), kind:to, date, dateRaw:'', pr, ptype:rqIs1200(pr) && RQ_PTYPES.includes(v.ptype) ? v.ptype : '', creator:v.creator, desc:v.desc, party:v.party, pos:p.nos.map(no=>({no})), poText:p.rest, notes:v.notes, statusAuto:true,
     at:new Date().toISOString(), by:rqMe(), src:''};
   it.status = rqAutoStatus(it);
   const dup = rqDupOf(it);
@@ -31559,9 +31585,9 @@ async function rqgAdd(kind){
   RQ.items.push(it);
   const ok = await rqSave();
   if(ok===false){ RQ.items = RQ.items.filter(x=>x!==it); eqStatus(st, 'الحفظ فشل — متسجلش حاجة.', 'err'); return; }
-  RQG.last[kind] = {creator:v.creator, party:v.party};
+  RQG.last[kind] = {creator:v.creator, party:v.party, ptype:v.ptype||''};
   if(to===kind){
-    Object.assign(RQ_UI[kind], {f:'all', q:'', party:'', creator:'', from:'', to:''});   // so the new line can't hide behind a filter
+    Object.assign(RQ_UI[kind], {f:'all', q:'', party:'', creator:'', from:'', to:'', pt:''});   // so the new line can't hide behind a filter
     RQG.flash = it.id;
   }
   rqRender(kind);
@@ -31641,18 +31667,18 @@ function rqgBind(kind){
   const P = rqPanel(kind), U = RQ_UI[kind]; if(!P) return;
   const $ = s=>P.querySelector(s);
   const fsel = $('#rqgF-'+kind); if(fsel) fsel.addEventListener('change', ()=>{ U.f = fsel.value; rqRender(kind); });
-  const rs = $('#rqgReset-'+kind); if(rs) rs.addEventListener('click', ()=>{ Object.assign(U, {f:'all', q:'', party:'', creator:'', from:'', to:''}); rqRender(kind); });
+  const rs = $('#rqgReset-'+kind); if(rs) rs.addEventListener('click', ()=>{ Object.assign(U, {f:'all', q:'', party:'', creator:'', from:'', to:'', pt:''}); rqRender(kind); });
   const lt = $('#rqgLate-'+kind); if(lt) lt.addEventListener('click', e=>{ e.preventDefault(); U.f = 'late'; rqRender(kind); });
   P.querySelectorAll('.rqg thead th[data-s]').forEach(th=>th.addEventListener('click', ()=>{ const S = RQG.sort[kind], k = th.dataset.s;
     if(S.k===k) S.d = -S.d; else { S.k = k; S.d = k==='date' ? -1 : 1; } rqRender(kind); }));
   const add = $('#rqgAdd-'+kind); if(add) add.addEventListener('click', ()=>rqgAdd(kind));
   P.querySelectorAll('.rqg-new [data-n]').forEach(i=>i.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); rqgAdd(kind); } }));
-  P.querySelectorAll('.rqg tbody td.rqg-ed').forEach(td=>td.addEventListener('mousedown', e=>{
-    if(e.button || e.target.closest('button,a,select,.rq-pdf,.rqg-in')) return;
-    e.preventDefault();
-    const open = P.querySelector('.rqg-in');
-    if(open){ const tr = td.closest('tr[data-id]'); RQG.reopen = {kind, id:tr.dataset.id, f:td.dataset.f, dir:0}; open.blur(); return; }   // the open one saves first
-    rqgOpen(kind, td); }));
+  P.querySelectorAll('.rqg tbody tr[data-id]').forEach(tr=>{ tr.dataset.bound = '1'; rqgBindRow(kind, tr); });
+  const pt = $('#rqgPt-'+kind); if(pt) pt.addEventListener('change', ()=>{ U.pt = pt.value; rqRender(kind); });
+  const wr = $('#rqgWReset-'+kind); if(wr) wr.addEventListener('click', ()=>{ UI_PREF.set('rqgw-'+kind, ''); rqRender(kind); });
+  rqgResizeBind(kind);
+  const nprI = P.querySelector('.rqg-new [data-n="pr"]'), nptI = P.querySelector('.rqg-new [data-n="ptype"]');
+  if(nprI && nptI){ const t = ()=>{ nptI.disabled = !rqIs1200(rqNo(nprI.value)); }; nprI.addEventListener('input', t); t(); }
   const seed = async mode=>{ if(RQG.busy) return; RQG.busy = true; try{
       if(mode==='replace' && !confirm(`هتحط ${RQ_SEED.length} سطر من الشيتين مكان الطلبات اللي جاية من استيراد قبل كده.\nملفات الـ PDF المربوطة بنفس الطلب ونفس الوصف هتفضل معاه، واللي ضفته بإيدك ومش في الشيت هيفضل.\nتكمّل؟`)) return;
       await rqLoad(); const n0 = RQ.items.length, ok = await rqgSeedApply(mode); RQG.ask = false;
@@ -31664,6 +31690,184 @@ function rqgBind(kind){
   const sr = $('#rqgSeedR'), sa = $('#rqgSeedA'), sn = $('#rqgSeedN');
   if(sr) sr.addEventListener('click', ()=>seed('replace')); if(sa) sa.addEventListener('click', ()=>seed('add')); if(sn) sn.addEventListener('click', ()=>seed('keep'));
 }
+
+/* =====================================================================
+   1.2.28 — المستخدم (16 ديسمبر 2026): «في تعليق في الادخال في بعد الوقت والتبديل من خانة للتانية خلي في زرار افتح منه
+   … واقفلها» و«خلي الخانات … ينفع اضيقها واوسعها زي الاكسيل» و«خلي التكبير والتصغير لما يكون في مساحة تشتغلها عشان
+   مفضلش رايح يمين وشمال» و«خليني احدد انا نوع الطلب لو هو 1200 … اسمها تشهيلات … وتختلف اختلاف تام عن طلبات المهمات».
+     • ✏️ في كل سطر: بيفتح السطر كله للتعديل، ✓ حفظ (أو Enter) و✖ اقفل (أو Esc)، Tab بينقل بين خاناته
+     • الحفظ بيحدّث السطر ده بس (من غير ما الجدول كله يترسم تاني) = مفيش تعليق
+     • الجدول على قد عرض الشاشة في أي تكبير، والكلام بينزل سطر؛ اسحب حرف العنوان عشان تضيّق أو توسّع العمود
+     • عمود «نوع الطلب»: الـ1200 إنت اللي بتختار مهمات أو تشهيلات، والباقي من أول الرقم (معدات، عمالة فنية، …)
+   ===================================================================== */
+const RQ_PTYPES = ['مهمات', 'تشهيلات'];
+const rqIs1200 = pr=>String(pr||'').replace(/\D/g, '').startsWith('1200');
+function rqTName(it){
+  const t = rqPrType(it && it.pr); if(!t) return '';
+  if(t.p==='1200') return it.ptype && RQ_PTYPES.includes(it.ptype) ? 'طلب '+it.ptype : '';
+  return t.name;
+}
+// a PO that doesn't fit: مهمات → توريد أو تحويل، تشهيلات → إسناد
+{
+  const _pf = rqPoFits;
+  rqPoFits = function(pr, no, it){ const o = _pf.apply(this, arguments);
+    if(it && rqIs1200(pr) && it.ptype){ const b = rqPoType(no); if(!b) return true; return it.ptype==='مهمات' ? ['51','71'].includes(b.p) : ['53'].includes(b.p); }
+    return o; };
+}
+function rqgTypeSel(attr, cur, off){
+  return `<select ${attr} class="rqg-pt"${off ? ' disabled' : ''}><option value="">— اختار —</option>${RQ_PTYPES.map(t=>`<option value="${t}"${cur===t?' selected':''}>${t}</option>`).join('')}</select>`;
+}
+const RQG_EF = ['date', 'pr', 'ptype', 'creator', 'desc', 'party', 'po', 'notes'];
+// the type filter
+{
+  const _fl = rqFiltered;
+  rqFiltered = function(kind){ const L = _fl.apply(this, arguments), U = RQ_UI[kind] || {};
+    if(!U.pt) return L;
+    return L.filter(it=>U.pt==='none' ? rqIs1200(it.pr) && !it.ptype : rqIs1200(it.pr) && it.ptype===U.pt); };
+}
+
+/* ---------- column widths (percent of the table, so it always fits the screen) ---------- */
+const RQG_W0 = [3.5, 7.5, 9, 6.5, 8, 21, 9, 10, 12, 9, 4.5];
+function rqgWidths(kind){
+  let w = null; try{ w = JSON.parse(UI_PREF.get('rqgw-'+kind, '') || 'null'); }catch(e){}
+  if(!Array.isArray(w) || w.length!==RQG_W0.length || w.some(x=>!(x>0))) w = RQG_W0.slice();
+  const t = w.reduce((a, b)=>a+b, 0); return w.map(x=>Math.round(x*10000/t)/100);
+}
+function rqgResizeBind(kind){
+  const P = rqPanel(kind), tb = P && P.querySelector('table.rqg'); if(!tb) return;
+  const cols = [...tb.querySelectorAll('colgroup col')];
+  tb.querySelectorAll('.rqg-rz').forEach(h=>{
+    h.addEventListener('click', e=>e.stopPropagation());
+    h.addEventListener('dblclick', e=>{ e.stopPropagation(); const w = rqgWidths(kind), i = +h.dataset.i; w[i] = RQG_W0[i]; UI_PREF.set('rqgw-'+kind, JSON.stringify(w)); rqRender(kind); });
+    h.addEventListener('pointerdown', e=>{
+      if(e.button) return; e.preventDefault(); e.stopPropagation();
+      const i = +h.dataset.i, j = i+1, W = tb.getBoundingClientRect().width || 1;
+      const w = rqgWidths(kind), a0 = w[i], b0 = w[j], x0 = e.clientX, rtl = getComputedStyle(tb).direction==='rtl';
+      const min = 3, mv = ev=>{ const d = ((rtl ? x0-ev.clientX : ev.clientX-x0) / W) * 100;
+        const a = Math.max(min, Math.min(a0+b0-min, a0+d)); w[i] = a; w[j] = a0+b0-a;
+        cols[i].style.width = w[i]+'%'; cols[j].style.width = w[j]+'%'; };
+      const up = ()=>{ document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.body.classList.remove('rqg-rzing');
+        UI_PREF.set('rqgw-'+kind, JSON.stringify(w.map(x=>Math.round(x*100)/100))); };
+      document.body.classList.add('rqg-rzing');
+      document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up);
+    });
+  });
+}
+
+/* ---------- one row: its buttons, and editing it with ✏️ ---------- */
+function rqgBindRow(kind, tr){
+  const ed = tr.querySelector('.rqg-edit'); if(ed) ed.addEventListener('click', ()=>rqgEditOpen(kind, tr.dataset.id));
+  if(tr.dataset.bound) return;    // a full redraw: rqBind already gave this row its files, 📎, 🗑 and the status
+  tr.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click', e=>{ e.preventDefault(); eqViewFile(b.dataset.view); }));
+  tr.querySelectorAll('.rq-ed').forEach(b=>b.addEventListener('click', ()=>rqOpenForm(kind, b.dataset.id)));
+  tr.querySelectorAll('.rq-del').forEach(b=>b.addEventListener('click', ()=>rqDelete(kind, b.dataset.id)));
+  tr.querySelectorAll('select.rq-st').forEach(x=>x.addEventListener('change', ()=>rqSetStatus(kind, x.dataset.id, x.value)));
+}
+// a row drawn again by itself (after a save), with its number and buttons
+function rqgRowSwap(kind, it){
+  const P = rqPanel(kind), tr = P && P.querySelector(`tr[data-id="${CSS.escape(it.id)}"]`); if(!tr) return false;
+  if(it.kind!==kind || !rqFiltered(kind).includes(it)) return false;
+  const n = +((tr.querySelector('.rqg-c-line')||{}).textContent) - 1 || 0;
+  const t = document.createElement('tbody'); t.innerHTML = rqgRowHtml(kind, it, n, rqCanEdit(), RQ_EDIT[kind]);
+  const nu = t.firstElementChild; if(!nu) return false;
+  tr.replaceWith(nu); rqgBindRow(kind, nu);
+  return true;
+}
+function rqgEditVals(tr){ const v = {}; tr.querySelectorAll('[data-e]').forEach(x=>v[x.dataset.e] = x.value); return v; }
+async function rqgEditOpen(kind, id, vals){
+  if(!rqCanEdit()) return;
+  const P = rqPanel(kind); if(!P) return;
+  const cur = RQG.editing;
+  if(cur && cur.kind===kind && cur.id===id) return;
+  if(cur){ const ok = await rqgEditSave(cur.kind, cur.id, true); if(ok===false) return; }
+  const tr = P.querySelector(`tr[data-id="${CSS.escape(id)}"]`), it = RQ.items.find(x=>x.id===id); if(!tr || !it) return;
+  RQG.editing = {kind, id};
+  const v = vals || {date:rqgEditVal(it, 'date'), pr:it.pr||'', ptype:it.ptype||'', creator:it.creator||'', desc:it.desc||'', party:it.party||'', po:rqgEditVal(it, 'po'), notes:it.notes||''};
+  const inp = (f, extra)=>`<input class="rqg-in" data-e="${f}" value="${rqEsc(v[f])}"${extra||''}>`;
+  const area = f=>`<textarea class="rqg-in" data-e="${f}" rows="${Math.min(6, Math.max(2, Math.ceil(String(v[f]).length/30)))}">${rqEsc(v[f])}</textarea>`;
+  const H = {date:inp('date', ' dir="ltr" placeholder="يوم/شهر/سنة"'), pr:inp('pr', ' dir="ltr"'), ptype:rqgTypeSel('data-e="ptype"', v.ptype, !rqIs1200(rqNo(v.pr))),
+    creator:inp('creator', ` list="rqgDlC-${kind}"`), desc:area('desc'), party:inp('party', ` list="rqgDlP-${kind}"`), po:inp('po', ' dir="ltr" placeholder="PO (أكتر من واحد: بينهم مسافة)"'), notes:area('notes')};
+  tr.classList.add('rqg-on');
+  RQG_EF.forEach(f=>{ const td = tr.querySelector(`td[data-f="${f}"]`); if(td) td.innerHTML = H[f]; });
+  const act = tr.querySelector('.rqg-c-act'); if(act){ act.dataset.was = act.innerHTML;
+    act.innerHTML = `<button type="button" class="btn rqg-sv" title="احفظ (Enter)">✓ حفظ</button><button type="button" class="btn ghost rqg-cx" title="اقفل من غير حفظ (Esc)">✖</button>`;
+    act.querySelector('.rqg-sv').addEventListener('click', ()=>rqgEditSave(kind, id));
+    act.querySelector('.rqg-cx').addEventListener('click', ()=>rqgEditClose(kind, id)); }
+  const prI = tr.querySelector('[data-e="pr"]'), ptI = tr.querySelector('[data-e="ptype"]');
+  if(prI && ptI) prI.addEventListener('input', ()=>{ ptI.disabled = !rqIs1200(rqNo(prI.value)); });
+  tr.querySelectorAll('[data-e]').forEach(x=>x.addEventListener('keydown', e=>{
+    if(e.key==='Escape'){ e.preventDefault(); rqgEditClose(kind, id); }
+    else if(e.key==='Enter' && !(x.tagName==='TEXTAREA' && e.shiftKey)){ e.preventDefault(); rqgEditSave(kind, id); }
+  }));
+  const f0 = tr.querySelector('[data-e="desc"]') || tr.querySelector('[data-e]'); if(f0 && !vals){ f0.focus(); try{ f0.setSelectionRange(f0.value.length, f0.value.length); }catch(e){} }
+}
+function rqgEditClose(kind, id){
+  RQG.editing = null;
+  const it = RQ.items.find(x=>x.id===id);
+  if(!it || !rqgRowSwap(kind, it)) rqRender(kind);
+}
+// → false when it couldn't save (the row stays open)
+async function rqgEditSave(kind, id, quiet){
+  const st = 'rqStatus-'+kind, P = rqPanel(kind), tr = P && P.querySelector(`tr[data-id="${CSS.escape(id)}"]`);
+  if(!tr || !rqCanEdit()){ RQG.editing = null; return; }
+  const v = rqgEditVals(tr); Object.keys(v).forEach(k=>{ v[k] = k==='desc' || k==='notes' ? String(v[k]).trim() : String(v[k]).replace(/\s+/g, ' ').trim(); });
+  const it0 = RQ.items.find(x=>x.id===id); if(!it0){ RQG.editing = null; rqRender(kind); return; }
+  // nothing changed → just close
+  const was = {date:rqgEditVal(it0, 'date'), pr:it0.pr||'', ptype:it0.ptype||'', creator:it0.creator||'', desc:String(it0.desc||'').trim(), party:it0.party||'', po:rqgEditVal(it0, 'po'), notes:String(it0.notes||'').trim()};
+  if(Object.keys(v).every(k=>v[k]===was[k])){ rqgEditClose(kind, id); return true; }
+  const date = rqDate(v.date);
+  if(v.date && !date){ eqStatus(st, `التاريخ «${v.date}» مش مفهوم — اكتبه يوم/شهر/سنة، زي ${rqShowDate(rqToday())}.`, 'err'); const x = tr.querySelector('[data-e="date"]'); if(x) x.focus(); return false; }
+  const pr = rqNo(v.pr);
+  if(!pr && !v.desc){ eqStatus(st, 'لازم رقم الطلب أو الطلب نفسه.', 'err'); return false; }
+  await rqLoad(); const it = RQ.items.find(x=>x.id===id); if(!it){ RQG.editing = null; rqRender(kind); return; }
+  let move = false;
+  if(pr && pr!==it.pr && kind==='mat' && rqPageOf(pr)==='eq' && rqPageOf(it.pr)!=='eq')
+    move = confirm(`الرقم ${pr} بيبدأ بـ ${pr.slice(0, 2)==='18' ? '18 (معدات)' : '2200 (عمالة فنية)'}.\nتنقل الطلب لصفحة «${RQ_KINDS.eq.title}»؟ (Cancel = يفضل هنا)`);
+  const p = rqPoCell(v.po), old = new Map((it.pos||[]).filter(x=>x.no).map(x=>[rqNo(x.no), x]));
+  const drop = (it.pos||[]).filter(x=>x.no && x.fileId && !p.nos.map(rqNo).includes(rqNo(x.no))).map(x=>x.fileId);
+  if(drop.length && !confirm('رقم الـ PO اللي اتشال ليه ملف PDF مربوط بيه — هيتمسح الملف معاه. تكمّل؟')) return false;
+  it.date = date; it.dateRaw = ''; it.pr = pr; it.ptype = rqIs1200(pr) && RQ_PTYPES.includes(v.ptype) ? v.ptype : '';
+  it.creator = v.creator; it.desc = v.desc; it.party = v.party; it.notes = v.notes;
+  it.pos = p.nos.map(no=>old.get(rqNo(no)) || {no}).concat((it.pos||[]).filter(x=>!x.no && x.fileId)); it.poText = p.rest;
+  if(move) it.kind = 'eq';
+  if(it.statusAuto!==false) it.status = rqAutoStatus(it);
+  it.upd = new Date().toISOString(); it.updBy = rqMe();
+  const ok = await rqSave();
+  if(ok===false){ eqStatus(st, 'الحفظ فشل — متسجلش حاجة.', 'err'); await rqLoad(); return false; }
+  if(drop.length) await rqDropFiles(drop);
+  RQG.editing = null;
+  if(!rqgRowSwap(kind, it)) rqRender(kind);
+  if(!quiet) eqStatus(st, move ? `✓ الطلب ${it.pr} اتنقل لصفحة «${RQ_KINDS.eq.title}».` : `✓ اتحفظ ${it.pr || ''}`.trim(), 'ok');
+  setTimeout(rqHomeRefresh, 0);
+  return true;
+}
+// a full redraw (a filter, a sort…) keeps the open row open with what was typed in it
+{
+  const _r = rqRender;
+  rqRender = function(kind){
+    const E = RQG.editing; let vals = null;
+    if(E && E.kind===kind){ const P = rqPanel(kind), tr = P && P.querySelector(`tr[data-id="${CSS.escape(E.id)}"].rqg-on`); if(tr) vals = rqgEditVals(tr); }
+    RQG._keep = vals && {id:E.id, vals};
+    return _r.apply(this, arguments);
+  };
+}
+function rqgEditRestore(kind){
+  const K = RQG._keep; RQG._keep = null;
+  const E = RQG.editing; if(!E || E.kind!==kind) return;
+  RQG.editing = null;
+  if(K && K.id===E.id && RQ.items.some(x=>x.id===E.id)) rqgEditOpen(kind, E.id, K.vals);
+}
+// the status: only its row changes
+rqSetStatus = async function(kind, id, v){
+  if(!rqCanEdit()) return;
+  await rqLoad(); const it = RQ.items.find(x=>x.id===id); if(!it) return;
+  if(v==='auto'){ it.statusAuto = true; it.status = rqAutoStatus(it); }
+  else { it.status = v; it.statusAuto = false; }
+  it.upd = new Date().toISOString(); it.updBy = rqMe();
+  const ok = await rqSave(); if(ok===false){ eqStatus('rqStatus-'+kind, 'الحفظ فشل — متسجلش حاجة.', 'err'); rqRender(kind); return; }
+  if(!rqgRowSwap(kind, it)) rqRender(kind);
+  setTimeout(rqHomeRefresh, 0);
+};
 
 </script>
 <style id="pun88css">
