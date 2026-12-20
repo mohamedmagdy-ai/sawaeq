@@ -34296,7 +34296,7 @@ function paFitW(){
 </style>
 
 <script id="tsb48js">
-/* ============ 1.2.43 — مسطرة التقليب يمين وشمال فوق الجدول ============
+/* ============ 1.2.42 — مسطرة التقليب يمين وشمال فوق الجدول ============
    المستخدم: «المسطرة اللي بتقلب يمين وشمال … ليه حاططهالي تحت؟ لازم انزل بالصفحة عشان تظهر … خليها فوق في جميع الجداول».
    أي جدول جوه مربع بيتقلب يمين وشمال (أعرض من الشاشة): المسطرة بتبقى فوق الجدول على طول، واللي تحت بتختفي.
    التقليب بالماوس/التاتش باد/الكيبورد زي ما هو. مش بتتطبع، ومش على الموبايل (التقليب هناك بالصباع). */
@@ -34364,5 +34364,144 @@ function tsbScan(){
   @media print{ .tsb{display:none !important;} }
 </style>
 
+<script id="nav49js">
+/* ============ 1.2.44 — أيقونات كل الأنظمة في القائمة الجانبية ============
+   أيقونات صرف المهمات والأرشيف والمستخلصات والطلبات كانت بتتعرّف بعد ما القائمة اترسمت، فالعناوين بتاعتها كانت من غير أيقونة
+   (ولما القائمة تتطوي ماكانش بيبان غير السواقين والمعدات). دلوقتي كل نظام عنوانه بأيقونته — مفتوحة أو مطوية، على الكمبيوتر والموبايل. */
+function navGroupIcons(){
+  document.querySelectorAll('nav.tabs .nav-group[data-sys]').forEach(g=>{
+    if(g.querySelector('svg.ui-ico')) return;
+    const ic = uiIcon('sys-'+g.dataset.sys); if(!ic) return;
+    g.insertAdjacentHTML('afterbegin', ic);
+    const sp = g.querySelector('span'); if(sp && !g.title) g.title = sp.textContent.trim();
+  });
+}
+try{ navGroupIcons(); }catch(e){ console.warn(e); }
+document.addEventListener('DOMContentLoaded', ()=>{ try{ navGroupIcons(); }catch(e){} });
+window.addEventListener('load', ()=>{ try{ navGroupIcons(); }catch(e){} });
+</script>
+<script id="act50js">
+/* ============ 1.2.44 — «النشاط والمتصلين» على شبكة المكتب ============
+   الصفحة كانت معمولة للنسخة الأونلاين بس، فعلى أجهزة المكتب كانت فاضية لكل الناس (مش صلاحيات).
+   دلوقتي على شبكة المكتب: «المتصلين دلوقتي» = كل جهاز من أجهزة المكتب ومين فاتح عليه البرنامج دلوقتي، و«سجل التعديلات» = مين حفظ إيه
+   وإمتى ومن أنهي جهاز — من الجهاز الرئيسي (بيتسجل هناك مع كل حفظ). نفس الصفحة لكل اللي ليهم الصفحة دي. */
+const ACT = {rows:[], devs:[], main:null, timer:null, err:'', at:0};
+const ACT_SKIP = /^(__|dc-cloud-stat$|mob-|sv33-)/;
+async function actFetch(){
+  if(!window.officeAPI || !window.officeAPI.activity) return false;
+  let r;
+  try{ r = await window.officeAPI.activity(currentUser ? currentUser.username : ''); }catch(e){ r = {err:String(e && e.message || e)}; }
+  if(!r || r.err || r.offline){
+    ACT.err = r && r.offline ? 'الجهاز الرئيسي مش باين دلوقتي — بيظهر أول ما يرجع.' : (r && r.err==='unknown-op' ? 'الجهاز الرئيسي محتاج يتحدّث لآخر نسخة عشان النشاط يظهر هنا.' : 'مقدرناش نجيب النشاط من الجهاز الرئيسي دلوقتي.');
+    return true;
+  }
+  ACT.err = ''; ACT.at = Date.now();
+  ACT.main = r.main || null; ACT.devs = Array.isArray(r.devices) ? r.devices : [];
+  // الحفظ المتكرر لنفس الجزء من نفس الشخص خلال 3 دقايق = سطر واحد
+  const rows = [];
+  (r.log||[]).filter(e=>e && e.key && !ACT_SKIP.test(e.key)).sort((a,b)=>(b.seq||0)-(a.seq||0)).forEach(e=>{
+    const last = rows[rows.length-1];
+    if(last && last.key===e.key && last.by===e.by && last.dev===e.dev && e.at && last.at0 && last.at0 - e.at < 180000){ last.n++; last.at0 = e.at; return; }
+    rows.push({key:e.key, by:e.by||'', dev:e.dev||'', at:e.at||0, at0:e.at||0, n:1, del:!!e.del});
+  });
+  ACT.rows = rows.slice(0, 200);
+  return true;
+}
+function actRenderPresence(){
+  const box = document.getElementById('extOnlineList'); if(!box) return;
+  if(ACT.err && !ACT.at){ box.innerHTML = `<div class="empty">${escapeHtml(ACT.err)}</div>`; return; }
+  const me = currentUser ? currentUser.username : '';
+  const list = [];
+  if(ACT.main) list.push({name:(ACT.main.name||'الجهاز الرئيسي')+' (الرئيسي)', user:ACT.main.user||'', online:!!ACT.main.user, seen:ACT.main.at||0});
+  ACT.devs.forEach(d=>list.push({name:d.name||'جهاز', user:d.user||'', online:!!d.online, seen:d.seen||0}));
+  list.sort((a,b)=>(b.online-a.online) || (b.seen-a.seen));
+  box.innerHTML = (ACT.err ? `<div class="hint" style="margin:0 0 8px;color:var(--danger,#B3261E);">${escapeHtml(ACT.err)}</div>` : '') + `<div class="ext-users">${list.map(d=>`
+    <div class="ext-user${d.online?' on':''}"><span class="ext-av big${d.online?'':' off'}">${escapeHtml((d.user||d.name||'؟').slice(0,1))}</span>
+      <div><b>${escapeHtml(d.online && d.user ? d.user : (d.user||'—'))}</b>${d.online && d.user===me ? ' <span class="ext-sub">(إنت)</span>' : ''}
+        <div class="ext-sub">${escapeHtml(d.name)}${!d.online && d.seen ? ' · آخر ظهور '+escapeHtml(extTimeAgo(d.seen)) : ''}</div></div>
+      <span class="ext-state">${d.online ? 'متصل' : 'مش متصل'}</span></div>`).join('')}</div>`;
+  const pill = document.getElementById('extOnlinePill');
+  if(pill){
+    const on = list.filter(d=>d.online && d.user), others = on.filter(d=>d.user!==me);
+    pill.style.display = on.length ? '' : 'none';
+    pill.innerHTML = `<span class="ext-live"></span>${on.length} متصل${others.length?` <span class="ext-names">· ${others.slice(0,2).map(d=>escapeHtml(d.user)).join('، ')}${others.length>2?'…':''}</span>`:''}`;
+    pill.title = on.map(d=>`${d.user} — ${d.name}`).join('\n');
+  }
+}
+function actDrawLog(){
+  const box = document.getElementById('extLogList'), sel = document.getElementById('extLogWho'); if(!box) return;
+  if(sel){ const cur = sel.value, names = [...new Set(ACT.rows.map(r=>r.by).filter(Boolean))]; sel.innerHTML = '<option value="">الكل</option>' + names.map(n=>`<option${n===cur?' selected':''}>${escapeHtml(n)}</option>`).join(''); }
+  const who = sel ? sel.value : '';
+  const rows = ACT.rows.filter(r=>!who || r.by===who);
+  if(!rows.length){ box.innerHTML = `<div class="empty">${ACT.err && !ACT.at ? escapeHtml(ACT.err) : 'لسه مفيش تعديلات متسجلة.'}</div>`; return; }
+  let lastDay = '', html = '';
+  rows.forEach(r=>{
+    const day = r.at ? extDay(r.at) : 'قبل التحديث ده (من غير وقت)';
+    if(day!==lastDay){ html += `<div class="ext-day">${day}</div>`; lastDay = day; }
+    const what = r.del ? ('مسح ' + (FB_KEY_NAMES[r.key]||r.key)) : (EXT_KEY_VERB[r.key] || ('عدّل ' + (FB_KEY_NAMES[r.key]||r.key)));
+    html += `<div class="ext-log"><span class="ext-time mono">${r.at ? extClock(r.at) : '—'}</span><span class="ext-av">${escapeHtml((r.by||'؟').slice(0,1))}</span><div><b>${escapeHtml(r.by||'—')}</b> ${escapeHtml(what)}${r.n>1?` <span class="ext-sub">(${r.n} مرات)</span>`:''}<div class="ext-sub">${escapeHtml(r.dev || (ACT.main && ACT.main.name) || 'الجهاز الرئيسي')}</div></div></div>`;
+  });
+  box.innerHTML = html;
+}
+{
+  const _ra = extRenderActivity;
+  extRenderActivity = function(){
+    if(!window.officeAPI || !window.officeAPI.activity || extOnline()) return _ra.apply(this, arguments);
+    const p = document.getElementById('panel-activity'); if(!p) return;
+    p.innerHTML = `
+      <div class="card"><h2 style="display:flex;align-items:center;gap:8px;">${uiIcon('online')} المتصلين دلوقتي</h2>
+        <p class="hint">أجهزة المكتب ومين فاتح البرنامج عليها دلوقتي.</p>
+        <div id="extOnlineList"><div class="empty">ثانية…</div></div></div>
+      <div class="card"><h2 style="display:flex;align-items:center;gap:8px;">${uiIcon('activity')} سجل التعديلات</h2>
+        <p class="hint">مين حفظ إيه وإمتى ومن أنهي جهاز (من كل أجهزة المكتب). الحفظ المتكرر لنفس الجزء خلال 3 دقايق بيتحسب سطر واحد.</p>
+        <div class="row" style="margin-bottom:10px;"><div class="field"><label>الشخص</label><select id="extLogWho" class="viewer-ok"><option value="">الكل</option></select></div></div>
+        <div id="extLogList"><div class="empty">ثانية…</div></div></div>`;
+    document.getElementById('extLogWho').addEventListener('change', actDrawLog);
+    actFetch().then(()=>{ actRenderPresence(); actDrawLog(); });
+  };
+  // كل 20 ثانية: الجهاز الرئيسي يعرف مين فاتح عليه، والصفحة (لو مفتوحة) والعداد اللي فوق يتحدثوا
+  const tick = async ()=>{
+    if(!window.officeAPI || !window.officeAPI.activity || !currentUser || (typeof extOnline==='function' && extOnline())) return;
+    await actFetch();
+    actRenderPresence();
+    const act = document.querySelector('nav.tabs .tab-btn.active');
+    if(act && act.dataset.panel==='activity') actDrawLog();
+  };
+  if(window.officeAPI && window.officeAPI.activity){ setTimeout(tick, 5000); ACT.timer = setInterval(tick, 20000); }
+}
+</script>
+
+<script id="act51js">
+/* ============ 1.2.44 — «النشاط والمتصلين» للمديرين الأساسيين بس (محمد مجدي ومحمد ناصر) ============
+   زرار الصفحة في القائمة وفي الشريط اللي فوق، وعداد «N متصل»: بيظهروا للمديرين الأساسيين بس. أي حد تاني مايقدرش يفتح الصفحة.
+   الأجهزة لسه بتقول للجهاز الرئيسي مين فاتح عليها (عشان الصفحة تبقى صح عند المديرين). */
+function actAllowed(){ try{ return !!(currentUser && currentUser.owner); }catch(e){ return false; } }
+function actSyncPerm(){
+  document.body.classList.toggle('act-owner', actAllowed());
+  if(!actAllowed()){
+    const act = document.querySelector('nav.tabs .tab-btn.active');
+    if(act && act.dataset.panel==='activity'){ const p = document.getElementById('panel-activity'); if(p) p.innerHTML = ''; try{ switchTab('dashboard'); }catch(e){} }
+  }
+}
+{
+  const _pa = permApply;
+  permApply = function(){ const r = _pa.apply(this, arguments); try{ actSyncPerm(); }catch(e){} return r; };
+  const _st = switchTab;
+  switchTab = function(name){ if(name==='activity' && !actAllowed()) name = 'dashboard'; return _st.call(this, name); };
+  const _ra = extRenderActivity;
+  extRenderActivity = function(){
+    if(!actAllowed()){ const p = document.getElementById('panel-activity'); if(p) p.innerHTML = ''; return; }
+    return _ra.apply(this, arguments);
+  };
+  const _rp = actRenderPresence;
+  actRenderPresence = function(){ if(!actAllowed()){ const pill = document.getElementById('extOnlinePill'); if(pill) pill.style.display = 'none'; return; } return _rp.apply(this, arguments); };
+  try{ actSyncPerm(); }catch(e){}
+}
+</script>
+<style id="act51css">
+  body:not(.act-owner) nav.tabs .tab-btn[data-panel="activity"],
+  body:not(.act-owner) #anActBtn,
+  body:not(.act-owner) #extOnlinePill{display:none !important;}
+</style>
 </body>
 </html>
