@@ -34295,5 +34295,74 @@ function paFitW(){
 }
 </style>
 
+<script id="tsb48js">
+/* ============ 1.2.43 — مسطرة التقليب يمين وشمال فوق الجدول ============
+   المستخدم: «المسطرة اللي بتقلب يمين وشمال … ليه حاططهالي تحت؟ لازم انزل بالصفحة عشان تظهر … خليها فوق في جميع الجداول».
+   أي جدول جوه مربع بيتقلب يمين وشمال (أعرض من الشاشة): المسطرة بتبقى فوق الجدول على طول، واللي تحت بتختفي.
+   التقليب بالماوس/التاتش باد/الكيبورد زي ما هو. مش بتتطبع، ومش على الموبايل (التقليب هناك بالصباع). */
+const TSB_SKIP = '.xp-sheet, .eq-letter, .official-form, .batch-fit-wrapper, .tsb';
+function tsbFit(w){
+  const b = w._tsb; if(!b) return;
+  const show = w.clientWidth > 0 && w.scrollWidth > w.clientWidth + 1;
+  b.style.display = show ? '' : 'none';
+  w.classList.toggle('tsb-on', show);
+  if(!show) return;
+  b.style.width = w.clientWidth + 'px';
+  b.firstChild.style.width = w.scrollWidth + 'px';
+  if(b.scrollLeft !== w.scrollLeft) b.scrollLeft = w.scrollLeft;
+}
+function tsbAttach(w){
+  const b = document.createElement('div');
+  b.className = 'tsb no-print'; b.dir = getComputedStyle(w).direction;
+  b.innerHTML = '<div></div>';
+  w.parentNode.insertBefore(b, w);
+  w._tsb = b; b._w = w;
+  b.addEventListener('scroll', ()=>{ if(Math.abs(w.scrollLeft - b.scrollLeft) > 0.5) w.scrollLeft = b.scrollLeft; }, {passive:true});
+  w.addEventListener('scroll', ()=>{ if(Math.abs(b.scrollLeft - w.scrollLeft) > 0.5) b.scrollLeft = w.scrollLeft; }, {passive:true});
+  try{ const ro = new ResizeObserver(()=>tsbFit(w)); ro.observe(w); const t = w.querySelector('table'); if(t) ro.observe(t); w._tsbRo = ro; }catch(e){}
+  tsbFit(w);
+}
+function tsbScan(){
+  if(matchMedia('(pointer:coarse)').matches) return;
+  // مسطرة الجدول اللي اتشال أو اترسم تاني
+  document.querySelectorAll('.tsb').forEach(b=>{ if(!b._w || b.nextElementSibling!==b._w || !b._w.isConnected){ if(b._w && b._w._tsbRo) try{ b._w._tsbRo.disconnect(); }catch(e){} if(b._w) b._w._tsb = null; b.remove(); } });
+  document.querySelectorAll('table').forEach(t=>{
+    if(t._tsbChk) { const w = t._tsbW; if(w && w._tsb) tsbFit(w); return; }
+    if(t.closest(TSB_SKIP)) { t._tsbChk = true; return; }
+    let w = t.parentElement;
+    for(let i=0; i<4 && w && w!==document.body; i++, w = w.parentElement){
+      const ox = getComputedStyle(w).overflowX; if(ox==='auto' || ox==='scroll') break;
+    }
+    if(!w || w===document.body || w===document.documentElement || /^(MAIN|SECTION)$/.test(w.tagName) || w.classList.contains('panel')) { t._tsbChk = true; return; }
+    const ox = getComputedStyle(w).overflowX; if(ox!=='auto' && ox!=='scroll'){ t._tsbChk = true; return; }
+    t._tsbChk = true; t._tsbW = w;
+    if(!w._tsb) tsbAttach(w);
+  });
+}
+{
+  let tm = 0;
+  const run = ()=>{ tm = 0; try{ tsbScan(); }catch(e){ console.warn(e); } };
+  new MutationObserver(()=>{ if(!tm) tm = setTimeout(run, 250); }).observe(document.body, {childList:true, subtree:true});
+  window.addEventListener('resize', ()=>{ if(!tm) tm = setTimeout(run, 250); });
+  setTimeout(run, 800);
+}
+</script>
+<style id="tsb48css">
+  .tsb{overflow-x:auto;overflow-y:hidden;height:12px;margin:0 0 2px;max-width:100%;}
+  .tsb > div{height:1px;}
+  .tsb::-webkit-scrollbar{height:12px;}
+  .tsb::-webkit-scrollbar-track{background:#EEF0F2;border-radius:6px;}
+  .tsb::-webkit-scrollbar-thumb{background:#B9BFC7;border-radius:6px;border:2px solid #EEF0F2;}
+  .tsb::-webkit-scrollbar-thumb:hover{background:#8F97A1;}
+  body.theme-dark .tsb::-webkit-scrollbar-track{background:#233436;} body.theme-dark .tsb::-webkit-scrollbar-thumb{background:#5C6E70;border-color:#233436;}
+  /* المسطرة اللي تحت الجدول بتختفي (فوقه واحدة) — التقليب فوق وتحت زي ما هو */
+  .tsb-on::-webkit-scrollbar{height:0;width:12px;}
+  .tsb-on::-webkit-scrollbar-thumb{background:#B9BFC7;border-radius:6px;border:3px solid transparent;background-clip:content-box;}
+  .tsb-on::-webkit-scrollbar-thumb:hover{background:#9AA1AA;background-clip:content-box;}
+  .tsb-on::-webkit-scrollbar-track{background:transparent;}
+  .tsb-on::-webkit-scrollbar-corner{background:transparent;}
+  @media print{ .tsb{display:none !important;} }
+</style>
+
 </body>
 </html>
