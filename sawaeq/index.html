@@ -1682,6 +1682,7 @@ body.theme-dark .ce-badge{background:rgba(46,125,79,.2);color:#9FD8B0;}
   <div class="nav-group" data-sys="eq">🏗️ <span>نظام المعدات المؤجرة</span></div>
   <button class="tab-btn" data-panel="eq-orders" data-sys="eq"><i>📑</i><span>أوامر الإسناد</span></button>
   <button class="tab-btn" data-panel="eq-invoices" data-sys="eq"><i>🧾</i><span>المستخلصات</span></button>
+  <button class="tab-btn" data-panel="eq-hasr" data-sys="eq"><i>🗓️</i><span>الحصر</span></button>
   <button class="tab-btn" data-panel="eq-contractors" data-sys="eq"><i>🏢</i><span>المقاولين</span></button>
   <button class="tab-btn" data-panel="eq-profiles" data-sys="eq"><i>📜</i><span>ملفات الشروط</span></button>
   <button class="tab-btn" data-panel="eq-awards" data-sys="eq"><i>🤝</i><span>إخطارات الترسية</span></button>
@@ -2255,6 +2256,7 @@ body.theme-dark .ce-badge{background:rgba(46,125,79,.2);color:#9FD8B0;}
   </section>
 
   <!-- ----- invoices (المستخلصات) ----- -->
+  <section class="panel" id="panel-eq-hasr"></section>
   <section class="panel" id="panel-eq-invoices">
     <div class="card no-print" id="eqInvListCard">
       <h2>المستخلصات</h2>
@@ -28369,6 +28371,25 @@ body.sys-ws #savedMonthsBar, body.sys-ws .month-box{display:none !important;}
   .ws-tbl{width:100%;border-collapse:collapse;}
   .ws-tbl th, .ws-tbl td{padding:7px 8px;border-bottom:1px solid var(--line,#e2e6ea);text-align:right;white-space:nowrap;}
   .ws-tbl tbody tr:hover{background:rgba(23,64,95,.05);}
+  .ws-flt{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 12px;}
+  .ws-flt input[type=search]{min-width:260px;flex:1;}
+  .ws-flt select{max-width:230px;}
+  .ws-flt-d{display:inline-flex;align-items:center;gap:6px;font-size:13px;}
+  .ws-flt-d input{width:110px;}
+  .ws-cnt{margin-inline-start:auto;font-size:13px;color:#5C6664;}
+  .ws-list th.ws-sort{cursor:pointer;user-select:none;}
+  .ws-list th.ws-sort.on{color:var(--navy,#17405F);}
+  .ws-list thead th{position:sticky;top:0;background:var(--sand-2,#f6f3ec);z-index:1;}
+  .ws-list td.ws-subj{max-width:220px;overflow:hidden;text-overflow:ellipsis;}
+  .ws-list th, .ws-list td{padding:6px 6px;font-size:13px;}
+  .ws-list .ws-otag{font-size:11px;}
+  .ws-list td.ws-n{color:#8A9391;}
+  .ws-list tr.ws-dup td{background:#FFF4E5;}
+  .ws-dup-tag{display:inline-block;margin-inline-start:4px;padding:0 6px;border-radius:9px;background:#FDE3C0;color:#8A4B00;font-size:11px;font-weight:700;cursor:help;}
+  .ws-dup-b{border-color:#E8A23C !important;}
+  .ws-dupbox{margin:8px 0;padding:8px 10px;border:1px solid #E8A23C;background:#FFF4E5;border-radius:8px;font-size:13px;line-height:1.9;}
+  .ws-dupbox .ws-dup-it{display:inline-flex;align-items:center;gap:6px;margin-inline-end:12px;}
+  .ws-dupbox .btn{padding:1px 10px;font-size:12px;}
   .ws-empty{padding:26px;text-align:center;color:var(--muted,#667);}
   .ws-h3{margin:4px 0 10px;font-size:16px;}
   .ws-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px 14px;}
@@ -28575,33 +28596,115 @@ function wsCalc(c){
 }
 
 /* ---------- list ---------- */
+// 1.2.46 — قائمة المستخلصات جدول: فلاتر فوق (بحث، النوع، جاري/ختامي، المقاول، نوع الأمر، من/إلى تاريخ المستند)،
+// ترتيب بالدوس على العمود، وعمودين جداد: «الموضوع» (المستخلص ده عن إيه) و«الفترة من / إلى» (بداية ونهاية الأعمال فعلياً)
+let WS_LF = {kind:'', ctr:'', ord:'', from:'', to:'', dup:false}, WS_SORT = {k:'date', d:-1};
+const wsDmyIso = s=>{ const m = String(s||'').trim().match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/); return m ? `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}` : ''; };
+// مستخلص مكرر = نفس رقم الأمر (ونفس نوعه: إسناد/توريد) ونفس جاري/ختامي ونفس رقم المستخلص
+const wsOrdNo = s=>String(s||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[\s\u200f\u200e]/g,'').replace(/^0+/,'');
+const wsDupKey = x=>{ const o = wsOrdNo(x && x.B5); return o ? [o, wsOrd(x).tag, x.kind==='ختامي' ? 'ختامي' : 'جاري', +x.no||1].join('|') : ''; };
+function wsDupMap(){ const m = new Map(); WS.forEach(x=>{ const k = wsDupKey(x); if(k){ if(!m.has(k)) m.set(k, []); m.get(k).push(x); } }); return m; }
+const wsDupsOf = (x, M)=>{ const k = wsDupKey(x); return k ? ((M||wsDupMap()).get(k)||[]).filter(y=>y!==x) : []; };
+const wsSubj = x=>String(x.subject||'').trim() || String(x.B13||'').trim();
+const WS_COLS = [
+  ['type','النوع', x=>WS_TYPES[x.type] ? WS_TYPES[x.type].name : ''],
+  ['ctr','المقاول', x=>x.B2||''],
+  ['subj','الموضوع', wsSubj],
+  ['lbl','المستخلص', x=>wsLabel(x)],
+  ['ord','الأمر', x=>x.B5||''],
+  ['po','الـ PO', x=>x.B4||''],
+  ['from','الفترة من', x=>wsDmyIso(x.B15)],
+  ['to','إلى', x=>wsDmyIso(x.B16)],
+  ['val','القيمة', x=>{ const v = parseFloat(String(x.B6||'').replace(/,/g,'')); return isNaN(v) ? null : v; }],
+  ['date','تاريخ المستند', x=>wsDmyIso(x.B10) || String(x.updated||'').slice(0,10)]
+];
+function wsListRows(){
+  const q = WS_Q.trim().toLowerCase(), F = WS_LF, DM = wsDupMap();
+  const fi = wsDmyIso(F.from)||F.from, ti = wsDmyIso(F.to)||F.to;
+  const rows = WS.filter(x=>{
+    if(WS_FILTER && x.type!==WS_FILTER) return false;
+    if(F.dup && !wsDupsOf(x, DM).length) return false;
+    if(F.kind && (x.kind==='ختامي' ? 'ختامي' : 'جاري')!==F.kind) return false;
+    if(F.ctr && String(x.B2||'').trim().replace(/\s+/g,' ')!==F.ctr) return false;
+    if(F.ord && wsOrd(x).tag!==F.ord) return false;
+    const d = wsDmyIso(x.B10);
+    if(fi && (!d || d<fi)) return false;
+    if(ti && (!d || d>ti)) return false;
+    if(q && ![x.B2,x.B3,x.B4,x.B5,x.B7,x.B13,x.subject,x.B14,wsLabel(x)].join(' ').toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const col = WS_COLS.find(c=>c[0]===WS_SORT.k) || WS_COLS[9], d = WS_SORT.d;
+  rows.sort((a,b)=>{ const A = col[2](a), B = col[2](b);
+    if(A==null || A==='') return 1; if(B==null || B==='') return -1;
+    const r = typeof A==='number' && typeof B==='number' ? A-B : String(A).localeCompare(String(B), 'ar', {numeric:true});
+    return (r || String(a.updated||'').localeCompare(String(b.updated||''))) * d; });
+  return rows;
+}
+function wsExcelList(rows){
+  const A = [['#','النوع','المقاول','الموضوع','المستخلص','نوع الأمر','رقم الأمر','الـ PO','الفترة من','إلى','القيمة','تاريخ المستند','رقم فاتورة ساب','الـ vendor']];
+  rows.forEach((x,i)=>A.push([i+1, WS_TYPES[x.type] ? WS_TYPES[x.type].name : '', x.B2||'', wsSubj(x), wsLabel(x), x.B5 ? wsOrd(x).name : '', x.B5||'', x.B4||'', x.B15||'', x.B16||'',
+    (v=>isNaN(v) ? (x.B6||'') : v)(parseFloat(String(x.B6||'').replace(/,/g,''))), x.B10||'', x.B7||'', x.B3||'']));
+  dcXlWrite([['المستخلصات', A, [5, 12, 32, 34, 22, 10, 12, 14, 12, 12, 14, 13, 14, 13]]], `قائمة-المستخلصات-${dcToday()}.xlsx`);
+}
 function wsRender(){
   const p = wsPanel(); if(!p) return;
   if(WS_VIEW==='edit' && WS_CUR && WS.includes(WS_CUR)) return wsRenderEditor();
   WS_VIEW = 'list'; WS_CUR = null;
-  const can = wsCanEdit();
-  const q = WS_Q.trim().toLowerCase();
-  const rows = WS.filter(x=>(!WS_FILTER || x.type===WS_FILTER) && (!q || [x.B2,x.B4,x.B5,x.B7,wsLabel(x)].join(' ').toLowerCase().includes(q)))
-    .sort((a,b)=>String(b.updated||'').localeCompare(String(a.updated||'')));
+  const can = wsCanEdit(), F = WS_LF;
+  const rows = wsListRows();
+  const ctrs = [...new Set(WS.map(x=>String(x.B2||'').trim().replace(/\s+/g,' ')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));
+  const tags = [...new Set(WS.filter(x=>x.B5).map(x=>wsOrd(x).tag))];
+  const opt = (v, l, cur)=>`<option value="${wsEsc(v)}"${String(cur)===String(v)?' selected':''}>${wsEsc(l)}</option>`;
+  const DM = wsDupMap(), nDup = WS.filter(x=>wsDupsOf(x, DM).length).length;
+  const anyF = WS_FILTER || WS_Q || F.kind || F.ctr || F.ord || F.from || F.to || F.dup;
+  const total = rows.reduce((t,x)=>{ const v = parseFloat(String(x.B6||'').replace(/,/g,'')); return t + (isNaN(v) ? 0 : v); }, 0);
+  const fmt = v=>v==null ? '' : Number(v).toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+  const th = ([k, l])=>`<th class="ws-sort${WS_SORT.k===k?' on':''}" data-s="${k}" title="رتّب">${l}${WS_SORT.k===k ? (WS_SORT.d<0 ? ' ▼' : ' ▲') : ''}</th>`;
   p.innerHTML = `<div class="card ws-card">
     <div class="ws-head"><h2>🧾 المستخلصات</h2>
       <div class="ws-tools">
-        <select id="wsFilter" class="viewer-ok"><option value="">كل الأنواع</option>${WS_TYPE_ORDER.map(t=>`<option value="${t}"${WS_FILTER===t?' selected':''}>${WS_TYPES[t].icon} ${WS_TYPES[t].name}</option>`).join('')}</select>
-        <input type="search" id="wsSearch" class="viewer-ok" placeholder="بحث: مقاول / PO / رقم الأمر…" value="${wsEsc(WS_Q)}">
+        <button class="btn ghost viewer-ok" id="wsListXl"${rows.length?'':' disabled'}>📊 إكسيل</button>
         ${can ? `<button class="btn" id="wsNew">➕ مستخلص جديد</button>` : ''}
       </div></div>
     <div id="wsNewBox" class="ws-newbox" hidden>
       <div class="hint">اختار نوع المستخلص:</div>
       <div class="ws-types">${WS_TYPE_ORDER.map(t=>`<button class="btn ghost ws-type" data-t="${t}">${WS_TYPES[t].icon} ${WS_TYPES[t].name}</button>`).join('')}</div>
     </div>
-    ${rows.length ? `<div class="ws-tbl-wrap"><table class="ws-tbl"><thead><tr><th>النوع</th><th>المقاول</th><th>المستخلص</th><th>الأمر</th><th>الـ PO</th><th>القيمة</th><th>تاريخ المستند</th><th></th></tr></thead><tbody>
-      ${rows.map(x=>`<tr data-id="${x.id}" class="ws-row"><td>${WS_TYPES[x.type] ? WS_TYPES[x.type].icon+' '+WS_TYPES[x.type].name : ''}</td><td>${wsEsc(x.B2)}</td><td>${wsEsc(wsLabel(x))}</td><td class="mono">${wsEsc(x.B5)}${x.B5 ? ` <span class="ws-otag">${wsOrd(x).tag}</span>` : ''}</td><td class="mono">${wsEsc(x.B4)}</td><td class="mono">${wsNum(x.B6)!=null ? wsFmtMoney(wsNum(x.B6)) : ''}</td><td class="mono">${wsEsc(x.B10)}</td>
-        <td><button class="btn ghost viewer-ok ws-open" data-id="${x.id}">فتح</button></td></tr>`).join('')}
-    </tbody></table></div>` : `<div class="ws-empty">${WS.length ? 'مفيش مستخلصات بالبحث ده.' : 'لسه مفيش مستخلصات — اضغط «➕ مستخلص جديد» واختار النوع.'}</div>`}
+    <div class="ws-flt">
+      <input type="search" id="wsSearch" class="viewer-ok" placeholder="🔎 بحث: مقاول / الموضوع / PO / رقم الأمر / الفاتورة…" value="${wsEsc(WS_Q)}">
+      <select id="wsFilter" class="viewer-ok"><option value="">النوع: الكل</option>${WS_TYPE_ORDER.map(t=>`<option value="${t}"${WS_FILTER===t?' selected':''}>${WS_TYPES[t].icon} ${WS_TYPES[t].name}</option>`).join('')}</select>
+      <select id="wsLfKind" class="viewer-ok">${opt('', 'جاري / ختامي: الكل', F.kind)}${opt('جاري','جاري',F.kind)}${opt('ختامي','ختامي',F.kind)}</select>
+      <select id="wsLfCtr" class="viewer-ok">${opt('', 'المقاول: الكل', F.ctr)}${ctrs.map(c=>opt(c, c, F.ctr)).join('')}</select>
+      ${tags.length > 1 || F.ord ? `<select id="wsLfOrd" class="viewer-ok">${opt('', 'الأمر: الكل', F.ord)}${tags.map(t=>opt(t, t, F.ord)).join('')}</select>` : ''}
+      <label class="ws-flt-d">تاريخ المستند من <input type="text" id="wsLfFrom" class="viewer-ok mono" placeholder="يوم/شهر/سنة" value="${wsEsc(F.from)}"></label>
+      <label class="ws-flt-d">إلى <input type="text" id="wsLfTo" class="viewer-ok mono" placeholder="يوم/شهر/سنة" value="${wsEsc(F.to)}"></label>
+      ${nDup || F.dup ? `<button type="button" class="btn ${F.dup?'':'ghost '}viewer-ok ws-dup-b" id="wsLfDup" title="مستخلصين أو أكتر بنفس رقم الأمر ونفس النوع والرقم (مثلاً جاري 1 مرتين)">⚠️ مكرر (${nDup})</button>` : ''}
+      ${anyF ? '<button type="button" class="btn ghost viewer-ok" id="wsLfReset">✕ شيل الفلتر</button>' : ''}
+      <span class="ws-cnt">ظاهر <b>${rows.length}</b> من ${WS.length}${rows.length ? ` · الإجمالي <b class="mono">${fmt(total)}</b>` : ''}</span>
+    </div>
+    ${rows.length ? `<div class="ws-tbl-wrap"><table class="ws-tbl ws-list"><thead><tr><th>#</th>${WS_COLS.map(th).join('')}<th></th></tr></thead><tbody>
+      ${rows.map((x,i)=>{ const dp = wsDupsOf(x, DM); return `<tr data-id="${x.id}" class="ws-row${dp.length?' ws-dup':''}"><td class="mono ws-n">${i+1}</td>
+        <td>${WS_TYPES[x.type] ? WS_TYPES[x.type].icon+' '+WS_TYPES[x.type].name : ''}</td>
+        <td>${wsEsc(x.B2)}</td>
+        <td class="ws-subj" title="${wsEsc(wsSubj(x))}">${wsEsc(wsSubj(x))}</td>
+        <td>${wsEsc(wsLabel(x))}${dp.length ? ` <span class="ws-dup-tag" title="${wsEsc('متكرر مع: '+dp.map(y=>`${wsLabel(y)} — ${y.B2||''} — ${y.B10||''}`).join(' / '))}">⚠️ مكرر</span>` : ''}</td>
+        <td class="mono">${wsEsc(x.B5)}${x.B5 ? ` <span class="ws-otag">${wsOrd(x).tag}</span>` : ''}</td>
+        <td class="mono">${wsEsc(x.B4)}</td>
+        <td class="mono">${wsEsc(x.B15||'')}</td><td class="mono">${wsEsc(x.B16||'')}</td>
+        <td class="mono">${wsEsc((v=>x.B6==null||x.B6==='' ? '' : isNaN(v) ? x.B6 : fmt(v))(parseFloat(String(x.B6||'').replace(/,/g,''))))}</td>
+        <td class="mono">${wsEsc(x.B10||'')}</td>
+        <td><button class="btn ghost viewer-ok ws-open" data-id="${x.id}">فتح</button></td></tr>`; }).join('')}
+    </tbody></table></div>` : `<div class="ws-empty">${WS.length ? 'مفيش مستخلصات بالفلتر ده.' : 'لسه مفيش مستخلصات — اضغط «➕ مستخلص جديد» واختار النوع.'}</div>`}
   </div>`;
   p.querySelector('#wsFilter').addEventListener('change', e=>{ WS_FILTER = e.target.value; wsRender(); });
+  [['#wsLfKind','kind'],['#wsLfCtr','ctr'],['#wsLfOrd','ord']].forEach(([sel, k])=>{ const el = p.querySelector(sel); if(el) el.addEventListener('change', ()=>{ WS_LF[k] = el.value; wsRender(); }); });
+  [['#wsLfFrom','from'],['#wsLfTo','to']].forEach(([sel, k])=>{ const el = p.querySelector(sel); if(el) el.addEventListener('change', ()=>{ const v = el.value.trim(); if(v && !wsDmyIso(v)){ el.style.borderColor = 'var(--danger,#B3261E)'; el.title = 'اكتب التاريخ يوم/شهر/سنة'; return; } WS_LF[k] = v; wsRender(); }); });
+  const dpb = p.querySelector('#wsLfDup'); if(dpb) dpb.addEventListener('click', ()=>{ WS_LF.dup = !WS_LF.dup; wsRender(); });
+  const rs = p.querySelector('#wsLfReset'); if(rs) rs.addEventListener('click', ()=>{ WS_FILTER = ''; WS_Q = ''; WS_LF = {kind:'', ctr:'', ord:'', from:'', to:'', dup:false}; wsRender(); });
   const s = p.querySelector('#wsSearch');
-  s.addEventListener('input', ()=>{ WS_Q = s.value; const pos = s.selectionStart; wsRender(); const n = wsPanel().querySelector('#wsSearch'); n.focus(); try{ n.setSelectionRange(pos, pos); }catch(e){} });
+  s.addEventListener('input', ()=>{ WS_Q = s.value; clearTimeout(s._t); s._t = setTimeout(()=>{ const pos = s.selectionStart; wsRender(); const n = wsPanel().querySelector('#wsSearch'); if(n){ n.focus(); try{ n.setSelectionRange(pos, pos); }catch(e){} } }, 200); });
+  p.querySelectorAll('th.ws-sort').forEach(h=>h.addEventListener('click', ()=>{ const k = h.dataset.s; WS_SORT = WS_SORT.k===k ? {k, d:-WS_SORT.d} : {k, d:(k==='date'||k==='val'||k==='from'||k==='to') ? -1 : 1}; wsRender(); }));
+  const xl = p.querySelector('#wsListXl'); if(xl) xl.addEventListener('click', ()=>wsExcelList(rows));
   const nb = p.querySelector('#wsNew');
   if(nb) nb.addEventListener('click', ()=>{ const b = p.querySelector('#wsNewBox'); b.hidden = !b.hidden; });
   p.querySelectorAll('.ws-type').forEach(b=>b.addEventListener('click', ()=>wsCreate(b.dataset.t)));
@@ -28616,7 +28719,7 @@ function wsCreate(type, from){
     by: (typeof currentUser!=='undefined' && currentUser && currentUser.username) || '',
     B10: eqTodayDmy(), B11:'أ/..............................', B13: T.B13, absOn: T.abs, bullets: T.bullets.slice(), noun: T.noun};
   if(from){
-    ['B2','B3','B4','B5','F6','B8','B9','B11','B13','B14','noun'].forEach(k=>{ if(from[k]!=null) inv[k] = from[k]; });
+    ['B2','B3','B4','B5','F6','B8','B9','B11','B13','B14','noun','subject'].forEach(k=>{ if(from[k]!=null) inv[k] = from[k]; });
     inv.bullets = (from.bullets||T.bullets).slice(); inv.absOn = !!from.absOn;
     inv.no = (+from.no||1) + 1; inv.kind = 'جاري';
     if(from.calc && from.calc.qty) inv.calc = {qty: from.calc.qty};
@@ -28649,6 +28752,7 @@ function wsRenderEditor(){
       <div class="field"><label>نوع الأمر <span class="hint" id="wsOrdHint">${oHand ? '(اخترته بإيدك)' : oAuto ? '(من أول رقم الـ PO)' : ''}</span></label><select class="ws-in" data-k="ordType"${dis}><option value="isnad"${wsOrdKey(inv)==='isnad'?' selected':''}>أمر إسناد</option><option value="tawreed"${wsOrdKey(inv)==='tawreed'?' selected':''}>أمر توريد</option></select></div>
       <div class="field"><label>رقم المستخلص</label><input type="number" min="1" class="ws-in mono" data-k="no" value="${wsEsc(inv.no||1)}"${dis}></div>
       <div class="field ws-full"><label>رقم المستخلص كما يُكتب في الفورم <span class="hint">(فاضي = «${wsEsc(`مستخلص ${inv.kind==='ختامي'?'ختامي':'جاري'} رقم ${inv.no||1}`)}»)</span></label><input type="text" class="ws-in" data-k="B12" value="${wsEsc(inv.B12||'')}" placeholder="${wsEsc(`مستخلص ${inv.kind==='ختامي'?'ختامي':'جاري'} رقم ${inv.no||1}`)}"${dis}></div>
+      <div class="field ws-full"><label>موضوع المستخلص <span class="hint">(المستخلص ده عن إيه — بيظهر في قائمة المستخلصات؛ فاضي = «${wsEsc(inv.B13||'')}»)</span></label><input type="text" class="ws-in" data-k="subject" value="${wsEsc(inv.subject||'')}" placeholder="${wsEsc(inv.B13||'مثلاً: عمالة فنية لمشروع …')}"${dis}></div>
       ${WS_FIELDS.map(fld).join('')}
       <div class="field"><label>نسبة نقص الأعمال</label><div class="ws-calc mono" id="wsPct">${pct!=null ? pct+'%' : '—'}</div></div>
     </div>
@@ -28734,6 +28838,20 @@ function wsValidate(){
   const oa = wsOrdAuto(WS_CUR);
   if(oa && WS_ORD[WS_CUR.ordType] && WS_CUR.ordType!==oa) msg.push(`اخترت «${WS_ORD[WS_CUR.ordType].name}» والـ PO بيبدأ بـ ${oa==='tawreed'?'51 (أمر توريد)':'53 (أمر إسناد)'}`);
   wsStatus(msg.length ? '⚠️ '+msg.join(' · ') : '', msg.length ? 'err' : '');
+  wsDupBox();
+}
+// في المستخلص المفتوح: لو فيه مستخلص تاني بنفس رقم الأمر ونفس النوع والرقم
+function wsDupBox(){
+  const p = wsPanel(), st = document.getElementById('wsStatus'); if(!p || !st || !WS_CUR) return;
+  let box = document.getElementById('wsDupBox');
+  const dp = wsDupsOf(WS_CUR);
+  if(!dp.length){ if(box) box.remove(); return; }
+  if(!box){ box = document.createElement('div'); box.id = 'wsDupBox'; box.className = 'ws-dupbox'; st.insertAdjacentElement('afterend', box); }
+  const O = wsOrd(WS_CUR);
+  box.innerHTML = `⚠️ <b>مستخلص مكرر:</b> فيه ${dp.length===1 ? 'مستخلص تاني' : dp.length+' مستخلصات تانية'} بنفس ${wsEsc(O.al)} <b class="mono">${wsEsc(WS_CUR.B5)}</b> ونفس «${wsEsc(wsLabel(WS_CUR))}»:
+    ${dp.map(y=>`<span class="ws-dup-it">${wsEsc(y.B2||'—')} · تاريخ المستند ${wsEsc(y.B10||'—')}${y.B6 ? ' · '+wsEsc(y.B6) : ''} <button type="button" class="btn ghost viewer-ok ws-dup-open" data-id="${wsEsc(y.id)}">افتحه</button></span>`).join('')}
+    <div class="hint">لو ده المستخلص اللي بعده غيّر «رقم المستخلص» أو «جاري / ختامي». ولو اتعمل مرتين بالغلط امسح واحد منهم.</div>`;
+  box.querySelectorAll('.ws-dup-open').forEach(b=>b.addEventListener('click', ()=>wsOpen(b.dataset.id)));
 }
 function wsStatus(t, cls){ const el = document.getElementById('wsStatus'); if(el){ el.textContent = t; el.className = 'status-line' + (cls ? ' '+cls : ''); } }
 function wsBindEditor(){
@@ -34620,6 +34738,711 @@ function wsCtWire(){
 <style id="wsct53css">
   .ws-ct-hint{margin-top:4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
   .ws-ct-hint .btn{padding:2px 10px;font-size:12px;}
+</style>
+
+<script id="eh56js">
+/* ============ 1.2.47 — نظام المعدات المؤجرة ← «الحصر» ============
+   المستخدم: «تاب الحصر … أرفعله مستخلصات السنة كلها PDF ويبتدي يحصر اليوميات … المعدة مثلاً ونش 50 طن، المقاول كذا،
+   عدد الأيام كذا من تاريخ كذا إلى تاريخ كذا … كل مقاول بكام معدة وكل معدة بعدد الأيام … وأطبع التقرير وأنزله PDF أو إكسيل».
+   القواعد اللي اتفقنا عليها:
+   - اليوم = يوم حضرت فيه المعدة (فيه ساعة حضور) حتى لو ماكملتش يومية. المصدر: «سجل وقت (المعدات) المؤجرة» جوه المستخلص.
+   - المستخلص اللي مفيهوش سجل وقت: بيتاخد من ورقة المستخلص (اللي بالعرض) «الحالي» بس لبنود الإيجار باليوم (من غير أيام بعينها).
+   - المعدة بتتعرف برقم الشاسيه. المستخلص لمقاول واحد وممكن يبقى فيه أكتر من معدة.
+   - مفيش حاجة بتتحفظ غير بعد المراجعة. الملف الأصلي بيتحفظ PDF على الجهاز الرئيسي في «المستخلصات/المعدات/<المقاول>».
+   - التقرير: مقاول (أو الكل) من يوم لـ يوم ← كل معدة بعدد أيام الحضور، والإجمالي في الآخر — إكسيل وطباعة/PDF. */
+const EH_KEY = 'eq-hasr', EH_PANEL = 'eq-hasr';
+let EH = null;                       // {files:[...]}
+const EH_Q = [];                     // في الطابور: {id, name, blob, ibId, st, msg, res}
+let EH_BUSY = false, EH_VIEW = 'files', EH_RF = {ctr:'', from:'', to:'', q:''};
+try{ if(typeof ALL_STORAGE_KEYS!=='undefined' && !ALL_STORAGE_KEYS.includes(EH_KEY)) ALL_STORAGE_KEYS.push(EH_KEY); }catch(e){}
+try{ if(typeof FB_KEY_NAMES!=='undefined') FB_KEY_NAMES[EH_KEY] = 'حصر المعدات'; }catch(e){}
+try{ if(typeof EXT_KEY_VERB!=='undefined') EXT_KEY_VERB[EH_KEY] = 'عدّل حصر المعدات'; }catch(e){}
+try{ if(typeof PERM_KEY_SYS!=='undefined' && PERM_KEY_SYS.eq && !PERM_KEY_SYS.eq.includes(EH_KEY)) PERM_KEY_SYS.eq.push(EH_KEY); }catch(e){}
+try{ if(typeof UI_PANEL_NAMES!=='undefined') UI_PANEL_NAMES[EH_PANEL] = 'الحصر'; }catch(e){}
+try{ UI_ICONS[EH_PANEL] = '<path d="M11.795 21h-6.795a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v4"/><path d="M18 14v4h4"/><path d="M18 18m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"/><path d="M15 3v4"/><path d="M7 3v4"/><path d="M3 11h16"/>'; }catch(e){}
+
+const ehEsc = s=>escapeHtml(s==null ? '' : String(s));
+const ehCan = ()=>{ try{ if((window.FB && FB.officeRO) || document.body.classList.contains('office-ro') || document.body.classList.contains('viewer-mode')) return false; return typeof permCanEditSys!=='function' || permCanEditSys('eq'); }catch(e){ return true; } };
+const ehPanel = ()=>document.getElementById('panel-'+EH_PANEL);
+const ehDigits = s=>String(s==null?'':s).replace(/[٠-٩]/g, d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+const ehIso = (y, m, d)=>`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+const ehDmy = iso=>iso ? iso.split('-').reverse().join('/') : '';
+const ehDim = (y, m)=>new Date(+y, +m, 0).getDate();
+const ehNum = s=>{ const v = parseFloat(ehDigits(s).replace(/,/g,'')); return isNaN(v) ? null : v; };
+const ehFmt = (v, d)=>v==null || isNaN(v) ? '' : Number(v).toLocaleString('en-US', {minimumFractionDigits:0, maximumFractionDigits:d==null?3:d});
+const ehCtrN = s=>(typeof normName==='function' ? normName(String(s||'')) : String(s||'')).toLowerCase().replace(/\s+/g,' ').trim();
+// رقم الشاسيه للمقارنة بس: الحروف اللي بتتلخبط في القراية (O/0، I/1، S/5، B/8…) بتتوحد — المعروض هو اللي اتكتب
+const ehChKey = s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/[OQD]/g,'0').replace(/[IL|]/g,'1').replace(/S/g,'5').replace(/B/g,'8').replace(/Z/g,'2').replace(/G/g,'6');
+
+async function ehLoad(){ try{ const v = await storageGet(EH_KEY, null); EH = v && typeof v==='object' && Array.isArray(v.files) ? v : {files:[]}; }catch(e){ EH = {files:[]}; } return EH; }
+const ehSave = ()=>storageSet(EH_KEY, EH);
+
+/* ---------- اسم الملف: «مستخلص_ختامي_رقم_1_اسناد_2718-26_رقم_5300253660_الخاص_بالمقاول_…» ---------- */
+function ehNameMeta(name){
+  const s = ehDigits(String(name||'')).replace(/\.pdf$/i,'').replace(/[_\-–]+/g, m=>m.includes('-')&&m.length===1 ? '-' : ' ').replace(/\s+/g,' ');
+  const o = {};
+  const k = s.match(/(جاري|جارى|ختامي|ختامى)/); if(k) o.kind = /ختام/.test(k[1]) ? 'ختامي' : 'جاري';
+  const n = s.match(/مستخلص\s*(?:جاري|جارى|ختامي|ختامى)?\s*رقم\s*(\d{1,3})/); if(n) o.no = +n[1];
+  const a = s.match(/(اسناد|إسناد|توريد)\s*(?:رقم\s*)?(\d{2,6})\s*[-\/ ]\s*(\d{2,4})/);
+  if(a){ const y = a[3].length===2 ? '20'+a[3] : a[3]; o.order = `${+a[2]}/${y}`; o.ordKind = /توريد/.test(a[1]) ? 'توريد' : 'إسناد'; }
+  const p = s.match(/\b(5[13]\d{8})\b/); if(p) o.po = p[1];
+  const c = s.match(/(?:الخاص\s*)?بالمقاول\s+(.+)$/); if(c) o.contractor = c[1].trim();
+  return o;
+}
+
+/* ---------- الصور: الصفحة على canvas + شيل خطوط الجداول عشان القراية ---------- */
+function ehRotate(cv, deg){
+  if(!deg) return cv;
+  const o = document.createElement('canvas'), r = deg===180 ? 0 : 1;
+  o.width = r ? cv.height : cv.width; o.height = r ? cv.width : cv.height;
+  const c = o.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0,0,o.width,o.height);
+  c.translate(o.width/2, o.height/2); c.rotate(deg*Math.PI/180); c.drawImage(cv, -cv.width/2, -cv.height/2);
+  return o;
+}
+function ehScale(cv, k){
+  const o = document.createElement('canvas'); o.width = Math.round(cv.width*k); o.height = Math.round(cv.height*k);
+  const c = o.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0,0,o.width,o.height); c.drawImage(cv, 0, 0, o.width, o.height); return o;
+}
+function ehCrop(cv, x, y, w, h){
+  x = Math.max(0, Math.round(x)); y = Math.max(0, Math.round(y)); w = Math.min(cv.width-x, Math.round(w)); h = Math.min(cv.height-y, Math.round(h));
+  const o = document.createElement('canvas'); o.width = Math.max(1,w); o.height = Math.max(1,h);
+  o.getContext('2d').drawImage(cv, x, y, w, h, 0, 0, w, h); return o;
+}
+// الخطوط الطويلة (أفقي/رأسي) بتتشال — من غير ما تلمس الكلام
+function ehClean(cv){
+  const W = cv.width, H = cv.height, ctx = cv.getContext('2d', {willReadFrequently:true});
+  const im = ctx.getImageData(0, 0, W, H), d = im.data, dark = new Uint8Array(W*H);
+  for(let i=0, p=0; i<W*H; i++, p+=4){ const g = (d[p]*0.3 + d[p+1]*0.59 + d[p+2]*0.11); dark[i] = g < 140 ? 1 : 0; }
+  const wipe = i=>{ const p = i*4; d[p] = d[p+1] = d[p+2] = 255; };
+  const minH = W*0.06, minV = H*0.04;
+  for(let y=0; y<H; y++){ let s = -1; const b = y*W; for(let x=0; x<=W; x++){ const v = x<W && dark[b+x]; if(v && s<0) s = x; else if(!v && s>=0){ if(x-s > minH) for(let k=s; k<x; k++) wipe(b+k); s = -1; } } }
+  for(let x=0; x<W; x++){ let s = -1; for(let y=0; y<=H; y++){ const v = y<H && dark[y*W+x]; if(v && s<0) s = y; else if(!v && s>=0){ if(y-s > minV) for(let k=s; k<y; k++) wipe(k*W+x); s = -1; } } }
+  ctx.putImageData(im, 0, 0);
+  return cv;
+}
+async function ehOcr(lang, cv, psm, wl){
+  const w = await eqTess(lang);
+  await w.setParameters({tessedit_pageseg_mode:String(psm||6), tessedit_char_whitelist: wl||''});
+  const r = await w.recognize(cv);
+  return r.data;
+}
+const ehLines = data=>((data && data.lines) || []).map(l=>({t:l.text||'', y0:l.bbox.y0, y1:l.bbox.y1, x0:l.bbox.x0, x1:l.bbox.x1}));
+
+/* ---------- نوع الصفحة ---------- */
+const EH_DATE_RX = /(20\d\d)\s*[\/\\]\s*(\d{1,2})\s*[\/\\]\s*(\d{1,3})/g;
+function ehPageKind(text){
+  const t = ehDigits(text);
+  const dates = (t.match(EH_DATE_RX)||[]).length, times = (t.match(/\b\d{1,2}[.,:]\d{2}\b/g)||[]).length;
+  if(dates >= 8 && times >= 8) return 'sheet';
+  if(/NET\s*Val/i.test(t) && /\d{2}\.\d{2}\.20\d\d/.test(t)) return 'inv';
+  return '';
+}
+
+/* ---------- سجل الوقت: الشهر + كل يوم فيه ساعة حضور ---------- */
+// ساعات الحضور/الانصراف في السطر (بعد شيل التاريخ): «7.00» «17:30» وكمان اللي النقطة وقعت منها في القراية «700» «1700»
+function ehTimes(l){
+  const t = String(l).replace(/20\d\d\s*[\/\\]\s*\d{1,2}\s*[\/\\\[\]|]?\s*\d{0,3}/g, ' ').replace(/(?<!\d)20[2-3]\d(?!\d)/g, ' ');
+  return t.match(/(?<!\d)(?:\d{1,2}[.,:]\d{2}|\d{3,5})(?!\d)/g) || [];
+}
+function ehParseSheetRows(text){
+  const lines = ehDigits(text).split(/\n/);
+  const rows = [];
+  lines.forEach(l=>{
+    const dts = [...l.matchAll(EH_DATE_RX)].map(m=>[+m[1], +m[2], +m[3]]);
+    const tms = ehTimes(l);
+    if(!dts.length && tms.length < 1) return;
+    rows.push({dts, tms, l});
+  });
+  // الشهر = اللي بيتكرر أكتر في التواريخ
+  const cnt = {}; rows.forEach(r=>r.dts.forEach(([y, m])=>{ if(m>=1 && m<=12){ const k = ehIso(y, m, 1).slice(0,7); cnt[k] = (cnt[k]||0)+1; } }));
+  const month = Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0] || '';
+  if(!month) return {month:'', days:[], rows:0};
+  const [Y, M] = month.split('-').map(Number), DIM = ehDim(Y, M);
+  // سطور الجدول: اللي فيها تاريخ من الشهر ده أو ساعات (مش سطر رخصة/معايرة بسنة تانية)
+  const tr = rows.filter(r=>r.dts.some(([y, m])=>y===Y && m===M) || (!r.dts.length && r.tms.length>=2));
+  const out = [];
+  if(tr.length===DIM){
+    tr.forEach((r, i)=>out.push({d:i+1, ok:r.tms.length>0, tin:r.tms[r.tms.length-1]||'', tout:r.tms.length>1 ? r.tms[r.tms.length-2] : '', sure:true}));
+  } else {
+    // التواريخ اللي اتقرت صح بتحدد اليوم، والباقي بالترتيب بينهم
+    let last = 0;
+    tr.forEach(r=>{
+      const dd = r.dts.find(([y, m, d])=>y===Y && m===M && d>=1 && d<=DIM);
+      let d = dd ? dd[2] : last+1;
+      if(d<=last) d = last+1;
+      if(d>DIM) return;
+      out.push({d, ok:r.tms.length>0, tin:r.tms[r.tms.length-1]||'', tout:r.tms.length>1 ? r.tms[r.tms.length-2] : '', sure:!!dd});
+      last = d;
+    });
+  }
+  const days = [];
+  for(let d=1; d<=DIM; d++){ const r = out.find(x=>x.d===d); days.push({d, ok:!!(r && r.ok), seen:!!r, sure:!!(r && r.sure), tin:r ? r.tin : '', tout:r ? r.tout : ''}); }
+  return {month, days, rows:tr.length};
+}
+function ehParseSheetHead(text){
+  const t = ehDigits(text).replace(/[ـ]/g,'');
+  const pick = rx=>{ const m = t.match(rx); return m ? m[1].replace(/\s{2,}.*/,'').replace(/[|:؛]+$/,'').trim() : ''; };
+  return {
+    type: pick(/نوع\s*المعد[ةه]\s*[:؛.]?\s*([^\n]+?)(?:\s+الموديل|\n|$)/),
+    ctr2: pick(/(?:إ|ا)?س+م\s*المقاول\s*[:؛.]?\s*([^\n]+?)(?:\s+(?:إ|ا)?سم\s*السائق|\n|$)/),
+    model: pick(/الموديل\s*[:؛.]?\s*([^\n]+)/)
+  };
+}
+async function ehReadSheet(cv){
+  const c = ehClean(cv);
+  const W = c.width, H = c.height;
+  const body = await ehOcr('eng', c, 6);
+  const rows = ehParseSheetRows(body.text||'');
+  // الهيدر (عربي): نوع المعدة، المقاول، الموديل + مكان «رقم الشاسية»
+  const head = ehCrop(c, 0, 0, W, H*0.22);
+  const ha = await ehOcr('ara', head, 6);
+  const meta = ehParseSheetHead(ha.text||'');
+  let chassis = '';
+  const L = ehLines(ha).find(l=>/الشاسي/.test(l.t));
+  try{
+    const y0 = L ? L.y0 - 6 : H*0.16, y1 = L ? L.y1 + 6 : H*0.19;
+    const band = ehCrop(c, 0, y0, W*0.62, y1-y0);
+    const e = await ehOcr('eng', band, 7, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789');
+    const m = String(e.text||'').toUpperCase().match(/[A-Z0-9]{6,20}/g);
+    if(m) chassis = m.sort((a,b)=>b.length-a.length)[0];
+  }catch(e){}
+  return Object.assign({chassis}, meta, rows);
+}
+
+/* ---------- ورقة المستخلص (بالعرض): الفترة + بنود الإيجار (السابق/الحالي/الإجمالي) ---------- */
+function ehParseInvNumbers(engText){
+  const items = [];
+  ehDigits(engText).split(/\n/).forEach(l=>{
+    const q3 = [...l.matchAll(/(?<![\d,])(\d{1,4}\.\d{3})(?![\d])/g)].map(m=>+m[1]);
+    if(q3.length < 2) return;
+    const money = [...l.matchAll(/(\d{1,3}(?:,\d{3})+\.\d{2}|\d+\.\d{2})(?!\d)/g)].map(m=>ehNum(m[1]));
+    let [tot, cur, prev] = q3;
+    if(prev==null) prev = tot!=null && cur!=null ? +(tot-cur).toFixed(3) : null;
+    if(tot!=null && cur!=null && prev!=null && Math.abs(tot-(cur+prev))>0.002){
+      // واحد من التلاتة اتقرا غلط: بيتصلح من التانيين (الإجمالي = الحالي + السابق)
+      if(Math.abs(tot-prev)<0.002 || cur===0) cur = +(tot-prev).toFixed(3);
+      else prev = +(tot-cur).toFixed(3);
+    }
+    const ea = /\bEA\b/i.test(l);
+    items.push({line:l.trim(), tot, cur, prev, unit: ea ? 'EA' : 'يوم', valTot:money[0]==null?null:money[0], valCur:money[1]==null?null:money[1], rate:money.length>=4 ? money[3] : null});
+  });
+  return items;
+}
+async function ehReadInv(cv){
+  const c = ehClean(cv);
+  const e = await ehOcr('eng', c, 6), a = await ehOcr('ara', c, 6);
+  const et = ehDigits(e.text||''), at = ehDigits(a.text||'');
+  const items = ehParseInvNumbers(et);
+  // الوصف (عربي) من نفس السطر في القراية العربي
+  const aL = ehLines(a), eL = ehLines(e);
+  items.forEach(it=>{
+    const el = eL.find(l=>ehDigits(l.t).trim()===it.line) || null;
+    let best = null;
+    if(el) aL.forEach(l=>{ const ov = Math.min(l.y1, el.y1) - Math.max(l.y0, el.y0); if(ov > 0 && (!best || ov > best.ov)) best = {ov, t:l.t}; });
+    const ar = best ? ehDigits(best.t).replace(/[\u200e\u200f\u202a-\u202e]/g,'') : '';
+    // الكلام العربي بس (حرفين أو أكتر) + الحمولة «30 طن»؛ الأرقام التانية في السطر دي الكميات والمبالغ
+    const tk = ar.split(/\s+/), keep = [];
+    tk.forEach((w, i)=>{ const a = w.replace(/[^\u0600-\u06FF]/g,''); if(a.length>=2 && a!=='يوم') keep.push(a); else if(/^\d{1,3}$/.test(w) && /^طن/.test((tk[i+1]||'').replace(/[^\u0600-\u06FF]/g,''))) keep.push(w); });
+    it.desc = keep.join(' ').trim();
+    if(/يوم/.test(ar)) it.unit = 'يوم';
+    if(/نقل/.test(ar) && it.unit!=='يوم') it.unit = 'EA';
+  });
+  const per = (at.match(/من\s*(\d{2})\.(\d{2})\.(20\d\d)\s*إ?ل[يى]\s*(\d{2})\.(\d{2})\.(20\d\d)/) || et.match(/(\d{2})\.(\d{2})\.(20\d\d)\D{1,12}(\d{2})\.(\d{2})\.(20\d\d)/));
+  let from = '', to = '';
+  if(per){ const A = ehIso(per[3], per[2], per[1]), B = ehIso(per[6], per[5], per[4]); from = A<B ? A : B; to = A<B ? B : A; }
+  const k = at.match(/مستخل[صس]\s*رقم\s*[:؛]?\s*(\d{1,3})\s*([^\s]+)/);
+  const po = (et.match(/\b(5[13]\d{8})\b/)||[])[1] || '';
+  return {from, to, po, no: k ? +k[1] : null, kind: k && /ختام/.test(k[2]) ? 'ختامي' : (k && /جار/.test(k[2]) ? 'جاري' : ''), items};
+}
+
+/* ---------- ملف كامل ---------- */
+async function ehReadFile(job, onMsg){
+  const lib = await eqEnsurePdf();
+  const pdf = await lib.getDocument({data: new Uint8Array(await job.blob.arrayBuffer())}).promise;
+  const n = pdf.numPages, res = {pages:n, sheets:[], inv:null, invPage:null, notes:[]};
+  const render = async (i, dpi)=>{ const page = await pdf.getPage(i), vp = page.getViewport({scale:dpi/72});
+    const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+    const ctx = cv.getContext('2d', {willReadFrequently:true}); ctx.fillStyle = '#fff'; ctx.fillRect(0,0,cv.width,cv.height);
+    await page.render({canvasContext:ctx, viewport:vp}).promise; page.cleanup(); return cv; };
+  // اتجاه الكلام من غير قراية: الصفحة اللي بالعرض (زي ورقة المستخلص) سطورها رأسي في الصورة
+  const orient = cv=>{ const k = Math.min(1, 700/Math.max(cv.width, cv.height)), o = document.createElement('canvas'); o.width = Math.round(cv.width*k); o.height = Math.round(cv.height*k);
+    const c = o.getContext('2d', {willReadFrequently:true}); c.drawImage(cv, 0, 0, o.width, o.height);
+    const W = o.width, H = o.height, d = c.getImageData(0, 0, W, H).data, R = new Float64Array(H), C = new Float64Array(W);
+    for(let y=0; y<H; y++) for(let x=0; x<W; x++){ const p = (y*W+x)*4; if(d[p]*0.3 + d[p+1]*0.59 + d[p+2]*0.11 < 150){ R[y]++; C[x]++; } }
+    const sc = a=>{ let s = 0, m = 0; for(let i=0; i<a.length; i++){ m += a[i]; if(i) s += Math.abs(a[i]-a[i-1]); } return m ? s/m : 0; };
+    const c2 = sc(C); return c2 ? sc(R)/c2 : 9; };
+  const look = async (i, all)=>{
+    onMsg(`بيقرا صفحة ${i} من ${n}…`);
+    const lo = await render(i, 150), ro = orient(lo);
+    const tries = all ? [0, 270, 90] : ro < 1 ? [270, 90, 0] : ro < 1.3 ? [0, 270, 90] : [0];
+    let kind = '', rot = 0;
+    for(const r of tries){
+      const t = (await ehOcr('eng', ehRotate(lo, r), 6)).text || '';
+      kind = ehPageKind(t); if(kind){ rot = r; break; }
+    }
+    lo.width = lo.height = 0;
+    if(!kind) return;
+    const hi = ehRotate(await render(i, 300), rot);
+    if(kind==='sheet'){
+      onMsg(`صفحة ${i}: سجل وقت — بيعدّ الأيام…`);
+      const s = await ehReadSheet(hi); s.page = i;
+      if(s.month) res.sheets.push(s); else res.notes.push(`صفحة ${i} شكلها سجل وقت بس الشهر ماتقراش`);
+    } else if(!res.inv){
+      onMsg(`صفحة ${i}: ورقة المستخلص — بيقرا البنود…`);
+      res.inv = await ehReadInv(hi); res.invPage = i; res.invRot = rot;
+    }
+    hi.width = hi.height = 0;
+    seen.add(i);
+  };
+  const seen = new Set();
+  for(let i=1; i<=n; i++) await look(i, false);
+  // ورقة المستخلص ماتلقتش: لفة تانية على باقي الصفحات بكل الاتجاهات
+  if(!res.inv) for(let i=1; i<=n; i++) if(!seen.has(i)) await look(i, true);
+  if(!res.inv) res.notes.push('ورقة المستخلص (البنود والفترة) ماتلقتش في الملف — اكتب الفترة والبنود بإيدك لو مفيش سجل وقت');
+  pdf.destroy();
+  return res;
+}
+
+/* ---------- الطابور ---------- */
+function ehAdd(files, ibId){
+  [...files].forEach(f=>{
+    if(!/\.pdf$/i.test(f.name||'') && !/pdf/i.test(f.type||'')){ uiToast(`«${f.name}» مش PDF — اتساب`, 'err'); return; }
+    EH_Q.push({id:'q'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), name:f.name || 'مستخلص.pdf', blob:f, ibId:ibId||null, st:'wait', msg:'في الانتظار'});
+  });
+  ehRender(); ehRun();
+}
+async function ehRun(){
+  if(EH_BUSY) return; EH_BUSY = true;
+  try{
+    for(;;){
+      const j = EH_Q.find(x=>x.st==='wait'); if(!j) break;
+      j.st = 'read'; j.msg = 'بيبدأ…'; ehRenderQueue();
+      try{
+        const meta = ehNameMeta(j.name);
+        const r = await ehReadFile(j, m=>{ j.msg = m; ehRenderQueue(); });
+        j.res = ehDraft(j, meta, r);
+        if(!j.res.contractor || !j.res.order){ const k = await ehByPo(j.res.po); if(k){ if(!j.res.contractor) j.res.contractor = k.contractor; if(!j.res.order) j.res.order = k.order; } }
+        j.st = 'review'; j.msg = 'جاهز للمراجعة';
+      }catch(e){ j.st = 'err'; j.msg = '⚠️ ' + (e && e.message || e); }
+      ehRender();
+    }
+  } finally { EH_BUSY = false; }
+}
+// اللي اتقرا ← مسودة للمراجعة
+// المقاول ورقم الأمر من الـ PO لو اسم الملف ماقالهمش: من أوامر نظام المعدات أو مستخلصات الأرشيف
+async function ehByPo(po){
+  po = String(po||'').trim(); if(!po) return null;
+  try{ const O = await storageGet('eq-orders', []); const o = (O||[]).find(x=>String(x.po||'').trim()===po); if(o) return {contractor:o.contractor||'', order:o.no||''}; }catch(e){}
+  try{ if(typeof dcInvLoad==='function') await dcInvLoad(); const x = (typeof dcInvs!=='undefined' ? dcInvs : []).find(y=>String(y.sap||'').trim()===po); if(x) return {contractor:x.contractor||'', order:x.order||''}; }catch(e){}
+  return null;
+}
+function ehDraft(j, meta, r){
+  const inv = r.inv || {items:[]};
+  const known = ehKnownMachines();
+  const sheets = r.sheets.map(s=>{
+    const k = ehChKey(s.chassis), hit = k ? known.find(m=>m.key===k) : null;
+    return {page:s.page, month:s.month, type:s.type || (hit && hit.type) || '', chassis: hit ? hit.chassis : s.chassis, chRead:s.chassis, model:s.model||'', ctr2:s.ctr2||'',
+      days:s.days.map(d=>({d:d.d, ok:d.ok, sure:d.sure && d.seen, tin:d.tin, tout:d.tout})), rows:s.rows};
+  });
+  // نفس المعدة في أكتر من شهر = أكتر من صفحة سجل وقت بنفس الشاسيه (بتتحسب معدة واحدة في التقرير)
+  return {
+    name:j.name, pages:r.pages, invPage:r.invPage, invRot:r.invRot||0, notes:r.notes,
+    contractor: meta.contractor || '', order: meta.order || '', ordKind: meta.ordKind || '', po: meta.po || inv.po || '',
+    kind: meta.kind || inv.kind || '', no: meta.no || inv.no || '', from: inv.from || '', to: inv.to || '',
+    items: (inv.items||[]).map(it=>({desc:it.desc||'', unit:it.unit, prev:it.prev, cur:it.cur, tot:it.tot})),
+    sheets
+  };
+}
+
+/* ---------- المعدات المعروفة (من اللي اتحفظ) ---------- */
+function ehKnownMachines(){
+  const m = new Map();
+  (EH && EH.files || []).forEach(f=>(f.sheets||[]).forEach(s=>{ const k = ehChKey(s.chassis); if(!k) return; const o = m.get(k) || {key:k, chassis:s.chassis, type:s.type, n:0}; o.n++; if(s.type) o.type = s.type; m.set(k, o); }));
+  return [...m.values()];
+}
+
+/* ---------- حفظ الملف الأصلي ---------- */
+async function ehStoreFile(blob, name, ctr){
+  const nm = String(name||'مستخلص.pdf').replace(/[\\\/:*?"<>|]+/g,' ').trim();
+  try{
+    if(typeof dcDirWrite==='function' && typeof dcDirPerm==='function' && await dcDirPerm(false)==='granted'){
+      const path = await dcDirWrite(['المعدات', String(ctr||'بدون مقاول').replace(/[\\\/:*?"<>|]+/g,' ').trim() || 'بدون مقاول', nm], blob);
+      return {loc:'dir', path, name:path[path.length-1], size:blob.size};
+    }
+  }catch(e){ console.warn(e); }
+  const id = await eqFilePut(blob, nm);
+  return {loc:'rec', id, name:nm, size:blob.size};
+}
+async function ehOpenFile(f){
+  try{
+    let blob = null;
+    if(f.file && f.file.loc==='dir' && typeof dcDirRead==='function') blob = await dcDirRead(f.file.path);
+    else if(f.file && f.file.id){ const r = await eqFileGet(f.file.id); blob = r && r.blob; }
+    if(!blob){ alert('الملف مش موجود'); return; }
+    const u = URL.createObjectURL(blob); window.open(u, '_blank'); setTimeout(()=>URL.revokeObjectURL(u), 60000);
+  }catch(e){ alert('مقدرناش نفتح الملف: ' + (e && e.message || e)); }
+}
+
+/* ---------- الحسابات ---------- */
+const ehDaysOf = s=>(s.days||[]).filter(d=>d.ok).map(d=>`${s.month}-${String(d.d).padStart(2,'0')}`);
+const ehDayItems = f=>(f.items||[]).filter(it=>it.unit==='يوم');
+function ehRanges(isos){
+  if(!isos.length) return '';
+  const a = [...isos].sort(), out = []; let s = a[0], p = a[0];
+  const nx = iso=>{ const d = new Date(iso+'T00:00:00'); d.setDate(d.getDate()+1); return ehIso(d.getFullYear(), d.getMonth()+1, d.getDate()); };
+  for(let i=1; i<=a.length; i++){ if(i<a.length && a[i]===nx(p)){ p = a[i]; continue; } out.push(s===p ? ehDmy(s) : `${ehDmy(s)} → ${ehDmy(p)}`); if(i<a.length){ s = p = a[i]; } }
+  return out.join('، ');
+}
+// التقرير: لكل مقاول ← كل معدة: أيام الحضور جوه الفترة (من سجلات الوقت، اليوم مرة واحدة) + يوميات المستخلصات اللي مفيهاش سجل وقت
+function ehReport(F){
+  const fi = F.from || '0000-00-00', ti = F.to || '9999-99-99';
+  const files = (EH.files||[]).filter(f=>!F.ctr || ehCtrN(f.contractor)===ehCtrN(F.ctr));
+  const C = new Map();
+  const ctrOf = f=>{ const k = ehCtrN(f.contractor) || '—'; if(!C.has(k)) C.set(k, {name:(f.contractor||'—').replace(/\s+/g,' ').trim(), machines:new Map()}); return C.get(k); };
+  files.forEach(f=>{
+    const c = ctrOf(f);
+    (f.sheets||[]).forEach(s=>{
+      const key = 'ch|' + (ehChKey(s.chassis) || ('?'+f.id+'|'+s.page));
+      const m = c.machines.get(key) || {key, type:'', chassis:s.chassis||'', orders:new Set(), days:new Set(), dup:new Set(), files:new Set(), src:'sheet', invDays:0, approx:false};
+      if(s.type) m.type = s.type;
+      if(f.order) m.orders.add(f.order);
+      m.files.add(f.id);
+      ehDaysOf(s).forEach(iso=>{ if(iso<fi || iso>ti) return; if(m.days.has(iso)) m.dup.add(iso); m.days.add(iso); });
+      c.machines.set(key, m);
+    });
+    if(!(f.sheets||[]).length){
+      // من غير سجل وقت: «الحالي» لبنود الإيجار باليوم، لو فترة المستخلص جوه الفترة (لو جزء منها: بالنسبة وتتعلّم «تقريبي»)
+      ehDayItems(f).forEach((it, i)=>{
+        const q = +it.cur || 0; if(!q) return;
+        const a = f.from || f.to, b = f.to || f.from;
+        let k = 1;
+        if(a && b){ const s = a<fi ? fi : a, e = b>ti ? ti : b; if(s>e) return;
+          const span = (new Date(b) - new Date(a))/864e5 + 1, part = (new Date(e) - new Date(s))/864e5 + 1; k = span>0 ? Math.min(1, part/span) : 1; }
+        const key = 'it|' + (f.order||'') + '|' + ehCtrN(it.desc);
+        const m = c.machines.get(key) || {key, type:it.desc||'بند إيجار', chassis:'', orders:new Set(), days:new Set(), dup:new Set(), files:new Set(), src:'inv', invDays:0, approx:false, from:'', to:''};
+        if(f.order) m.orders.add(f.order); m.files.add(f.id);
+        m.invDays += q*k; if(k<1) m.approx = true;
+        if(a && (!m.from || a<m.from)) m.from = a; if(b && (!m.to || b>m.to)) m.to = b;
+        c.machines.set(key, m);
+      });
+    }
+  });
+  const out = [];
+  C.forEach(c=>{
+    const ms = [...c.machines.values()].filter(m=>m.days.size || m.invDays).map(m=>{
+      const ds = [...m.days].sort();
+      return {type:m.type || '—', chassis:m.chassis, orders:[...m.orders].join('، '), from: ds[0] || m.from || '', to: ds[ds.length-1] || m.to || '', days:ds.length, invDays:m.src==='inv' ? +m.invDays.toFixed(3) : null,
+        approx:m.approx, src:m.src, ranges:ehRanges(ds), dup:m.dup.size, files:m.files.size};
+    }).sort((a,b)=>String(a.type).localeCompare(String(b.type),'ar') || String(a.chassis).localeCompare(String(b.chassis)));
+    if(!ms.length) return;
+    out.push({name:c.name, machines:ms, n:ms.length, days:ms.reduce((t,m)=>t+m.days,0), invDays:+ms.reduce((t,m)=>t+(m.invDays||0),0).toFixed(3)});
+  });
+  out.sort((a,b)=>a.name.localeCompare(b.name,'ar'));
+  return out;
+}
+
+/* ---------- الشاشة ---------- */
+async function ehRender(){
+  const P = ehPanel(); if(!P) return;
+  if(!EH) await ehLoad();
+  const can = ehCan();
+  const tab = (k, l)=>`<button type="button" class="btn ${EH_VIEW===k?'':'ghost '}viewer-ok eh-tab" data-v="${k}">${l}</button>`;
+  const nRev = EH_Q.filter(x=>x.st==='review').length;
+  P.innerHTML = `<div class="card eh-card">
+    <div class="eh-head"><h2>🗓️ حصر المعدات من المستخلصات</h2>
+      <div class="eh-tabs">${tab('files', `📄 المستخلصات (${EH.files.length})${nRev ? ` · <b>${nRev} للمراجعة</b>` : ''}`)}${tab('report', '📊 التقرير')}</div></div>
+    <div id="ehBody"></div></div>`;
+  P.querySelectorAll('.eh-tab').forEach(b=>b.addEventListener('click', ()=>{ EH_VIEW = b.dataset.v; ehRender(); }));
+  const B = P.querySelector('#ehBody');
+  if(EH_VIEW==='report') return ehRenderReport(B);
+  B.innerHTML = `
+    ${can ? `<div class="eh-drop" id="ehDrop"><b>📥 ارفع مستخلصات المعدات (PDF)</b> — كتير مرة واحدة عادي، أو اسحبهم هنا
+      <div class="hint">البرنامج بيقرا «سجل وقت (المعدات) المؤجرة» ويعدّ كل يوم حضرت فيه المعدة، ولو مفيش سجل وقت بياخد «الحالي» من ورقة المستخلص. مفيش حاجة بتتحفظ غير بعد ما تراجعها. القراية محتاجة إنترنت أول مرة.</div>
+      <label class="btn">اختار ملفات<input type="file" id="ehFiles" accept=".pdf,application/pdf" multiple hidden></label></div>` : ''}
+    <div id="ehQueue"></div>
+    <h3 class="eh-h3">المستخلصات المحفوظة</h3>
+    ${EH.files.length ? `<div class="eh-wrap"><table class="ws-tbl eh-tbl"><thead><tr><th>#</th><th>المقاول</th><th>المستخلص</th><th>الأمر</th><th>الـ PO</th><th>الفترة</th><th>المعدات</th><th>أيام الحضور</th><th>يوميات المستخلص (الحالي)</th><th></th></tr></thead><tbody>
+      ${EH.files.slice().sort((a,b)=>String(b.to||b.at||'').localeCompare(String(a.to||a.at||''))).map((f,i)=>{
+        const att = (f.sheets||[]).reduce((t,s)=>t+ehDaysOf(s).length,0), inv = ehDayItems(f).reduce((t,it)=>t+(+it.cur||0),0);
+        return `<tr><td class="mono">${i+1}</td><td>${ehEsc(f.contractor)}</td><td>${ehEsc((f.kind?'مستخلص '+f.kind:'مستخلص')+(f.no?' رقم '+f.no:''))}</td><td class="mono">${ehEsc(f.order)}</td><td class="mono">${ehEsc(f.po)}</td>
+          <td class="mono">${ehEsc(ehDmy(f.from))}${f.to && f.to!==f.from ? ' → '+ehEsc(ehDmy(f.to)) : ''}</td>
+          <td>${(f.sheets||[]).length ? (f.sheets||[]).map(s=>`${ehEsc(s.type||'—')} <span class="mono eh-ch">${ehEsc(s.chassis||'')}</span> <span class="hint">(${ehEsc(s.month)})</span>`).join('<br>') : '<span class="hint">من غير سجل وقت</span>'}</td>
+          <td class="mono"><b>${(f.sheets||[]).length ? att : '—'}</b></td><td class="mono">${ehFmt(inv)}</td>
+          <td class="eh-act"><button type="button" class="btn ghost viewer-ok eh-open" data-id="${ehEsc(f.id)}" title="افتح الـ PDF">📄</button>${can ? `<button type="button" class="btn ghost eh-edit" data-id="${ehEsc(f.id)}" title="راجع تاني">✏️</button><button type="button" class="btn ghost eh-del" data-id="${ehEsc(f.id)}" title="امسحه من الحصر">🗑</button>` : ''}</td></tr>`; }).join('')}
+    </tbody></table></div>` : '<div class="empty">لسه مفيش مستخلصات في الحصر.</div>'}`;
+  const inp = B.querySelector('#ehFiles'); if(inp) inp.addEventListener('change', ()=>{ ehAdd(inp.files); inp.value = ''; });
+  const dz = B.querySelector('#ehDrop');
+  if(dz){ dz.addEventListener('dragover', e=>{ e.preventDefault(); dz.classList.add('on'); }); dz.addEventListener('dragleave', ()=>dz.classList.remove('on'));
+    dz.addEventListener('drop', e=>{ e.preventDefault(); dz.classList.remove('on'); if(e.dataTransfer && e.dataTransfer.files) ehAdd(e.dataTransfer.files); }); }
+  B.querySelectorAll('.eh-open').forEach(b=>b.addEventListener('click', ()=>{ const f = EH.files.find(x=>x.id===b.dataset.id); if(f) ehOpenFile(f); }));
+  B.querySelectorAll('.eh-del').forEach(b=>b.addEventListener('click', async ()=>{
+    const f = EH.files.find(x=>x.id===b.dataset.id); if(!f) return;
+    if(!confirm(`تمسح «${f.name}» من الحصر؟ (الأيام بتاعته هتتشال من التقرير. ملف الـ PDF بيفضل في الفولدر)`)) return;
+    EH.files = EH.files.filter(x=>x!==f); await ehSave(); ehRender();
+  }));
+  B.querySelectorAll('.eh-edit').forEach(b=>b.addEventListener('click', ()=>ehEditSaved(b.dataset.id)));
+  ehRenderQueue();
+}
+function ehRenderQueue(){
+  const box = document.getElementById('ehQueue'); if(!box) return;
+  if(!EH_Q.length){ box.innerHTML = ''; return; }
+  const ic = {wait:'⏳', read:'🔎', review:'✋', err:'⚠️'};
+  box.innerHTML = `<div class="eh-q">${EH_Q.map(j=>`<div class="eh-qi eh-${j.st}"><span>${ic[j.st]||''}</span><b>${ehEsc(j.name)}</b><span class="hint">${ehEsc(j.msg)}</span>
+      ${j.st==='review' ? `<button type="button" class="btn eh-rev" data-id="${j.id}">راجع واحفظ</button>` : ''}
+      ${j.st!=='read' ? `<button type="button" class="btn ghost eh-qx" data-id="${j.id}" title="شيله من الطابور">✕</button>` : ''}</div>`).join('')}</div>`;
+  box.querySelectorAll('.eh-rev').forEach(b=>b.addEventListener('click', ()=>{ const j = EH_Q.find(x=>x.id===b.dataset.id); if(j) ehReview(j.res, j); }));
+  box.querySelectorAll('.eh-qx').forEach(b=>b.addEventListener('click', ()=>{ const i = EH_Q.findIndex(x=>x.id===b.dataset.id); if(i>=0) EH_Q.splice(i,1); ehRenderQueue(); }));
+}
+
+/* ---------- المراجعة ---------- */
+function ehEditSaved(id){
+  const f = EH.files.find(x=>x.id===id); if(!f) return;
+  ehReview(JSON.parse(JSON.stringify(f)), null, f);
+}
+async function ehShowPage(src, page, rot){
+  try{
+    let blob = src.blob || null;
+    if(!blob && src.file){ if(src.file.loc==='dir' && typeof dcDirRead==='function') blob = await dcDirRead(src.file.path); else if(src.file.id){ const r = await eqFileGet(src.file.id); blob = r && r.blob; } }
+    if(!blob) return;
+    const lib = await eqEnsurePdf(), pdf = await lib.getDocument({data:new Uint8Array(await blob.arrayBuffer())}).promise;
+    const pg = await pdf.getPage(page), vp = pg.getViewport({scale:130/72});
+    const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
+    await pg.render({canvasContext:cv.getContext('2d'), viewport:vp}).promise;
+    const r = ehRotate(cv, rot||0); pdf.destroy();
+    const ov = document.createElement('div'); ov.className = 'mg-modal no-print eh-pg';
+    ov.innerHTML = `<div class="mg-box eh-pgbox"><div class="eh-pgh"><b>صفحة ${page}</b><button type="button" class="btn ghost" data-x>✕ اقفل</button></div></div>`;
+    r.style.maxWidth = '100%'; ov.querySelector('.eh-pgbox').appendChild(r);
+    ov.addEventListener('click', e=>{ if(e.target===ov || e.target.hasAttribute('data-x')) ov.remove(); });
+    document.body.appendChild(ov);
+  }catch(e){ alert('مقدرناش نعرض الصفحة: ' + (e && e.message || e)); }
+}
+function ehReview(D, job, saved){
+  const old = document.getElementById('ehRev'); if(old) old.remove();
+  const ov = document.createElement('div'); ov.className = 'mg-modal no-print'; ov.id = 'ehRev';
+  const src = job || saved;
+  const ctrs = [...new Set((EH.files||[]).map(f=>f.contractor).filter(Boolean))];
+  const chs = ehKnownMachines();
+  const inp = (k, v, cls, ph)=>`<input type="text" class="eh-in ${cls||''}" data-k="${k}" value="${ehEsc(v)}" placeholder="${ehEsc(ph||'')}">`;
+  const draw = ()=>{
+    const att = D.sheets.reduce((t,s)=>t+s.days.filter(d=>d.ok).length,0), inv = D.items.filter(it=>it.unit==='يوم').reduce((t,it)=>t+(+it.cur||0),0);
+    const unsure = D.sheets.reduce((t,s)=>t+s.days.filter(d=>!d.sure).length,0);
+    const dup = (EH.files||[]).filter(f=>f!==saved && ((f.po && f.po===D.po && f.kind===D.kind && +f.no===+D.no) || f.name===D.name));
+    ov.innerHTML = `<div class="mg-box eh-rev">
+      <h3>✋ راجع قبل الحفظ — ${ehEsc(D.name)}</h3>
+      ${dup.length ? `<div class="eh-warn">⚠️ المستخلص ده شكله متسجل قبل كده (${dup.map(f=>ehEsc(f.name)).join('، ')}). لو حفظته الأيام مش هتتحسب مرتين لنفس الشاسيه، بس الأحسن تمسح القديم أو ماتحفظش ده.</div>` : ''}
+      ${(D.notes||[]).map(n=>`<div class="eh-warn">⚠️ ${ehEsc(n)}</div>`).join('')}
+      <div class="eh-grid">
+        <div class="field eh-w2"><label>المقاول</label>${inp('contractor', D.contractor, '', 'اسم المقاول')}<datalist id="ehCtrDl">${ctrs.map(c=>`<option value="${ehEsc(c)}">`).join('')}</datalist></div>
+        <div class="field"><label>رقم الأمر</label>${inp('order', D.order, 'mono', '2718/2026')}</div>
+        <div class="field"><label>الـ PO</label>${inp('po', D.po, 'mono')}</div>
+        <div class="field"><label>جاري / ختامي</label><select class="eh-in" data-k="kind"><option${D.kind!=='ختامي'?' selected':''}>جاري</option><option${D.kind==='ختامي'?' selected':''}>ختامي</option></select></div>
+        <div class="field"><label>رقم المستخلص</label>${inp('no', D.no, 'mono')}</div>
+        <div class="field"><label>الفترة من</label>${inp('from', ehDmy(D.from), 'mono eh-date', 'يوم/شهر/سنة')}</div>
+        <div class="field"><label>إلى</label>${inp('to', ehDmy(D.to), 'mono eh-date', 'يوم/شهر/سنة')}</div>
+      </div>
+      <h4>بنود المستخلص ${D.invPage ? `<button type="button" class="btn ghost eh-pgb" data-p="${D.invPage}" data-r="${D.invRot||0}">🔍 صفحة ${D.invPage}</button>` : '<span class="hint">(ورقة المستخلص ماتلقتش — اكتب البنود بإيدك لو مفيش سجل وقت)</span>'}</h4>
+      <table class="ws-tbl eh-it"><thead><tr><th>البند</th><th>الوحدة</th><th>السابق</th><th>الحالي</th><th>الإجمالي</th><th></th></tr></thead><tbody>
+        ${D.items.map((it,i)=>`<tr data-i="${i}"><td><input type="text" class="eh-ii" data-f="desc" value="${ehEsc(it.desc)}"></td>
+          <td><select class="eh-ii" data-f="unit"><option${it.unit==='يوم'?' selected':''}>يوم</option><option value="EA"${it.unit!=='يوم'?' selected':''}>غير كده (مش إيجار باليوم)</option></select></td>
+          <td><input type="text" class="eh-ii mono" data-f="prev" value="${it.prev==null?'':it.prev}"></td><td><input type="text" class="eh-ii mono" data-f="cur" value="${it.cur==null?'':it.cur}"></td><td><input type="text" class="eh-ii mono" data-f="tot" value="${it.tot==null?'':it.tot}"></td>
+          <td><button type="button" class="btn ghost eh-ix" data-i="${i}">✕</button></td></tr>`).join('')}
+      </tbody></table>
+      <button type="button" class="btn ghost" id="ehItAdd">➕ بند</button>
+      <h4>سجلات الوقت (${D.sheets.length}) ${unsure ? `<span class="eh-unsure">${unsure} يوم مش متأكد منه — متعلّم بلون</span>` : ''}</h4>
+      ${D.sheets.length ? D.sheets.map((s,si)=>{
+        const [Y, M] = (s.month||'0-0').split('-').map(Number), first = new Date(Y, M-1, 1).getDay();   // 0 = الحد
+        const cells = []; for(let k=0;k<(first+1)%7;k++) cells.push('<span class="eh-dx"></span>');
+        s.days.forEach((d,di)=>cells.push(`<label class="eh-d${d.ok?' on':''}${d.sure?'':' q'}" title="${ehEsc((d.tin||d.tout) ? `${d.tout||''} → ${d.tin||''}` : 'مفيش ساعات')}"><input type="checkbox" data-s="${si}" data-d="${di}"${d.ok?' checked':''}>${d.d}</label>`));
+        return `<div class="eh-sh">
+          <div class="eh-grid">
+            <div class="field"><label>نوع المعدة</label><input type="text" class="eh-si" data-s="${si}" data-f="type" value="${ehEsc(s.type)}" placeholder="مثلاً: كلارك 30 طن"></div>
+            <div class="field"><label>رقم الشاسيه ${s.chRead && s.chRead!==s.chassis ? `<span class="hint">(اتقرا ${ehEsc(s.chRead)})</span>` : ''}</label><input type="text" class="eh-si mono" data-s="${si}" data-f="chassis" list="ehChDl" value="${ehEsc(s.chassis)}" dir="ltr"></div>
+            <div class="field"><label>الشهر</label><input type="text" class="eh-si mono" data-s="${si}" data-f="month" value="${ehEsc(s.month)}" placeholder="2026-10" dir="ltr"></div>
+            <div class="field"><label>&nbsp;</label><button type="button" class="btn ghost eh-pgb" data-p="${s.page}" data-r="0">🔍 صفحة ${s.page}</button></div>
+          </div>
+          <div class="eh-cal"><span class="eh-wd">سبت</span><span class="eh-wd">حد</span><span class="eh-wd">اتنين</span><span class="eh-wd">تلات</span><span class="eh-wd">أربع</span><span class="eh-wd">خميس</span><span class="eh-wd">جمعة</span>${cells.join('')}</div>
+          <div class="eh-sum">حضرت <b>${s.days.filter(d=>d.ok).length}</b> يوم من ${s.days.length} <span class="hint">(دوس على اليوم عشان تعلّم/تشيل)</span></div></div>`; }).join('') : '<div class="hint">مفيش سجل وقت في الملف ده — هيتسجل من بنود المستخلص (الحالي) من غير أيام بعينها.</div>'}
+      <datalist id="ehChDl">${chs.map(m=>`<option value="${ehEsc(m.chassis)}">${ehEsc(m.type||'')}</option>`).join('')}</datalist>
+      <div class="eh-recon">${D.sheets.length ? `أيام الحضور من سجلات الوقت: <b>${att}</b>` : ''}${D.sheets.length && inv ? ' · ' : ''}${inv ? `يوميات المستخلص (الحالي): <b>${ehFmt(inv)}</b>` : ''}
+        ${D.sheets.length && inv && Math.abs(Math.ceil(inv)-att) > 1 ? ' <span class="eh-unsure">الفرق كبير — راجع الأيام</span>' : ''}</div>
+      <div class="status-line" id="ehRevSt"></div>
+      <div class="mg-acts"><button type="button" class="btn" id="ehRevOk">✓ احفظ في الحصر</button><button type="button" class="btn ghost" id="ehRevX">إلغاء</button></div></div>`;
+    wire();
+  };
+  const wire = ()=>{
+    ov.querySelector('[data-k="contractor"]').setAttribute('list', 'ehCtrDl');
+    ov.querySelectorAll('.eh-in').forEach(el=>el.addEventListener('change', ()=>{ const k = el.dataset.k; let v = el.value.trim();
+      if(k==='from' || k==='to'){ const iso = parseDMY(v); if(v && !iso){ el.classList.add('bad'); return; } el.classList.remove('bad'); v = iso || ''; }
+      if(k==='no') v = parseInt(ehDigits(v),10) || '';
+      D[k] = v; }));
+    ov.querySelectorAll('.eh-ii').forEach(el=>el.addEventListener('change', ()=>{ const it = D.items[+el.closest('tr').dataset.i], f = el.dataset.f;
+      it[f] = (f==='desc' || f==='unit') ? el.value : ehNum(el.value); draw(); }));
+    ov.querySelectorAll('.eh-ix').forEach(b=>b.addEventListener('click', ()=>{ D.items.splice(+b.dataset.i, 1); draw(); }));
+    ov.querySelector('#ehItAdd').addEventListener('click', ()=>{ D.items.push({desc:'', unit:'يوم', prev:null, cur:null, tot:null}); draw(); });
+    ov.querySelectorAll('.eh-si').forEach(el=>el.addEventListener('change', ()=>{ const s = D.sheets[+el.dataset.s]; s[el.dataset.f] = el.value.trim();
+      if(el.dataset.f==='chassis'){ const m = chs.find(x=>x.key===ehChKey(s.chassis)); if(m && !s.type) s.type = m.type; }
+      if(el.dataset.f==='month' && /^\d{4}-\d{2}$/.test(s.month)){ const [Y, M] = s.month.split('-').map(Number), n = ehDim(Y, M); while(s.days.length > n) s.days.pop(); while(s.days.length < n) s.days.push({d:s.days.length+1, ok:false, sure:false}); }
+      draw(); }));
+    ov.querySelectorAll('.eh-cal input').forEach(cb=>cb.addEventListener('change', ()=>{ const d = D.sheets[+cb.dataset.s].days[+cb.dataset.d]; d.ok = cb.checked; d.sure = true; draw(); }));
+    ov.querySelectorAll('.eh-pgb').forEach(b=>b.addEventListener('click', ()=>ehShowPage(src, +b.dataset.p, +b.dataset.r)));
+    ov.querySelector('#ehRevX').addEventListener('click', ()=>ov.remove());
+    ov.querySelector('#ehRevOk').addEventListener('click', async ()=>{
+      const st = ov.querySelector('#ehRevSt');
+      const miss = [];
+      if(!String(D.contractor||'').trim()) miss.push('المقاول');
+      if(!D.sheets.length && !D.items.some(it=>it.unit==='يوم' && +it.cur)) miss.push('سجل وقت أو بند إيجار باليوم فيه «الحالي»');
+      D.sheets.forEach((s,i)=>{ if(!/^\d{4}-\d{2}$/.test(s.month||'')) miss.push(`شهر سجل الوقت ${i+1}`); if(!String(s.chassis||'').trim()) miss.push(`رقم الشاسيه لسجل الوقت ${i+1}`); });
+      if(miss.length){ st.textContent = '⚠️ لسه ناقص: ' + miss.join('، '); st.className = 'status-line err'; return; }
+      const b = ov.querySelector('#ehRevOk'); b.disabled = true; st.textContent = 'بيحفظ…'; st.className = 'status-line';
+      try{
+        await ehLoad();
+        const rec = {id: saved ? saved.id : 'eh'+Date.now().toString(36)+Math.random().toString(36).slice(2,5), name:D.name, contractor:String(D.contractor).replace(/\s+/g,' ').trim(), order:D.order, po:D.po, kind:D.kind, no:D.no,
+          from:D.from, to:D.to, pages:D.pages, invPage:D.invPage, invRot:D.invRot||0,
+          items:D.items.map(it=>({desc:it.desc, unit:it.unit, prev:it.prev, cur:it.cur, tot:it.tot})),
+          sheets:D.sheets.map(s=>({page:s.page, month:s.month, type:s.type, chassis:String(s.chassis||'').trim(), model:s.model||'', days:s.days.map(d=>({d:d.d, ok:!!d.ok}))})),
+          at: saved ? saved.at : Date.now(), by: saved ? saved.by : (currentUser && currentUser.username || ''), upd:Date.now()};
+        rec.file = saved ? saved.file : await ehStoreFile(job.blob, job.name, rec.contractor);
+        const i = EH.files.findIndex(x=>x.id===rec.id);
+        if(i>=0) EH.files[i] = rec; else EH.files.push(rec);
+        await ehSave();
+        if(job){ const qi = EH_Q.indexOf(job); if(qi>=0) EH_Q.splice(qi,1); if(job.ibId && typeof dcInboxDone==='function') await dcInboxDone(job.ibId); }
+        ov.remove(); uiToast(`✓ اتحفظ في الحصر: ${rec.contractor}${rec.file && rec.file.loc==='dir' ? ' — والـ PDF في «المستخلصات/المعدات»' : ''}`, 'ok');
+        ehRender();
+      }catch(e){ b.disabled = false; st.textContent = '⚠️ ماتحفظش: ' + (e && e.message || e); st.className = 'status-line err'; }
+    });
+  };
+  document.body.appendChild(ov);
+  draw();
+}
+
+/* ---------- التقرير ---------- */
+function ehRenderReport(B){
+  const ctrs = [...new Set((EH.files||[]).map(f=>(f.contractor||'').replace(/\s+/g,' ').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));
+  const F = EH_RF;
+  const R = ehReport({ctr:F.ctr, from:parseDMY(F.from)||'', to:parseDMY(F.to)||''}).map(c=>Object.assign(c, {machines:c.machines.filter(m=>!F.q || (m.type+' '+m.chassis+' '+m.orders).toLowerCase().includes(F.q.toLowerCase()))})).filter(c=>c.machines.length);
+  const G = {n:R.reduce((t,c)=>t+c.machines.length,0), days:R.reduce((t,c)=>t+c.machines.reduce((x,m)=>x+m.days,0),0), inv:+R.reduce((t,c)=>t+c.machines.reduce((x,m)=>x+(m.invDays||0),0),0).toFixed(3)};
+  B.innerHTML = `<div class="ws-flt eh-flt">
+      <select id="ehRCtr" class="viewer-ok"><option value="">المقاول: الكل</option>${ctrs.map(c=>`<option${c===F.ctr?' selected':''}>${ehEsc(c)}</option>`).join('')}</select>
+      <label class="ws-flt-d">من <input type="text" id="ehRFrom" class="viewer-ok mono" placeholder="يوم/شهر/سنة" value="${ehEsc(F.from)}"></label>
+      <label class="ws-flt-d">إلى <input type="text" id="ehRTo" class="viewer-ok mono" placeholder="يوم/شهر/سنة" value="${ehEsc(F.to)}"></label>
+      <input type="search" id="ehRQ" class="viewer-ok" placeholder="🔎 دوّر بنوع المعدة أو الشاسيه أو الأمر…" value="${ehEsc(F.q)}">
+      <button type="button" class="btn ghost viewer-ok" id="ehRXl"${R.length?'':' disabled'}>📊 إكسيل</button>
+      <button type="button" class="btn ghost viewer-ok" id="ehRPr"${R.length?'':' disabled'}>🖨️ طباعة / PDF</button>
+    </div>
+    <div id="ehRep">${ehReportHtml(R, G, F)}</div>`;
+  const re = ()=>ehRenderReport(B);
+  B.querySelector('#ehRCtr').addEventListener('change', e=>{ EH_RF.ctr = e.target.value; re(); });
+  [['#ehRFrom','from'],['#ehRTo','to']].forEach(([s,k])=>B.querySelector(s).addEventListener('change', e=>{ const v = e.target.value.trim(); if(v && !parseDMY(v)){ e.target.classList.add('bad'); return; } EH_RF[k] = v; re(); }));
+  const q = B.querySelector('#ehRQ'); q.addEventListener('input', ()=>{ EH_RF.q = q.value; clearTimeout(q._t); q._t = setTimeout(re, 250); });
+  B.querySelector('#ehRXl').addEventListener('click', ()=>ehExcel(R, G, F));
+  B.querySelector('#ehRPr').addEventListener('click', ()=>ehPrint(R, G, F));
+}
+const ehPeriodTxt = F=>`${F.ctr ? 'المقاول: '+F.ctr+' — ' : 'كل المقاولين — '}${F.from || F.to ? `من ${F.from || 'الأول'} إلى ${F.to || 'آخر يوم'}` : 'كل الفترات'}`;
+function ehReportHtml(R, G, F){
+  if(!R.length) return `<div class="empty">${(EH.files||[]).length ? 'مفيش أيام في الفترة / المقاول ده.' : 'لسه مفيش مستخلصات في الحصر — ارفعها من «📄 المستخلصات».'}</div>`;
+  return `<div class="eh-rep-t">${ehEsc(ehPeriodTxt(F))}</div>` + R.map(c=>`<div class="eh-ctr"><h3>🏢 ${ehEsc(c.name)} <span class="hint">— ${c.machines.length} معدة</span></h3>
+    <div class="eh-wrap"><table class="ws-tbl eh-rt"><thead><tr><th>#</th><th>نوع المعدة</th><th>رقم الشاسيه</th><th>أمر الإسناد</th><th>من</th><th>إلى</th><th>أيام الحضور</th><th>يوميات المستخلص*</th><th>الأيام</th></tr></thead><tbody>
+    ${c.machines.map((m,i)=>`<tr><td class="mono">${i+1}</td><td>${ehEsc(m.type)}</td><td class="mono">${ehEsc(m.chassis||'—')}</td><td class="mono">${ehEsc(m.orders)}</td><td class="mono">${ehEsc(ehDmy(m.from))}</td><td class="mono">${ehEsc(ehDmy(m.to))}</td>
+      <td class="mono"><b>${m.src==='sheet' ? m.days : '—'}</b>${m.dup ? ` <span class="eh-unsure" title="أيام جت في أكتر من مستخلص واتحسبت مرة واحدة">${m.dup} مكرر</span>` : ''}</td>
+      <td class="mono">${m.invDays!=null ? ehFmt(m.invDays) + (m.approx ? ' <span class="hint">تقريبي</span>' : '') : ''}</td>
+      <td class="eh-rng">${m.src==='sheet' ? ehEsc(m.ranges) : '<span class="hint">من غير سجل وقت — من «الحالي» في المستخلص</span>'}</td></tr>`).join('')}
+    </tbody><tfoot><tr><td colspan="6">إجمالي ${ehEsc(c.name)}: ${c.machines.length} معدة</td><td class="mono"><b>${c.machines.reduce((t,m)=>t+m.days,0)}</b></td><td class="mono">${ehFmt(c.machines.reduce((t,m)=>t+(m.invDays||0),0))}</td><td></td></tr></tfoot></table></div></div>`).join('')
+    + `<div class="eh-grand">الإجمالي الكلي: <b>${G.n}</b> معدة · أيام الحضور <b>${G.days}</b> يوم${G.inv ? ` · يوميات مستخلصات من غير سجل وقت <b>${ehFmt(G.inv)}</b>` : ''}</div>
+       <div class="hint">* «يوميات المستخلص» للمستخلصات اللي مفيهاش سجل وقت بس (الحالي). أيام الحضور = كل يوم فيه ساعة حضور في سجل الوقت، واليوم بيتحسب مرة واحدة للشاسيه حتى لو جه في أكتر من مستخلص.</div>`;
+}
+function ehExcel(R, G, F){
+  const A = [['حصر المعدات من المستخلصات'], [ehPeriodTxt(F)], [], ['المقاول','#','نوع المعدة','رقم الشاسيه','أمر الإسناد','من','إلى','أيام الحضور','يوميات المستخلص (من غير سجل وقت)','الأيام']];
+  R.forEach(c=>{
+    c.machines.forEach((m,i)=>A.push([c.name, i+1, m.type, m.chassis||'', m.orders, ehDmy(m.from), ehDmy(m.to), m.src==='sheet' ? m.days : '', m.invDays!=null ? m.invDays : '', m.src==='sheet' ? m.ranges : 'من غير سجل وقت']));
+    A.push([`إجمالي ${c.name}`, '', `${c.machines.length} معدة`, '', '', '', '', c.machines.reduce((t,m)=>t+m.days,0), +c.machines.reduce((t,m)=>t+(m.invDays||0),0).toFixed(3), '']);
+    A.push([]);
+  });
+  A.push(['الإجمالي الكلي', '', `${G.n} معدة`, '', '', '', '', G.days, G.inv, '']);
+  const nm = `حصر-المعدات${F.ctr ? '-'+F.ctr.replace(/[\\\/:*?"<>|]+/g,' ') : ''}${F.from ? '-من-'+F.from.replace(/\//g,'-') : ''}${F.to ? '-إلى-'+F.to.replace(/\//g,'-') : ''}.xlsx`;
+  dcXlWrite([['الحصر', A, [28, 5, 26, 18, 16, 12, 12, 12, 16, 60]]], nm);
+}
+function ehPrint(R, G, F){
+  const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>حصر المعدات</title><style>
+    @page{size:A4 landscape;margin:10mm} body{font-family:'Segoe UI',Tahoma,Arial,sans-serif;font-size:11pt;color:#111}
+    h1{font-size:15pt;margin:0 0 2mm} .t{margin:0 0 5mm;color:#333} h3{font-size:12pt;margin:5mm 0 2mm}
+    table{width:100%;border-collapse:collapse;page-break-inside:auto} th,td{border:1px solid #777;padding:3px 5px;text-align:right;vertical-align:top} th{background:#eee}
+    tr{page-break-inside:avoid} tfoot td{font-weight:700;background:#f6f6f6} .mono{font-family:Consolas,monospace;direction:ltr;text-align:center}
+    .g{margin-top:6mm;font-size:12pt;font-weight:700} .h{color:#555;font-size:9pt} .eh-rng{font-size:9pt}
+  </style></head><body><h1>حصر المعدات من المستخلصات</h1><div class="t">${ehEsc(ehPeriodTxt(F))}</div>
+  ${R.map(c=>`<h3>${ehEsc(c.name)} — ${c.machines.length} معدة</h3><table><thead><tr><th>#</th><th>نوع المعدة</th><th>رقم الشاسيه</th><th>أمر الإسناد</th><th>من</th><th>إلى</th><th>أيام الحضور</th><th>يوميات المستخلص*</th><th>الأيام</th></tr></thead><tbody>
+    ${c.machines.map((m,i)=>`<tr><td class="mono">${i+1}</td><td>${ehEsc(m.type)}</td><td class="mono">${ehEsc(m.chassis||'—')}</td><td class="mono">${ehEsc(m.orders)}</td><td class="mono">${ehEsc(ehDmy(m.from))}</td><td class="mono">${ehEsc(ehDmy(m.to))}</td><td class="mono">${m.src==='sheet'?m.days:'—'}</td><td class="mono">${m.invDays!=null?ehFmt(m.invDays):''}</td><td class="eh-rng">${m.src==='sheet'?ehEsc(m.ranges):'من غير سجل وقت'}</td></tr>`).join('')}
+    </tbody><tfoot><tr><td colspan="6">الإجمالي: ${c.machines.length} معدة</td><td class="mono">${c.machines.reduce((t,m)=>t+m.days,0)}</td><td class="mono">${ehFmt(c.machines.reduce((t,m)=>t+(m.invDays||0),0))}</td><td></td></tr></tfoot></table>`).join('')}
+  <div class="g">الإجمالي الكلي: ${G.n} معدة — أيام الحضور ${G.days} يوم${G.inv ? ` — يوميات مستخلصات من غير سجل وقت ${ehFmt(G.inv)}` : ''}</div>
+  <div class="h">* للمستخلصات اللي مفيهاش سجل وقت بس («الحالي»). أيام الحضور = كل يوم فيه ساعة حضور، واليوم بيتحسب مرة واحدة للشاسيه.</div></body></html>`;
+  const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;width:0;height:0;border:0;left:-9999px';
+  document.body.appendChild(fr);
+  fr.contentDocument.open(); fr.contentDocument.write(html); fr.contentDocument.close();
+  setTimeout(()=>{ try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){} setTimeout(()=>fr.remove(), 60000); }, 300);
+}
+
+/* ---------- الربط بباقي البرنامج ---------- */
+{
+  // الأيقونة في القائمة
+  try{ const b = document.querySelector(`nav.tabs .tab-btn[data-panel="${EH_PANEL}"]`); const i = b && b.querySelector('i'); if(i) i.innerHTML = uiIcon(EH_PANEL); if(b) b.title = 'الحصر'; }catch(e){}
+  const _st = switchTab;
+  switchTab = function(name){ const r = _st.apply(this, arguments); if(name===EH_PANEL) ehLoad().then(ehRender); return r; };
+  // اللي اتدى صفحات المعدات واحدة واحدة قبل الصفحة دي: بياخدها (المدير يقدر يشيلها)
+  const _pp = permPages;
+  permPages = function(a){ const r = _pp.apply(this, arguments); try{ if(a && Array.isArray(a.pages) && !a.pagesHasr && !r.includes(EH_PANEL) && (r.includes('eq-invoices') || r.includes('eq-orders'))) r.push(EH_PANEL); }catch(e){} return r; };
+  // الوارد (الماكينة / الموبايل): «↪ تبعته فين؟» ← «🚜 المعدات — حصر»
+  if(typeof dcInboxWhere==='function'){
+    const _wh = dcInboxWhere;
+    dcInboxWhere = function(id){
+      const r = _wh.apply(this, arguments);
+      try{
+        const ov = document.getElementById('dcWhere'), g = ov && ov.querySelector('.dc-where-g'); if(!g || !ehCan()) return r;
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'dc-where-o'; b.dataset.k = 'hasr';
+        b.innerHTML = '<span>🚜</span><b>المعدات — حصر المستخلص</b><small>بيتقرا في «الحصر» (سجل الوقت والبنود)، تراجعه وتحفظه، والـ PDF بيتحفظ في «المستخلصات/المعدات»</small>';
+        b.onclick = async ()=>{ ov.remove(); await dcInboxLoad(); const it = dcInbox.find(x=>x.id===id); if(!it) return; const blob = await dcInboxBlob(it); if(!blob){ alert('الملف مش موجود'); return; }
+          const nm = /\.pdf$/i.test(it.name||'') ? it.name : ((it.name || (it.sum && it.sum.title) || 'مستخلص') + '.pdf');
+          switchTab(EH_PANEL); EH_VIEW = 'files'; await ehLoad(); ehAdd([new File([blob], nm, {type:'application/pdf'})], id); };
+        g.appendChild(b);
+      }catch(e){ console.warn(e); }
+      return r;
+    };
+  }
+  // لو جه تحديث من جهاز تاني والصفحة مفتوحة
+  const _fr = typeof fbRefreshScreens==='function' ? fbRefreshScreens : null;
+  if(_fr) fbRefreshScreens = async function(){ const r = await _fr.apply(this, arguments); try{ const a = document.querySelector('nav.tabs .tab-btn.active'); if(a && a.dataset.panel===EH_PANEL && !document.getElementById('ehRev')){ await ehLoad(); ehRender(); } }catch(e){} return r; };
+}
+</script>
+<style id="eh56css">
+  .eh-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;}
+  .eh-tabs{display:flex;gap:6px;flex-wrap:wrap;}
+  .eh-drop{border:2px dashed var(--line,#cfd5da);border-radius:10px;padding:14px;margin-bottom:12px;display:flex;flex-direction:column;gap:6px;align-items:flex-start;}
+  .eh-drop.on{border-color:var(--gold,#C9A227);background:#fffaf0;}
+  .eh-q{display:flex;flex-direction:column;gap:6px;margin-bottom:12px;}
+  .eh-qi{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 10px;border:1px solid var(--line,#e2e6ea);border-radius:8px;background:#fff;}
+  .eh-qi .btn{width:auto;flex:none;margin:0;} .eh-qi > b{flex:0 1 auto;} .eh-qi .hint{flex:1 1 auto;}
+  .eh-qi.eh-review{border-color:#E8A23C;background:#FFF8EC;} .eh-qi.eh-err{border-color:#d9534f;background:#fdf1f0;}
+  .eh-h3{margin:14px 0 8px;font-size:15px;}
+  .eh-wrap{overflow-x:auto;} .eh-tbl td{vertical-align:top;} .eh-ch{font-size:12px;} .eh-act{white-space:nowrap;} .eh-act .btn{padding:2px 8px;}
+  .eh-rev{width:min(1100px,96vw);max-height:92vh;overflow:auto;}
+  .eh-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 10px;margin:8px 0;}
+  .eh-grid .eh-w2{grid-column:span 2;}
+  .eh-in.bad, .eh-si.bad, #ehRFrom.bad, #ehRTo.bad{border-color:#d9534f;}
+  .eh-it input, .eh-it select{width:100%;min-width:70px;} .eh-it td:first-child input{min-width:220px;}
+  .eh-sh{border:1px solid var(--line,#e2e6ea);border-radius:8px;padding:8px 10px;margin:8px 0;}
+  .eh-cal{display:grid;grid-template-columns:repeat(7,minmax(34px,1fr));gap:4px;max-width:420px;}
+  .eh-wd{font-size:11px;text-align:center;color:#6B7686;}
+  .eh-d{display:flex;align-items:center;justify-content:center;height:30px;border:1px solid #d6dbe0;border-radius:6px;cursor:pointer;font-family:Consolas,monospace;font-size:13px;user-select:none;background:#fff;}
+  .eh-d input{display:none;} .eh-d.on{background:#DDF3E4;border-color:#4CAF7A;color:#165c33;font-weight:700;}
+  .eh-d.q{box-shadow:inset 0 0 0 2px #E8A23C;}
+  .eh-sum{margin-top:6px;font-size:13px;}
+  .eh-unsure{display:inline-block;padding:0 6px;border-radius:9px;background:#FDE3C0;color:#8A4B00;font-size:12px;font-weight:700;}
+  .eh-warn{margin:6px 0;padding:6px 10px;border:1px solid #E8A23C;background:#FFF4E5;border-radius:8px;font-size:13px;}
+  .eh-recon{margin:10px 0;font-size:14px;}
+  .eh-pgbox{width:min(1000px,96vw);max-height:94vh;overflow:auto;} .eh-pgh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;}
+  .eh-rep-t{margin:4px 0 10px;font-weight:700;}
+  .eh-ctr{margin-bottom:14px;} .eh-ctr h3{font-size:15px;margin:6px 0;}
+  .eh-rt tfoot td{font-weight:700;background:var(--sand-2,#f6f3ec);}
+  .eh-rt td.eh-rng{white-space:normal;font-size:12px;min-width:200px;}
+  .eh-grand{margin:10px 0 4px;font-size:15px;}
 </style>
 
 </body>
