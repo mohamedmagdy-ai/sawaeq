@@ -2,7 +2,7 @@
    البرنامج نفسه (index.html): من النت الأول عشان أي نسخة جديدة ترفعها تظهر على طول، ولو مفيش نت من النسخة المحفوظة.
    المكتبات والخطوط (إكسل، PDF، الخطوط): من المحفوظ الأول وبتتحدّث في الخلفية.
    البيانات نفسها مش هنا: على الجهاز + المزامنة الأونلاين زي الكمبيوتر بالظبط. */
-const CACHE = 'sawaeq-v3';   // v3 (20 Dec): the new name «المكاتب الفنية»
+const CACHE = 'sawaeq-v4';   // v3 (20 Dec): the new name «المكاتب الفنية»
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e=>{ e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting())); });
 self.addEventListener('activate', e=>{ e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())); });

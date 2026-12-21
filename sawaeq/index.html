@@ -34503,5 +34503,67 @@ function actSyncPerm(){
   body:not(.act-owner) #anActBtn,
   body:not(.act-owner) #extOnlinePill{display:none !important;}
 </style>
+<script id="kf52js">
+/* ============ 1.2.45 — خانات البحث: الكيبورد مايقفلش وانت بتكتب (الموبايل) ============
+   المستخدم: «في نسخة الموبايل لما بدخل أعمل بحث في صنف رصيد المخزن بياخد حرف واحد ويشيل الكيبورد».
+   السبب: مع كل حرف الصفحة كانت بتترسم من جديد بخانة بحث جديدة، والموبايل بيقفل الكيبورد لما الخانة اللي بتكتب فيها تتشال
+   (الكمبيوتر كان بيرجّع المؤشر لوحده). دلوقتي: لما الصفحة تترسم وانت بتكتب في خانة بحث، خانة البحث نفسها بتفضل مكانها
+   (نفس الخانة والكلام والمؤشر) والباقي بس هو اللي بيتغير — في كل خانات البحث اللي بتعمل كده (رصيد المخزن، الطلبات،
+   المناقصات، المستخلصات، أوامر الإسناد في الأرشيف…). على الكمبيوتر والموبايل. */
+const KF_PH = /^\s*(🔎\s*)?(ابحث|دوّر|دور|بحث)/;
+function kfIsSearch(a){
+  if(!a || a.tagName!=='INPUT' || !a.id) return false;
+  const t = (a.type||'text').toLowerCase(); if(t!=='text' && t!=='search') return false;
+  return /(^|[a-z])Q(-|$)|Search|search/.test(a.id) || KF_PH.test(a.placeholder||'');
+}
+function kfSyncAttrs(o, n, keepValue){
+  [...o.attributes].forEach(at=>{ if(!n.hasAttribute(at.name) && !(keepValue && at.name==='value')) o.removeAttribute(at.name); });
+  [...n.attributes].forEach(at=>{ if(keepValue && at.name==='value') return; if(o.getAttribute(at.name)!==at.value) o.setAttribute(at.name, at.value); });
+}
+// root.innerHTML = html — بس الخانة a (اللي بتكتب فيها) بتفضل زي ما هي في مكانها
+function kfMorph(root, html, a, setHTML){
+  const t = document.createElement('template'); setHTML.call(t, html);
+  const N = t.content, nu = N.querySelector('#'+CSS.escape(a.id));
+  if(!nu || nu.tagName!=='INPUT') return false;
+  const oP = [], nP = [];
+  for(let x = a; x !== root; x = x.parentNode){ if(!x) return false; oP.unshift(x); }
+  for(let x = nu; x !== N; x = x.parentNode){ if(!x) return false; nP.unshift(x); }
+  if(oP.length!==nP.length) return false;
+  for(let i=0; i<oP.length; i++) if(oP[i].tagName!==nP[i].tagName) return false;
+  let oc = root, nc = N;
+  for(let i=0; i<oP.length; i++){
+    const ok = oP[i], nk = nP[i];
+    [...oc.childNodes].forEach(ch=>{ if(ch!==ok) oc.removeChild(ch); });
+    let seen = false; const before = [], after = [];
+    [...nc.childNodes].forEach(ch=>{ if(ch===nk){ seen = true; return; } (seen ? after : before).push(ch); });
+    before.forEach(ch=>oc.insertBefore(ch, ok));
+    after.forEach(ch=>oc.appendChild(ch));
+    kfSyncAttrs(ok, nk, ok===a);
+    oc = ok; nc = nk;
+  }
+  return true;
+}
+{
+  const D = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+  Object.defineProperty(Element.prototype, 'innerHTML', {
+    configurable:true, enumerable:D.enumerable,
+    get(){ return D.get.call(this); },
+    set(v){
+      const a = document.activeElement;
+      if(a && a!==this && kfIsSearch(a) && this.contains(a)){
+        let done = false;
+        try{ done = kfMorph(this, String(v), a, D.set); }catch(e){ done = false; }
+        if(done){
+          // الصفحة بعد ما تترسم بتربط الخانة تاني — الخانة دي مربوطة من الأول، فمش بنكرر (عشان مايتعملش البحث مرتين)
+          if(!a.hasOwnProperty('addEventListener')){ a.addEventListener = function(){}; setTimeout(()=>{ try{ delete a.addEventListener; }catch(e){} }, 0); }
+          return;
+        }
+      }
+      D.set.call(this, v);
+    }
+  });
+}
+</script>
+
 </body>
 </html>
