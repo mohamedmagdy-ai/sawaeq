@@ -34565,5 +34565,62 @@ function kfMorph(root, html, a, setHTML){
 }
 </script>
 
+<script id="wsct53js">
+/* ============ 1.2.46 — المستخلصات: اسم المقاول من قايمة اللي اتعمل لهم مستخلصات قبل كده ============
+   المستخدم: «في اسم المقاول يكون في تسجيل ذكي يعني يديني قايمة من المقاولين اللي سبق وعملت بيهم مستخلصات … ولما اختار
+   الاسم رقم الـ vendor تحت يتكتب لوحده».
+   - خانة «اسم المقاول» بتقترح أسامي المقاولين من المستخلصات اللي اتسجلت (كل الأنواع)، وتقدر تكتب اسم جديد عادي.
+   - لما تختار مقاول معروف: رقم الـ vendor بتاعه (من آخر مستخلص ليه) بيتكتب لوحده لو الخانة فاضية أو كان متكتب لوحده قبل كده.
+     لو مكتوب فيها رقم تاني بإيدك مابيتمسحش — بيظهر تحتها الرقم المتسجل وزرار «اكتبه». */
+const WS_VAUTO = new WeakMap();   // الرقم اللي اتكتب لوحده (مش بيتحفظ مع المستخلص)
+const wsCtN = s=>normName(String(s||'')).toLowerCase().replace(/\s+/g,' ').trim();
+function wsCtList(){
+  const m = new Map();
+  (WS||[]).filter(x=>x && x!==WS_CUR && String(x.B2||'').trim())
+    .sort((a,b)=>String(a.updated||a.created||'').localeCompare(String(b.updated||b.created||'')))
+    .forEach(x=>{ const k = wsCtN(x.B2); const o = m.get(k) || {name:'', vendor:'', n:0}; o.name = String(x.B2).trim().replace(/\s+/g,' '); if(String(x.B3||'').trim()) o.vendor = String(x.B3).trim(); o.n++; m.set(k, o); });
+  return [...m.values()].sort((a,b)=>b.n-a.n || a.name.localeCompare(b.name,'ar'));
+}
+function wsCtWire(){
+  const p = wsPanel(), inv = WS_CUR; if(!p || !inv) return;
+  const nm = p.querySelector('.ws-in[data-k="B2"]'), vd = p.querySelector('.ws-in[data-k="B3"]');
+  if(!nm || nm._wsct) return; nm._wsct = true;
+  const L = wsCtList(); if(!L.length) return;
+  let dl = p.querySelector('#wsCtList');
+  if(!dl){ dl = document.createElement('datalist'); dl.id = 'wsCtList'; nm.insertAdjacentElement('afterend', dl); }
+  dl.innerHTML = L.map(o=>`<option value="${wsEsc(o.name)}">${o.vendor ? 'vendor '+wsEsc(o.vendor) : ''}</option>`).join('');
+  nm.setAttribute('list', 'wsCtList'); nm.setAttribute('autocomplete', 'off');
+  let hint = null;
+  const showHint = (o)=>{
+    if(!vd) return;
+    if(!hint){ hint = document.createElement('div'); hint.className = 'hint ws-ct-hint'; vd.insertAdjacentElement('afterend', hint); }
+    hint.innerHTML = o ? `رقم الـ vendor المتسجل لـ «${wsEsc(o.name)}»: <b class="mono">${wsEsc(o.vendor)}</b> <button type="button" class="btn ghost ws-ct-put">اكتبه</button>` : '';
+    hint.hidden = !o;
+    const b = hint.querySelector('.ws-ct-put'); if(b) b.addEventListener('click', ()=>put(o));
+  };
+  const put = (o)=>{ vd.value = o.vendor; WS_VAUTO.set(inv, o.vendor); vd.dispatchEvent(new Event('input', {bubbles:true})); showHint(null); };
+  const check = ()=>{
+    if(!vd || vd.disabled) return;
+    const o = L.find(x=>wsCtN(x.name)===wsCtN(nm.value));
+    if(!o || !o.vendor){ showHint(null); return; }
+    const cur = String(vd.value||'').trim();
+    if(cur===o.vendor){ showHint(null); return; }
+    if(!cur || (WS_VAUTO.get(inv) && cur===WS_VAUTO.get(inv))) put(o);
+    else showHint(o);
+  };
+  nm.addEventListener('input', check);
+  nm.addEventListener('change', check);
+  if(vd) vd.addEventListener('input', ()=>{ if(String(vd.value||'').trim()!==WS_VAUTO.get(inv)) WS_VAUTO.delete(inv); });
+}
+{
+  const _re = wsRenderEditor;
+  wsRenderEditor = function(){ const r = _re.apply(this, arguments); try{ wsCtWire(); }catch(e){ console.warn(e); } return r; };
+}
+</script>
+<style id="wsct53css">
+  .ws-ct-hint{margin-top:4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+  .ws-ct-hint .btn{padding:2px 10px;font-size:12px;}
+</style>
+
 </body>
 </html>
