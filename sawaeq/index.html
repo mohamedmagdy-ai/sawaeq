@@ -16180,7 +16180,7 @@ async function eqTsUpload(files){
       if(kind==='doc'){ dupOnly = false; msgs.push(`«${f.name}»: الوورد القديم (.doc) مبيتقريش — احفظه Word Document (.docx) وارفعه تاني.`); continue; }
       if(kind==='scan'){ dupOnly = false; msgs.push(`«${f.name}»: ده سكان — السكان بيترفع من جوه المستخلص على المعدة زي ما هو. هنا للإكسل والوورد.`); continue; }
       const {sheets} = await eqTsReadInbox(f);
-      if(!sheets.length){ dupOnly = false; msgs.push(`«${f.name}»: ملقتش فيه جدول سجل وقت (تاريخ + حضور + انصراف).`); continue; }
+      if(!sheets.length){ dupOnly = false; msgs.push(kind==='pdfscan' ? `«${f.name}»: قريت الورقة بس مالقيتش صف العناوين بتاع الجدول (التاريخ / ساعة الحضور / ساعة الانصراف) — غالباً السكان مش واضح أو مايل. جرّب سكان أوضح، أو ابعت الملف.` : `«${f.name}»: ملقتش فيه جدول سجل وقت (تاريخ + حضور + انصراف).`); continue; }
       let fileId = null, dup = 0;
       for(const s of sheets){
         const rows = s.R.rows, from = rows[0].iso, to = rows[rows.length-1].iso;
@@ -22228,12 +22228,14 @@ async function dcSaveNew(){
     if(doc.dir==='in') doc.inNo = dcNextInNo((doc.date||dcToday()).slice(0,4));
     await dcFilePut({id:fileId, blob, name, type:'application/pdf', size:blob.size, at:Date.now()});
     await dcLoad();                                     // the newest list (another device may have added meanwhile)
+    try{ if(typeof dcWarnApply==='function') dcWarnApply(doc, f); }catch(e){ console.warn(e); }   // 1.2.49: الإنذارات
     dcDocs.push(doc);
     if(doc.replyTo){ const t = dcDocs.find(d=>d.id===doc.replyTo); if(t){ t.repliedBy = id; t.repliedAt = doc.date; } }
     const ok = await dcSaveDocs();
     if(ok===false){ dcDocs = dcDocs.filter(d=>d.id!==id); await dcFileDel(fileId); btn.disabled = false; eqStatus(st, 'متحفظش.', 'err'); return; }
     await dcTextPut({id, pages:J.ocr.slice(), thumb:J.pages[0] && J.pages[0].thumb || (J.pdfThumbs||[])[0] || '', done:!!J.allRead});
     dcTextCache = null; dcPersist();
+    try{ if(typeof dcWarnAfterSave==='function') await dcWarnAfterSave(doc); }catch(e){ console.warn(e); }
     J.savedId = id;
     const keep = J; dcNewReset('letter'); dcNew.msg = `✅ اتحفظ: «${name}» (${dcDirName(doc.dir)}${doc.inNo ? ' — وارد رقم '+doc.inNo : ''}).`; dcNew.lastId = id;
     if(keep.busy){ /* the rest of the pages keep being read and are added to the search when done */ }
@@ -22474,6 +22476,7 @@ function dcEditDoc(id, again){
     if(x.dir==='in' && (wasDir!=='in' || !x.inNo)) x.inNo = dcNextInNo((x.date||dcToday()).slice(0,4));
     if(x.dir==='out') delete x.inNo;
     x.fileName = dcFileName(x);
+    try{ if(typeof dcWarnEdit==='function') dcWarnEdit(x, ov); }catch(e){ console.warn(e); }
     if(await dcSaveDocs()===false){ eqStatus('dcESt', 'متحفظش.', 'err'); return; }
     // the PDF keeps the letter's name (on the main PC it is a file you can find by its subject)
     if(x.fileId) try{ const fr = await dcFileGet(x.fileId); if(fr && fr.blob && fr.name!==x.fileName){ fr.name = x.fileName; await dcFilePut(fr); } }catch(e){}
@@ -25979,10 +25982,11 @@ renderAccountsList = function(){
         ${PERM_CAPS.map(([c, t, d])=>`<label class="pu-opt"><input type="checkbox" class="pu-cap" value="${c}" ${caps[c]?'checked':''}${lock}> ${t} <span class="hint">(${d})</span></label>`).join('')}
       </div>
       <div class="pu-perms"${showPerms?'':' style="display:none"'}>
-        <div class="pu-lvl-h">كل قسم لوحده: <b>🚫 مقفول</b> (مش بيظهر له) · <b>👁 عرض بس</b> (يتصفح ويدوّر ويطبع) · <b>✏️ إضافة وتعديل</b> — وتحت كل قسم الصفحات اللي تظهر له.</div>
+        <div class="pu-lvl-h">كل قسم لوحده: <b>🚫 مقفول</b> (مش بيظهر له) · <b>👁 عرض بس</b> (يتصفح ويدوّر ويطبع) · <b>✏️ إضافة وتعديل</b> — وتحت كل قسم الصفحات اللي تظهر له. «🗑 حذف»: بيتعلم لوحده مع «إضافة وتعديل» — شيل العلامة لو مش عاوزه يمسح حاجة من القسم ده. «مسح الكل» للمدير بس.</div>
         ${permSysList().map(s=>{ const lv = isNew ? 'edit' : permLevel(a, s), off = lv==='off';
           return `<div class="pu-sys${off?' off':''}" data-sys="${s}"><div class="pu-sys-h"><b>${escapeHtml(permSysName(s))}</b>
-            <select class="pu-lvl" data-sys="${s}"${lock}>${PERM_LVL.map(([v, t])=>`<option value="${v}"${v===lv?' selected':''}>${t}</option>`).join('')}</select></div>
+            <select class="pu-lvl" data-sys="${s}"${lock}>${PERM_LVL.map(([v, t])=>`<option value="${v}"${v===lv?' selected':''}>${t}</option>`).join('')}</select>
+            <label class="pu-delp" title="يقدر يمسح حاجات من القسم ده (مسح الكل للمدير بس)"><input type="checkbox" class="pu-delc" data-sys="${s}"${lv==='edit' && (isNew || permCanDelOf(a, s)) ? ' checked' : ''}${lv!=='edit' ? ' disabled' : ''}${lock}> 🗑 حذف</label></div>
           <div class="pu-pages">${pages.filter(p=>p.sys===s).map(p=>`<label class="pu-page"><input type="checkbox" class="pu-pg" data-sys="${s}" value="${p.id}" ${!off && my.includes(p.id)?'checked':''}${off?' disabled':''}${lock}>${p.icon}<span>${escapeHtml(p.label)}</span></label>`).join('')}</div></div>`; }).join('')}
       </div>
       <div class="status-line pu-st"></div>
@@ -26003,6 +26007,8 @@ renderAccountsList = function(){
       const box = sel.closest('.pu-sys'), pgs = box.querySelectorAll('.pu-pg'), off = sel.value==='off', was = box.classList.contains('off');
       box.classList.toggle('off', off);
       pgs.forEach(x=>{ x.disabled = off; if(off) x.checked = false; else if(was) x.checked = true; });
+      // 1.2.50: «🗑 حذف» goes with «إضافة وتعديل» (on by default)
+      const dc = box.querySelector('.pu-delc'); if(dc){ const ed = sel.value==='edit'; if(ed && dc.disabled) dc.checked = true; dc.disabled = !ed; if(!ed) dc.checked = false; }
     }));
     const st = el.querySelector('.pu-st');
     const say = (t, ok)=>{ st.textContent = t; st.className = 'status-line pu-st ' + (ok ? 'ok' : 'err'); };
@@ -26031,10 +26037,11 @@ renderAccountsList = function(){
         const edit = Object.values(lv).includes('edit');
         if(a && permIsMgr(a) && kind!=='mgr' && accounts.filter(permIsMgr).length<=1) return say('لازم يفضل مدير واحد على الأقل للبرنامج');
         delete t.owner;   // never given here
-        if(kind==='mgr'){ t.manager = true; t.role = 'admin'; delete t.sup; delete t.caps; delete t.pages; delete t.systems; delete t.edit; }
+        if(kind==='mgr'){ t.manager = true; t.role = 'admin'; delete t.sup; delete t.caps; delete t.pages; delete t.systems; delete t.edit; delete t.del; }
         else{
           t.manager = false; t.role = edit ? 'admin' : 'viewer'; t.pages = pg; t.pagesEq51 = true; t.pagesCases = true; t.pagesStk = true; t.pagesRq = true; t.pagesTd = true; t.systems = [...new Set(pages.filter(p=>pg.includes(p.id)).map(p=>p.sys))];
           t.edit = {}; Object.keys(lv).forEach(s=>{ t.edit[s] = lv[s]==='edit'; });
+          t.del = {}; el.querySelectorAll('.pu-delc').forEach(c=>{ if(lv[c.dataset.sys]==='edit') t.del[c.dataset.sys] = !!c.checked; });
           if(kind==='sup'){ t.sup = true; t.caps = {}; el.querySelectorAll('.pu-cap').forEach(c=>{ if(c.checked) t.caps[c.value] = true; }); }
           else{ delete t.sup; delete t.caps; }
         }
@@ -26155,7 +26162,7 @@ body.dark .upd-pill{background:#1E3A2E;color:#9FD9BD;}
   const OA = window.officeAPI;
   // Electron has no prompt() of its own (it returned nothing: «+ تصنيف», «اسم الجهاز»… did nothing) → the program's window
   if(OA.ePrompt) window.prompt = (m, d)=>OA.ePrompt(m, d);
-  const OB = window.OB = {mode:'', online:false, data:{}, revs:{}, remote:{}, server:'', dev:'', dataDir:'', revoked:false, started:false};
+  const OB = window.OB = {mode:'', online:false, data:{}, revs:{}, remote:{}, seen:{}, server:'', dev:'', dataDir:'', revoked:false, started:false};
   const clone = v=>v===undefined ? undefined : JSON.parse(JSON.stringify(v));
   const cancel = ()=>Object.assign(new Error('cancelled'), {code:'sawaeq-cancel'});
   const who = ()=>{ try{ return currentUser ? currentUser.username : ''; }catch(e){ return ''; } };
@@ -26180,19 +26187,113 @@ body.dark .upd-pill{background:#1E3A2E;color:#9FD9BD;}
     setTimeout(()=>{ offRefresh().catch(()=>{}); }, 0);
   }
 
+  /* ---------- 1.2.49: joining two computers' saves ----------
+     base = what my screen had read, mine = what my screen saves now, theirs = the newest copy on the main PC.
+     What I didn't touch takes theirs; what I changed takes mine. Lists of records (with id): record by record —
+     added on either side stay, deleted by me go (unless the other computer changed them meanwhile). The same field
+     changed on both sides: mine (counted in clash, so the message says so). */
+  function ocMerge(base, mine, theirs){
+    const S = x=>JSON.stringify(x===undefined ? null : x), st = {clash:0};
+    const isObj = x=>x && typeof x==='object' && !Array.isArray(x);
+    const idList = a=>Array.isArray(a) && a.length>0 && a.every(x=>isObj(x) && (typeof x.id==='string' || typeof x.id==='number')) && new Set(a.map(x=>x.id)).size===a.length;
+    const m = (b, a, t)=>{
+      const sb = S(b), sa = S(a), stt = S(t);
+      if(sa===sb) return t;            // I didn't change it
+      if(stt===sb || stt===sa) return a;   // they didn't (or the same change)
+      if(isObj(a) && isObj(t)){
+        const B = isObj(b) ? b : {}, out = {};
+        new Set([...Object.keys(t), ...Object.keys(a), ...Object.keys(B)]).forEach(k=>{
+          const inA = k in a, inT = k in t, inB = k in B;
+          if(inA && inT){ out[k] = m(B[k], a[k], t[k]); return; }
+          if(inA && !inT){ if(inB && S(a[k])===S(B[k])) return; out[k] = a[k]; return; }      // they removed it (I didn't change it) / I added it
+          if(!inA && inT){ if(inB && S(t[k])===S(B[k])) return; out[k] = t[k]; return; }      // I removed it / they added (or changed) it
+        });
+        return out;
+      }
+      const ba = Array.isArray(b) ? b : [];
+      if((idList(a) || !a.length) && (idList(t) || !t.length) && (idList(ba) || !ba.length) && (a.length || t.length)){
+        const MB = new Map(ba.map(x=>[x.id, x])), MA = new Map(a.map(x=>[x.id, x])), MT = new Map(t.map(x=>[x.id, x])), out = [];
+        t.forEach(x=>{
+          const id = x.id, inA = MA.has(id), inB = MB.has(id);
+          if(inA) out.push(m(MB.get(id), MA.get(id), x));
+          else if(!inB || S(x)!==S(MB.get(id))) out.push(x);     // added by them / I deleted it but they changed it → kept
+        });
+        a.forEach((x, i)=>{
+          if(MT.has(x.id)) return;
+          if(MB.has(x.id) && S(x)===S(MB.get(x.id))) return;     // they deleted it and I didn't change it
+          // added by me (or changed by me while they deleted it): next to the record before it in my list
+          let at = out.length;
+          for(let j=i-1;j>=0;j--){ const p = out.findIndex(y=>y.id===a[j].id); if(p>=0){ at = p+1; break; } }
+          out.splice(at, 0, x);
+        });
+        return out;
+      }
+      st.clash++;
+      return a;
+    };
+    const v = m(base, mine, theirs);
+    return {v, clash:st.clash};
+  }
+  window.ocMerge = ocMerge;
+  // the last copies this computer had of each part (read by its screens, pulled from the main PC, saved by it)
+  OB.hist = {};
+  function ocHist(key, v){
+    const s = JSON.stringify(v===undefined ? null : v), L = OB.hist[key] || (OB.hist[key] = []);
+    const i = L.indexOf(s); if(i>=0) L.splice(i, 1);
+    L.push(s); while(L.length > 5) L.shift();
+  }
+  // how far a copy is from what is saved: records / fields that differ
+  function ocDist(a, b){
+    const S = x=>JSON.stringify(x===undefined ? null : x);
+    if(Array.isArray(a) && Array.isArray(b) && a.every(x=>x && x.id!=null) && b.every(x=>x && x.id!=null)){
+      const M = new Map(a.map(x=>[x.id, S(x)])); let n = 0; const ids = new Set();
+      b.forEach(x=>{ ids.add(x.id); if(M.get(x.id)!==S(x)) n++; }); a.forEach(x=>{ if(!ids.has(x.id)) n++; }); return n;
+    }
+    if(a && b && typeof a==='object' && typeof b==='object' && !Array.isArray(a) && !Array.isArray(b)){
+      let n = 0; new Set([...Object.keys(a), ...Object.keys(b)]).forEach(k=>{ if(S(a[k])!==S(b[k])) n++; }); return n;
+    }
+    return S(a)===S(b) ? 0 : 1;
+  }
+  function ocBase(key, mine){
+    const L = OB.hist[key]; if(!L || !L.length) return null;
+    let best = null, bd = Infinity; const m = JSON.parse(mine);
+    for(let i=L.length-1;i>=0;i--){ const d = ocDist(JSON.parse(L[i]), m); if(d < bd){ bd = d; best = L[i]; } }
+    return best;
+  }
+  OB.histOf = key=>(OB.hist[key] || []).map(x=>{ try{ return JSON.parse(x); }catch(e){ return null; } });
+
   /* ---------- the program's data ---------- */
   window.OfficeBackend = {
     name:'office',
     get label(){ return OB.online ? `شبكة المكتب — ${OB.mode==='main' ? 'الجهاز الرئيسي' : 'متصل بـ'+(OB.server||'الجهاز الرئيسي')}` : 'شبكة المكتب — الجهاز الرئيسي مقفول (عرض بس)'; },
-    async get(key){ return clone(OB.data[key]); },
+    // 1.2.49: what this computer's screens last read of a part (or last saved) — the base of «what I changed»
+    async get(key){ const v = clone(OB.data[key]); ocHist(key, v); return v; },
     async set(key, value){
-      const json = JSON.stringify(value===undefined ? null : value);
+      const mine = JSON.stringify(value===undefined ? null : value);
+      // 1.2.49 — two computers working at the same time: what is saved is MY changes on top of the newest copy
+      // (the newest copy may already hold another computer's save that my screen didn't load yet). Before, my screen's
+      // whole old copy was written over it, and the other computer's work was lost.
+      // the base = the copy my screen started from: of the copies this computer had of this part, the nearest to what it saves now
+      let json = mine, mrg = null, base = null;
+      if(key in OB.data){
+        const theirs = JSON.stringify(OB.data[key]===undefined ? null : OB.data[key]);
+        base = ocBase(key, mine);
+        if(base!==null && base!==theirs){ mrg = ocMerge(JSON.parse(base), JSON.parse(mine), JSON.parse(theirs)); json = JSON.stringify(mrg.v); }
+      }
       // nothing changed → nothing to save (a stale copy must never replace another computer's save)
-      if(key in OB.data && json === JSON.stringify(OB.data[key]===undefined ? null : OB.data[key])) return;
+      if(key in OB.data && json === JSON.stringify(OB.data[key]===undefined ? null : OB.data[key])){ ocHist(key, value); return; }
       if(!(key in OB.data) && !OB.remote[key] && fbIsEmpty(value)) return;
       if(!OB.online){ offReadOnly(); throw cancel(); }
-      const v = JSON.parse(json);
+      let v = JSON.parse(json);
       let r = await OA.set(key, v, OB.revs[key] || null, false, who());
+      // the main PC has a newer copy than this computer saw (saved a moment ago): merge again on top of it and save
+      for(let k=0; r && r.conflict && k<4 && base!==null; k++){
+        let g = null; try{ g = await OA.get(key); }catch(e){}
+        if(!g || g.rev===undefined) break;
+        OB.data[key] = g.rev===null ? undefined : g.v; OB.revs[key] = g.rev; ocHist(key, OB.data[key]);
+        mrg = ocMerge(JSON.parse(base), JSON.parse(mine), g.rev===null ? null : clone(g.v)); v = mrg.v;
+        r = await OA.set(key, v, g.rev || null, false, who());
+      }
       if(r && r.conflict){
         const name = (typeof FB_KEY_NAMES!=='undefined' && FB_KEY_NAMES[key]) || key;
         if(!confirm(`"${r.by||'حد تاني'}" عدّل (${name}) من جهاز تاني بعد ما انت فتحته.\nلو حفظت دلوقتي تعديله هيضيع وتعديلك انت اللي هيفضل.\n\nموافق = احفظ تعديلي أنا\nإلغاء = ما تحفظش (ودوس "تحديث" فوق تشوف تعديله)`)){
@@ -26203,8 +26304,14 @@ body.dark .upd-pill{background:#1E3A2E;color:#9FD9BD;}
       }
       if(!r || r.offline){ offReadOnly(); throw cancel(); }
       if(!r.ok) throw new Error(r.err || 'save failed');
-      OB.data[key] = v; OB.revs[key] = r.rev; delete OB.remote[key];
+      OB.data[key] = v; OB.revs[key] = r.rev; delete OB.remote[key]; ocHist(key, value); if(mrg) ocHist(key, v);
       offBar();
+      // merged with another computer's save: the screens load the joined copy (when nobody is typing in them)
+      if(mrg && JSON.stringify(mrg.v)!==mine){
+        const name = (typeof FB_KEY_NAMES!=='undefined' && FB_KEY_NAMES[key]) || key;
+        toast(mrg.clash ? `🔀 اتحفظ تعديلك مع تعديل جهاز تاني في (${name}) — ${mrg.clash} خانة اتعدلت من الجهازين، اتحفظ فيها تعديلك أنت` : `🔀 اتحفظ تعديلك مع تعديل جهاز تاني في (${name}) — مفيش حاجة ضاعت`, mrg.clash ? 'warn' : 'ok');
+        setTimeout(()=>{ offRefresh().catch(()=>{}); }, 300);
+      }
     },
     async remove(key){
       if(!OB.online){ offReadOnly(); throw cancel(); }
@@ -26288,7 +26395,7 @@ body.dark .upd-pill{background:#1E3A2E;color:#9FD9BD;}
       for(const k of pull){
         try{
           const g = await OA.get(k);
-          if(g && g.rev!==undefined){ if(g.rev===null){ delete OB.data[k]; delete OB.revs[k]; } else { OB.data[k] = g.v; OB.revs[k] = g.rev; } delete OB.remote[k]; n++; }
+          if(g && g.rev!==undefined){ if(g.rev===null){ delete OB.data[k]; delete OB.revs[k]; } else { OB.data[k] = g.v; OB.revs[k] = g.rev; ocHist(k, g.v); } delete OB.remote[k]; n++; }
         }catch(e){}
       }
       if(!n){ offBar(); return; }
@@ -26760,7 +26867,31 @@ function eq76Grid(cv){
   return {h:H1, v:V1, top, bot, left, right};
 }
 // a page → rows like a Word table: the lines of writing above / below the table, then the table, cell by cell
+// 1.2.49: a paper photographed / scanned a bit crooked (CamScanner, the phone): its rows ran into each other and
+// «ملقتش فيه جدول». The angle of the writing is found (the rows' ink lines up best) and the page is turned straight.
+function eq76DeskewAngle(cv){
+  const k = Math.min(1, 900/cv.width), W = Math.max(1, Math.round(cv.width*k)), H = Math.max(1, Math.round(cv.height*k));
+  const o = document.createElement('canvas'); o.width = W; o.height = H;
+  const c = o.getContext('2d', {willReadFrequently:true}); c.fillStyle = '#fff'; c.fillRect(0,0,W,H); c.drawImage(cv, 0, 0, W, H);
+  const d = c.getImageData(0, 0, W, H).data, P = [];
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const p = (y*W+x)*4; if(d[p]*0.3 + d[p+1]*0.59 + d[p+2]*0.11 < 130) P.push(x - W/2, y - H/2); }
+  if(P.length < 400) return 0;
+  const score = a=>{ const s = Math.sin(a*Math.PI/180), co = Math.cos(a*Math.PI/180), B = new Float64Array(H*2+2); for(let i=0;i<P.length;i+=2){ const y = Math.round(P[i]*s + P[i+1]*co + H); if(y>=0 && y<B.length) B[y]++; } let t = 0; for(let i=0;i<B.length;i++) t += B[i]*B[i]; return t; };
+  let best = 0, bs = -1;
+  for(let a=-5; a<=5.001; a+=0.25){ const sc = score(a); if(sc > bs){ bs = sc; best = a; } }
+  for(let a=best-0.25; a<=best+0.25; a+=0.05){ const sc = score(a); if(sc > bs){ bs = sc; best = a; } }
+  return Math.round(best*100)/100;
+}
+function eq76Deskew(cv){
+  let a = 0; try{ a = eq76DeskewAngle(cv); }catch(e){ return cv; }
+  if(Math.abs(a) < 0.3) return cv;
+  const o = document.createElement('canvas'); o.width = cv.width; o.height = cv.height;
+  const c = o.getContext('2d', {willReadFrequently:true}); c.fillStyle = '#fff'; c.fillRect(0, 0, o.width, o.height);
+  c.translate(o.width/2, o.height/2); c.rotate(a*Math.PI/180); c.drawImage(cv, -cv.width/2, -cv.height/2);
+  return o;
+}
 async function eq76PageRows(cv){
+  cv = eq76Deskew(cv);
   const G = eq76Grid(cv);
   const [num, ara0] = await Promise.all([eq76Words(cv, 'eng', '0123456789:/-.'), eq76Words(cv, 'ara')]);
   const ara = ara0.map(w=>Object.assign(w, {t:w.t.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim()})).filter(w=>w.t);
@@ -27998,6 +28129,19 @@ function permLevel(a, sys){
   if(a.edit && typeof a.edit==='object' && sys in a.edit) return a.edit[sys] ? 'edit' : 'view';
   return a.role==='viewer' ? 'view' : 'edit';     // before this update: one kind for all his sections
 }
+// 1.2.50: deleting in a section — whoever may edit it, unless the manager unticked «🗑 حذف» for him
+function permCanDelOf(a, sys){
+  if(!a) return false;
+  if(permIsMgr(a)) return true;
+  if(permLevel(a, sys)!=='edit') return false;
+  if(a.del && typeof a.del==='object' && sys in a.del) return !!a.del[sys];
+  return true;
+}
+function permCanDelSys(sys){
+  if(!currentUser) return true;
+  const me = permMe(); if(!me) return true;
+  return permCanDelOf(me, sys);
+}
 function permCanEditSys(sys){
   if(!currentUser) return true;
   const me = permMe(); if(!me) return true;
@@ -28603,7 +28747,7 @@ try{ if(typeof PERM_SYS_NAMES!=='undefined') PERM_SYS_NAMES.ws = 'المستخل
 try{ if(typeof PERM_SYS_ORDER!=='undefined' && !PERM_SYS_ORDER.includes('ws')) PERM_SYS_ORDER.push('ws'); }catch(e){}
 
 async function wsLoad(){ try{ const a = await storageGet(WS_KEY, []); WS = Array.isArray(a) ? a : []; }catch(e){ WS = []; } return WS; }
-const wsSave = ()=>storageSet(WS_KEY, WS);
+const wsSave = ()=>{ try{ if(window.__wsSaveGuard) window.__wsSaveGuard(); }catch(e){} return storageSet(WS_KEY, WS); };
 function wsSaveSoon(){ clearTimeout(WS_SAVE_T); WS_SAVE_T = setTimeout(()=>{ if(WS_CUR) WS_CUR.updated = new Date().toISOString(); wsSave(); }, 500); }
 const wsEsc = s=>escapeHtml(String(s==null?'':s));
 const wsCanEdit = ()=>{ try{ return typeof permCanEditSys!=='function' || permCanEditSys('ws'); }catch(e){ return true; } };
@@ -34563,6 +34707,9 @@ function tsbScan(){
     if(!w || w===document.body || w===document.documentElement || /^(MAIN|SECTION)$/.test(w.tagName) || w.classList.contains('panel')) { t._tsbChk = true; return; }
     const ox = getComputedStyle(w).overflowX; if(ox!=='auto' && ox!=='scroll'){ t._tsbChk = true; return; }
     t._tsbChk = true; t._tsbW = w;
+    // 1.2.49: a box that is one side of a split screen (grid / a row of boxes) gets no bar — the bar would take a place in
+    // the split and push the other side away («مراجعة سجل وقت» lost its full-screen layout)
+    try{ const pp = w.parentElement, cs = pp && getComputedStyle(pp); if(cs && (/grid/.test(cs.display) || (/flex/.test(cs.display) && !/column/.test(cs.flexDirection)))) return; }catch(e){}
     if(!w._tsb) tsbAttach(w);
   });
 }
@@ -35336,17 +35483,58 @@ async function ehShowPage(src, page, rot){
 }
 function ehReview(D, job, saved){
   const old = document.getElementById('ehRev'); if(old) old.remove();
-  const ov = document.createElement('div'); ov.className = 'mg-modal no-print'; ov.id = 'ehRev';
+  const ov = document.createElement('div'); ov.className = 'eh-full no-print'; ov.id = 'ehRev';
   const src = job || saved;
+  // 1.2.49: full screen — the paper on one side, what was read on the other (like the other reviews)
+  ov.innerHTML = `<div class="eh-fbar"><b>✋ مراجعة مستخلص قبل الحفظ</b><span class="eh-fname">${ehEsc(D.name)}</span><span style="flex:1"></span><button type="button" class="btn ghost viewer-ok" id="ehRvClose">✕ إغلاق</button></div>
+    <div class="eh-fb"><div class="eh-img"><div class="eh-imgbar" id="ehImgBar"></div><div class="eh-imgbox" id="ehImgBox"><div class="hint">⏳ بيفتح الورقة…</div></div></div><div class="eh-form" id="ehRvF"></div></div>`;
+  const F = ov.querySelector('#ehRvF');
+  ov.querySelector('#ehRvClose').onclick = ()=>ov.remove();
+  // the pages to look at: the invoice page + every time sheet (and the others, to look through)
+  let IMG = {page:0, rot:0, zoom:1}, pdfP = null;
+  const pdfOf = async()=>{
+    if(pdfP) return pdfP;
+    pdfP = (async()=>{ let blob = src.blob || null;
+      if(!blob && src.file){ if(src.file.loc==='dir' && typeof dcDirRead==='function') blob = await dcDirRead(src.file.path); else if(src.file.id){ const r = await eqFileGet(src.file.id); blob = r && r.blob; } }
+      if(!blob) throw new Error('الملف مش موجود');
+      const lib = await eqEnsurePdf(); return lib.getDocument({data:new Uint8Array(await blob.arrayBuffer())}).promise; })();
+    return pdfP;
+  };
+  const pagesList = ()=>{ const L = []; if(D.invPage) L.push({p:D.invPage, r:D.invRot||0, t:`📄 ورقة المستخلص (ص ${D.invPage})`});
+    D.sheets.forEach((s, i)=>L.push({p:s.page, r:0, t:`🗓️ سجل الوقت${D.sheets.length>1 ? ' '+(i+1) : ''} (ص ${s.page})`})); return L; };
+  const ehImg = async (page, rot)=>{
+    if(page) IMG.page = page; if(rot!=null) IMG.rot = rot;
+    const bar = ov.querySelector('#ehImgBar'), box = ov.querySelector('#ehImgBox'); if(!bar || !box) return;
+    const L = pagesList();
+    let n = 0; try{ n = (await pdfOf()).numPages; }catch(e){ box.innerHTML = `<div class="hint">⚠️ ${ehEsc(e.message||e)}</div>`; return; }
+    if(!IMG.page){ IMG.page = (L[0] && L[0].p) || 1; IMG.rot = (L[0] && L[0].r) || 0; }
+    bar.innerHTML = L.map(x=>`<button type="button" class="btn ${x.p===IMG.page?'':'ghost '}viewer-ok eh-ip" data-p="${x.p}" data-r="${x.r}">${ehEsc(x.t)}</button>`).join('')
+      + `<span style="flex:1"></span><button type="button" class="btn ghost viewer-ok" id="ehIPrev" title="الصفحة اللي قبلها"${IMG.page>1?'':' disabled'}>▶</button><span class="mono">${IMG.page} / ${n}</span><button type="button" class="btn ghost viewer-ok" id="ehINext" title="الصفحة اللي بعدها"${IMG.page<n?'':' disabled'}>◀</button>`
+      + `<button type="button" class="btn ghost viewer-ok" id="ehIRot" title="لف الصورة">⟳</button><button type="button" class="btn ghost viewer-ok" id="ehIZo" title="صغّر">−</button><button type="button" class="btn ghost viewer-ok" id="ehIZi" title="كبّر">+</button>`;
+    bar.querySelectorAll('.eh-ip').forEach(b=>b.onclick = ()=>ehImg(+b.dataset.p, +b.dataset.r));
+    bar.querySelector('#ehIPrev').onclick = ()=>ehImg(IMG.page-1, 0); bar.querySelector('#ehINext').onclick = ()=>ehImg(IMG.page+1, 0);
+    bar.querySelector('#ehIRot').onclick = ()=>ehImg(null, (IMG.rot+90)%360);
+    bar.querySelector('#ehIZo').onclick = ()=>{ IMG.zoom = Math.max(0.5, IMG.zoom-0.25); ehImg(); }; bar.querySelector('#ehIZi').onclick = ()=>{ IMG.zoom = Math.min(4, IMG.zoom+0.25); ehImg(); };
+    try{
+      const pdf = await pdfOf(), pg = await pdf.getPage(IMG.page), vp = pg.getViewport({scale:150/72});
+      const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
+      const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0,0,cv.width,cv.height);
+      await pg.render({canvasContext:ctx, viewport:vp}).promise;
+      const r = ehRotate(cv, IMG.rot); r.className = 'eh-pimg'; r.style.width = (IMG.zoom*100) + '%';
+      box.innerHTML = ''; box.appendChild(r);
+    }catch(e){ box.innerHTML = `<div class="hint">⚠️ مقدرناش نعرض الصفحة: ${ehEsc(e.message||e)}</div>`; }
+  };
   const ctrs = [...new Set((EH.files||[]).map(f=>f.contractor).filter(Boolean))];
   const chs = ehKnownMachines();
   const inp = (k, v, cls, ph)=>`<input type="text" class="eh-in ${cls||''}" data-k="${k}" value="${ehEsc(v)}" placeholder="${ehEsc(ph||'')}">`;
-  const draw = ()=>{
+  // a change that comes while the form is being drawn (the blur of the field being removed) waits for the drawing to end
+  let drawing = false;
+  const draw = ()=>{ if(drawing){ setTimeout(draw, 0); return; } drawing = true; try{ drawNow(); } finally { drawing = false; } };
+  const drawNow = ()=>{
     const att = D.sheets.reduce((t,s)=>t+s.days.filter(d=>d.ok).length,0), inv = D.items.filter(it=>it.unit==='يوم').reduce((t,it)=>t+(+it.cur||0),0);
     const unsure = D.sheets.reduce((t,s)=>t+s.days.filter(d=>!d.sure).length,0);
     const dup = (EH.files||[]).filter(f=>f!==saved && ((f.po && f.po===D.po && f.kind===D.kind && +f.no===+D.no) || f.name===D.name));
-    ov.innerHTML = `<div class="mg-box eh-rev">
-      <h3>✋ راجع قبل الحفظ — ${ehEsc(D.name)}</h3>
+    F.innerHTML = `<div class="eh-rev">
       ${dup.length ? `<div class="eh-warn">⚠️ المستخلص ده شكله متسجل قبل كده (${dup.map(f=>ehEsc(f.name)).join('، ')}). لو حفظته الأيام مش هتتحسب مرتين لنفس الشاسيه، بس الأحسن تمسح القديم أو ماتحفظش ده.</div>` : ''}
       ${(D.notes||[]).map(n=>`<div class="eh-warn">⚠️ ${ehEsc(n)}</div>`).join('')}
       <div class="eh-grid">
@@ -35402,7 +35590,9 @@ function ehReview(D, job, saved){
       if(el.dataset.f==='month' && /^\d{4}-\d{2}$/.test(s.month)){ const [Y, M] = s.month.split('-').map(Number), n = ehDim(Y, M); while(s.days.length > n) s.days.pop(); while(s.days.length < n) s.days.push({d:s.days.length+1, ok:false, sure:false}); }
       draw(); }));
     ov.querySelectorAll('.eh-cal input').forEach(cb=>cb.addEventListener('change', ()=>{ const d = D.sheets[+cb.dataset.s].days[+cb.dataset.d]; d.ok = cb.checked; d.sure = true; draw(); }));
-    ov.querySelectorAll('.eh-pgb').forEach(b=>b.addEventListener('click', ()=>ehShowPage(src, +b.dataset.p, +b.dataset.r)));
+    ov.querySelectorAll('.eh-pgb').forEach(b=>b.addEventListener('click', ()=>ehImg(+b.dataset.p, +b.dataset.r)));
+    // a time sheet you work on → its paper
+    ov.querySelectorAll('.eh-sh').forEach((el, si)=>el.addEventListener('focusin', ()=>{ const s = D.sheets[si]; if(s && s.page!==IMG.page) ehImg(s.page, 0); }));
     ov.querySelector('#ehRevX').addEventListener('click', ()=>ov.remove());
     ov.querySelector('#ehRevOk').addEventListener('click', async ()=>{
       const st = ov.querySelector('#ehRevSt');
@@ -35431,6 +35621,7 @@ function ehReview(D, job, saved){
   };
   document.body.appendChild(ov);
   draw();
+  ehImg();
 }
 
 /* ---------- التقرير ---------- */
@@ -35588,5 +35779,797 @@ function ehPrint(R, G, F){
   nav.tabs button.tab-btn > span{white-space:normal !important;overflow:visible !important;text-overflow:clip !important;line-height:1.3;text-align:start;min-width:0;flex:1 1 auto;overflow-wrap:break-word;}
   body.nav-collapsed nav.tabs button.tab-btn{min-height:0;}
 </style>
+<style id="mh59css">
+/* ============ صرف المهمات: شكل طباعة «الإحصائية الشهرية» — ألوان متناسقة وخط واضح (22 ديسمبر 2026) ============
+   المستخدم (PDF الإحصائية): «كله أبيض وأسود وشكله كئيب … عايزه بتنسيق نضيف وألوان متناسقة ويبان كل حاجة بخط واضح، مع
+   الحفاظ على 3 مشاريع في كل صفحة، والخط في النص في جميع الأعمدة». الأرقام والحسابات زي ما هي — الشكل بس. */
+#mhOverlay, #mhOverlay *{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;}
+#mhOverlay .cr-sheet .cr-head{border-bottom:3px solid #1F4E79;padding-bottom:6px;margin-bottom:8px;}
+#mhOverlay .cr-sheet .cr-title{color:#1F4E79;font-size:17pt;font-weight:800;}
+#mhOverlay .cr-sheet .cr-sub{color:#44546A;font-weight:600;}
+#mhOverlay .cr-sheet .cr-meta{color:#44546A;}
+#mhOverlay .cr-sheet .cr-sum{background:#EAF1F8;border:1px solid #9DB7D3;border-right:5px solid #1F4E79;border-radius:6px;padding:6px 12px;gap:6px 28px;font-size:11pt;color:#1F2D3D;}
+#mhOverlay .cr-sheet .cr-sum b{color:#1F4E79;font-size:12.5pt;}
+/* the table */
+#mhOverlay table.mh-sheet{font-family:"Segoe UI",Tahoma,Arial,sans-serif;border-collapse:collapse;}
+#mhOverlay table.mh-sheet th, #mhOverlay table.mh-sheet td{text-align:center !important;vertical-align:middle;border:1px solid #A6B4C4 !important;color:#14202E !important;}
+#mhOverlay table.mh-sheet thead th{background:#1F4E79 !important;color:#fff !important;font-weight:700;border-color:#173B5C !important;}
+#mhOverlay table.mh-sheet thead tr + tr th{font-weight:600;font-size:92%;}
+#mhOverlay table.mh-sheet tbody tr:nth-child(even) td{background:#F3F7FB !important;}
+#mhOverlay table.mh-sheet tbody tr:nth-child(odd) td{background:#fff !important;}
+#mhOverlay table.mh-sheet td.mh-spec{font-weight:600;}
+#mhOverlay table.mh-sheet td.mono{font-family:"Segoe UI",Tahoma,Arial,sans-serif !important;font-weight:600;font-variant-numeric:tabular-nums;}
+#mhOverlay table.mh-sheet tbody td.pr{background:#E3ECF6 !important;color:#1F4E79 !important;font-weight:700;}
+/* every project its own soft color (its name, its two headers and a light tint on its columns) */
+#mhOverlay table.mh-sheet thead th.mhc0{background:#2F6EA8 !important;} #mhOverlay table.mh-sheet thead tr + tr th.mhc0{background:#D3E3F2 !important;color:#14202E !important;}
+#mhOverlay table.mh-sheet thead th.mhc1{background:#3487A6 !important;} #mhOverlay table.mh-sheet thead tr + tr th.mhc1{background:#D4E9F1 !important;color:#14202E !important;}
+#mhOverlay table.mh-sheet thead th.mhc2{background:#3A9692 !important;} #mhOverlay table.mh-sheet thead tr + tr th.mhc2{background:#D5EDEB !important;color:#14202E !important;}
+#mhOverlay table.mh-sheet tbody td.mhc0.v{background:#F0F5FB !important;} #mhOverlay table.mh-sheet tbody td.mhc1.v{background:#F0F7FA !important;} #mhOverlay table.mh-sheet tbody td.mhc2.v{background:#F0F8F7 !important;}
+/* Grand Total columns + the totals row */
+#mhOverlay table.mh-sheet thead th.gt{background:#173B5C !important;color:#fff !important;}
+#mhOverlay table.mh-sheet thead tr + tr th.gt{background:#C9D6E4 !important;color:#14202E !important;}
+#mhOverlay table.mh-sheet tbody td.gt{background:#E6EDF4 !important;color:#173B5C !important;font-weight:700;}
+#mhOverlay table.mh-sheet tfoot tr.mh-tot td{background:#1F4E79 !important;color:#fff !important;font-weight:800;border-color:#173B5C !important;border-top:2px solid #0F2A44 !important;}
+#mhOverlay table.mh-sheet tfoot tr.mh-tot td.gt{background:#173B5C !important;}
+#mhOverlay .mh-pgno{color:#44546A;font-weight:600;}
+/* the note button in the bar */
+#mhOverlay .cr-bar .mh59-ex.off{opacity:.75;text-decoration:line-through;}
+</style>
+<script id="mh59js">
+{
+  // a color for each project on the page (by its place on the page: 1st, 2nd, 3rd)
+  const paint = t=>{
+    if(!t.classList.contains('mh-sheet')) return;
+    const H = t.querySelectorAll('thead tr'); if(!H[0]) return;
+    const h1 = [...H[0].children], nP = h1.filter(th=>th.classList.contains('g') && !th.classList.contains('gt')).length;
+    h1.slice(3, 3+nP).forEach((th, k)=>th.classList.add('mhc'+(k%3)));
+    if(H[1]) [...H[1].children].slice(0, nP*2).forEach((th, k)=>th.classList.add('mhc'+(Math.floor(k/2)%3)));
+    t.querySelectorAll('tbody tr').forEach(tr=>[...tr.children].slice(3, 3+nP*2).forEach((td, k)=>td.classList.add('mhc'+(Math.floor(k/2)%3))));
+  };
+  const _mx = mhMxTable;
+  mhMxTable = function(M, rows, withVal, cls){
+    const html = _mx.apply(this, arguments);
+    if(!withVal || !/mh-sheet/.test(cls||'')) return html;
+    try{ const d = document.createElement('div'); d.innerHTML = html; d.querySelectorAll('table.mh-sheet').forEach(paint); return d.innerHTML; }catch(e){ return html; }
+  };
+  // the printed sheet: the totals box has «عدد الأذون» and «إجمالي السعر» only; a button in the bar puts the
+  // «بدون N صنف مستبعد» line on the paper or takes it off
+  let last = null;
+  const _pp = mhRPrintParts;
+  mhRPrintParts = function(keys, o){
+    last = {keys, o};
+    const r = _pp.apply(this, arguments);
+    try{
+      const bar = document.querySelector('#mhOverlay .cr-bar');
+      if(bar){
+        let b = bar.querySelector('.mh59-ex');
+        const has = typeof mhRExcl!=='undefined' && mhRExcl.size > 0;
+        if(!has){ if(b) b.remove(); }
+        else {
+          if(!b){ b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost viewer-ok mh59-ex';
+            const pr = bar.querySelector('#mhOvPrint'); bar.insertBefore(b, pr);
+            b.addEventListener('click', ()=>{ mhRExclNote = !mhRExclNote; if(last) mhRPrintParts(last.keys, last.o); }); }
+          b.textContent = mhRExclNote ? `🚫 شيل سطر «بدون ${mhRExcl.size} صنف مستبعد»` : `➕ حط سطر «بدون ${mhRExcl.size} صنف مستبعد»`;
+          b.classList.toggle('off', !mhRExclNote);
+          b.title = 'السطر اللي تحت العنوان على الورقة';
+        }
+      }
+      if(typeof mhFitChunks==='function'){ mhFitChunks(); if(document.fonts && document.fonts.ready) document.fonts.ready.then(mhFitChunks); }
+    }catch(e){ console.warn(e); }
+    return r;
+  };
+  mhRPrint = mhRPrintDlg;
+  const trimSum = ()=>{
+    const body = document.getElementById('mhOvBody'); if(!body) return;
+    body.querySelectorAll('.cr-sheet > .cr-sum').forEach(s=>{
+      const sp = [...s.children];
+      if(sp.some(x=>/إذن حجز/.test(x.textContent))){   // the boxes: «N إذن حجز» «N بند» «N إجمالي الكمية» «N إجمالي السعر»
+        sp.forEach(x=>{ const t = x.textContent.trim(); if(/^[\d,.]+\s*بند$/.test(t) || /إجمالي الكمية/.test(t)) x.remove(); });
+      } else if(sp.length===1 && / · /.test(sp[0].textContent) && /إذن/.test(sp[0].textContent)){   // one line «N إذن · N بند · إجمالي الكمية … · إجمالي السعر …»
+        sp[0].textContent = sp[0].textContent.split(' · ').filter(t=>!/^[\d,.]+\s*بند$/.test(t.trim()) && !/^إجمالي الكمية/.test(t.trim())).join(' · ');
+      }
+    });
+  };
+  const _ov = mhOverlayShow;
+  mhOverlayShow = function(){ const r = _ov.apply(this, arguments); try{ trimSum(); if(document.querySelector('#mhOvBody .mh-chunk') && typeof mhFitChunks==='function') mhFitChunks(); }catch(e){ console.warn(e); } return r; };
+}
+</script>
+
+<style id="dc92css">
+.dcw-f{border:1px solid #E8C7A0;background:#FFF8EF;border-radius:10px;padding:8px 10px;margin:8px 0;}
+.dcw-f label.dcw-l{font-weight:700;margin-left:8px;}
+.dcw-f select{min-width:160px;}
+.dcw-f .hint{display:block;margin-top:4px;}
+.dcw-tag{display:inline-block;padding:1px 8px;border-radius:9px;font-size:12px;font-weight:700;background:#FDE3C0;color:#8A4B00;margin-inline-start:6px;}
+.dcw-tag.w2{background:#F9D0B8;color:#8A2E00;} .dcw-tag.fx{background:#F3C1C1;color:#7A1414;}
+.dcw-card h2{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.dcw-ch{border:1px solid var(--line,#E1E5EA);border-radius:10px;padding:10px 12px;margin:8px 0;background:#fff;}
+.dcw-ch.due{border-color:#E0A0A0;background:#FFF5F5;} .dcw-ch.soon{border-color:#E8C7A0;background:#FFFBF4;}
+.dcw-ch.closed{opacity:.8;background:#F7F8FA;}
+.dcw-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between;}
+.dcw-steps{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;align-items:center;}
+.dcw-step{border:1px solid #D6DBE1;border-radius:8px;padding:3px 9px;font-size:13px;background:#fff;}
+.dcw-step.done{border-color:#9CC9A6;background:#EEF8F0;} .dcw-step.next{border-style:dashed;}
+.dcw-step a{text-decoration:none;}
+.dcw-next{font-weight:700;} .dcw-next.bad{color:#B42318;} .dcw-next.warn{color:#8A4B00;} .dcw-next.ok{color:#1F6B3A;}
+.dcw-off{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;margin:4px 0 8px;}
+.tab-btn .dcw-badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:#D92D20;color:#fff;font-size:11px;font-weight:700;text-align:center;margin-inline-start:4px;line-height:18px;}
+.dcw-old td{vertical-align:top;}
+</style>
+<script id="dc92js">
+/* ============ أرشيف المستندات: «الإنذارات» للموردين والمقاولين (22 ديسمبر 2026) ============
+   المستخدم: «في نوع من الخطابات اسمه إنذارات للموردين أو المقاولين: إنذار أول، وبعده بـ48 ساعة إنذار ثاني، وبعده بـ48 ساعة
+   مذكرة فسخ. عايز السستم يتعرف على أي إنذار ويديني التنبيهات حسب الوقت» — واختار:
+   1) الـ48 ساعة = يومين شغل فعلي («لو إنذار اتعمل الخميس فوّت الجمعة متحسبهاش»)
+   2) التنبيه يظهر من الساعة 8 الصبح
+   3) لو جه جواب وارد من المقاول بعد الإنذار: يسألني (مايقفلش لوحده)
+   - البرنامج بيتعرف على النوع من الموضوع (وبعده أول صفحة): إنذار أول / الإنذار الأول / إنذار رقم 1 / إنذار 1 — إنذار ثاني /
+     ثانى / تاني / رقم 2 / نهائي — فسخ / مذكرة فسخ / سحب الأعمال. بيظهر في شاشة المراجعة «⚠️ نوع الإنذار» متعلّم وتقدر تغيّره.
+   - الإنذارات بتتربط ببعض بالمقاول (المرسل إليه في الصادر) ورقم الأمر لو مكتوب: إنذار أول ← إنذار ثاني ← فسخ.
+   - الميعاد: تاريخ الإنذار + يومين شغل، الساعة 8 الصبح. التنبيه في «الرئيسية» وفي «متابعة الردود» وعلى زرار الصفحة، ورسالة
+     على الجهاز مرة واحدة لكل ميعاد. الملف بيتقفل بـ«✓ اتحلت» أو لوحده مع مذكرة الفسخ. */
+const DCW_NAMES = {w1:'إنذار أول', w2:'إنذار ثاني', fx:'مذكرة فسخ'};
+const DCW_NEXT = {w1:'w2', w2:'fx'};
+const DCW_ORDER = {w1:1, w2:2, fx:3};
+function dcwNorm(s){
+  return String(s||'').replace(/[٠-٩]/g, d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+    .replace(/[ـ\u064B-\u0652\u200e\u200f\u202a-\u202e]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ');
+}
+// the kind of a warning from a piece of text — the phrase that comes first in it wins
+function dcwKindOf(text){
+  const t = dcwNorm(text); if(!/انذار|فسخ|سحب/.test(t)) return '';
+  const R = [
+    ['fx', /مذكره\s*(?:ب)?فسخ|فسخ\s*(?:ال)?(?:تعاقد|عقد|امر|اسناد|توريد)|(?:^|\s)فسخ(?:\s|$|[.،:])|سحب\s*(?:ال)?(?:اعمال|عمل)\s*(?:من)?/],
+    ['w2', /(?:ال)?انذار\s*(?:ال)?(?:ثاني|ثانى|تاني|ثان|نهائي|اخير)|انذار\s*(?:رقم\s*)?(?:[(]\s*)?2(?!\d)/],
+    ['w1', /(?:ال)?انذار\s*(?:ال)?(?:اول)|انذار\s*(?:رقم\s*)?(?:[(]\s*)?1(?!\d)/]
+  ];
+  let best = null;
+  R.forEach(([k, rx])=>{ const m = t.match(rx); if(m && (best===null || m.index < best.i)) best = {k, i:m.index}; });
+  if(best) return best.k;
+  return /(?:^|\s)(?:ال)?انذار(?:\s|$|[.،:])/.test(t) ? '?' : '';   // «إنذار» من غير رقم: أول لو مفيش إنذار مفتوح، تاني لو فيه
+}
+function dcwDetect(subject, body, party, ord){
+  let k = dcwKindOf(subject);
+  if(!k) k = dcwKindOf(String(body||'').slice(0, 1500));
+  if(k==='?'){ const c = dcwFindChain(party, ord, 'w2'); k = c ? DCW_NEXT[c.last.warn.k] || 'w1' : 'w1'; }
+  return k;
+}
+// the contractor: «السادة شركة … / المقاول …» → the words that name it
+const DCW_STOP = new Set(['ساده','سيد','سيده','شركه','شركة','مؤسسه','مكتب','مقاول','مورد','الساده','السيد','المقاول','المورد','والمقاولات','للمقاولات','مقاولات','للتوريدات','توريدات','والتوريدات','م','ش','ذ','م.م','/','-']);
+function dcwPartyKey(s){
+  return dcwNorm(s).toLowerCase().replace(/[^\u0621-\u064Aa-z0-9 ]/g, ' ').split(' ').map(w=>w.replace(/^ال(?=..)/, '')).filter(w=>w && w.length>1 && !DCW_STOP.has(w) && !DCW_STOP.has('ال'+w)).join(' ');
+}
+function dcwSameParty(a, b){
+  const A = dcwPartyKey(a), B = dcwPartyKey(b); if(!A || !B) return false;
+  if(A===B || A.includes(B) || B.includes(A)) return true;
+  const x = new Set(A.split(' ')), y = B.split(' '), inter = y.filter(w=>x.has(w)).length;
+  return inter >= 2 && inter >= Math.min(x.size, y.length) * 0.6;
+}
+function dcwOrderOf(text){
+  const t = dcwNorm(text);
+  const po = t.match(/(?<!\d)(5[13]\d{8})(?!\d)/); if(po) return po[1];
+  const o = t.match(/(?:اسناد|توريد|امر)[^\d\n]{0,25}?(\d{2,5})\s*\/\s*(20\d\d|\d\d)(?!\d)/); if(o) return `${+o[1]}/${o[2].length===2 ? '20'+o[2] : o[2]}`;
+  return '';
+}
+const dcwParty = d=>d.dir==='out' ? (d.to||'') : (d.from||'');
+// working days: the days off of the week (getDay: 5 = Friday) — set on the warnings card
+const dcwOff = ()=>Array.isArray(dcSet.weekOff) ? dcSet.weekOff : [5];
+function dcwDue(iso){
+  if(!iso) return null;
+  const d = new Date(iso+'T08:00:00'); let n = 0, g = 0;
+  while(n < 2 && g++ < 30){ d.setDate(d.getDate()+1); if(!dcwOff().includes(d.getDay())) n++; }
+  return d;
+}
+// every warnings file (chain): its letters in order, the last one, what comes next and when
+function dcwChains(){
+  const M = new Map();
+  dcDocs.filter(d=>d.warn && d.warn.k).forEach(d=>{ const c = d.warn.chain || d.id; if(!M.has(c)) M.set(c, []); M.get(c).push(d); });
+  const now = Date.now();
+  return [...M.entries()].map(([id, L])=>{
+    L.sort((a, b)=>(DCW_ORDER[a.warn.k]-DCW_ORDER[b.warn.k]) || String(a.date||'').localeCompare(String(b.date||'')));
+    const head = L.find(d=>d.id===id) || L[0], last = L[L.length-1];
+    const closed = head.warnClosed || (last.warn.k==='fx' ? {why:'fx', at:last.date} : null);
+    const next = closed ? '' : DCW_NEXT[last.warn.k] || '';
+    const due = next ? dcwDue(last.date) : null;
+    return {id, head, L, last, closed, next, due, party:dcwParty(head) || dcwParty(last), ord:(L.find(d=>d.warn.ord)||{warn:{}}).warn.ord || '',
+      isDue: !!(due && now >= due.getTime()), soon: !!(due && now < due.getTime() && due.getTime() - now < 36*3600*1000)};
+  }).sort((a, b)=>(!!a.closed - !!b.closed) || ((a.due ? a.due.getTime() : 9e15) - (b.due ? b.due.getTime() : 9e15)));
+}
+// the open file of this contractor (and order) whose last letter comes before `k`
+function dcwFindChain(party, ord, k, exceptId){
+  if(!party) return null;
+  return dcwChains().filter(c=>!c.closed && c.id!==exceptId && dcwSameParty(c.party, party) && (!ord || !c.ord || ord===c.ord) && (!k || DCW_ORDER[c.last.warn.k] < DCW_ORDER[k]))
+    .sort((a, b)=>String(b.last.date||'').localeCompare(String(a.last.date||'')))[0] || null;
+}
+const dcwDayName = d=>['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'][d.getDay()];
+const dcwIso = d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const dcwWhen = d=>d ? `${dcwDayName(d)} ${dcDMY(dcwIso(d))} الساعة 8 الصبح` : '';
+function dcwLeft(due){
+  const ms = due.getTime() - Date.now(); if(ms <= 0){ const h = Math.floor(-ms/3600000); return h < 1 ? 'الميعاد جه دلوقتي' : h < 24 ? `عدّى الميعاد من ${h} ساعة` : `عدّى الميعاد من ${Math.floor(h/24)} يوم`; }
+  const h = Math.ceil(ms/3600000); return h < 24 ? `فاضل ${h} ساعة` : `فاضل ${Math.floor(h/24)} يوم و${h%24} ساعة`;
+}
+
+/* ---------- saving a letter: its warning (from the review) goes in, and joins its file ---------- */
+function dcwSet(doc, k){
+  if(!k){ delete doc.warn; return; }
+  const party = dcwParty(doc), ord = dcwOrderOf((doc.subject||'')+'\n'+(doc.text||'')) || (doc.warn && doc.warn.ord) || '';
+  let chain = doc.id;
+  if(k!=='w1'){ const c = dcwFindChain(party, ord, k, doc.id); if(c) chain = c.id; }
+  else if(doc.warn && doc.warn.k==='w1' && doc.warn.chain) chain = doc.warn.chain;
+  doc.warn = {k, ord, chain};
+}
+function dcWarnApply(doc, f){ if(f && f.warnK) dcwSet(doc, f.warnK); }
+// a letter coming IN from a contractor with an open warning: ask whether he answered (the user: «يسألني أفضل»)
+async function dcWarnAfterSave(doc){
+  if(doc.dir!=='in' || (doc.warn && doc.warn.k)) return;
+  const C = dcwChains().filter(c=>!c.closed && dcwSameParty(c.party, doc.from || doc.to) && String(c.last.date||'') <= String(doc.date||'9999'));
+  for(const c of C){
+    const ok = confirm(`اتسجل جواب وارد من «${doc.from || doc.to}» بعد ${DCW_NAMES[c.last.warn.k]} (بتاريخ ${dcDMY(c.last.date)}).\n\nالمقاول رد؟ تقفل الإنذار ومتطلعش تنبيهات تاني؟\n(لو «Cancel» التنبيهات هتفضل شغالة)`);
+    if(!ok) continue;
+    await dcLoad(); const h = dcDocs.find(d=>d.id===c.head.id); if(!h) continue;
+    h.warnClosed = {why:'replied', by:doc.id, at:doc.date || dcToday(), who:currentUser ? (currentUser.name||currentUser.username||'') : ''};
+    await dcSaveDocs();
+  }
+}
+function dcWarnEdit(x, ov){
+  const s = ov.querySelector('#dcE_warn'); if(!s) return;
+  const k = s.value; if((x.warn && x.warn.k || '')===k) return;
+  dcwSet(x, k);
+}
+
+/* ---------- the review form: «⚠️ نوع الإنذار» ---------- */
+function dcwField(id, k, auto, preview){
+  return `<div class="dcw-f"><label class="dcw-l" for="${id}">⚠️ نوع الإنذار</label>
+    <select id="${id}"><option value="">— مش إنذار —</option>${Object.keys(DCW_NAMES).map(x=>`<option value="${x}"${k===x?' selected':''}>${DCW_NAMES[x]}</option>`).join('')}</select>
+    ${auto ? `<span class="dc-tag auto">🤖 اتعرف من الجواب — راجعه</span>` : ''}<span class="hint" id="${id}_p">${preview||''}</span></div>`;
+}
+function dcwPreview(k, party, ord, date, exceptId){
+  if(!k) return '';
+  if(!party) return '⚠️ اكتب «المرسل إليه» (المقاول / المورد) عشان الإنذارات بتاعته تتربط ببعض.';
+  const c = k==='w1' ? null : dcwFindChain(party, ord, k, exceptId);
+  const nx = DCW_NEXT[k], due = nx ? dcwDue(date) : null;
+  return `للمقاول: <b>${escapeHtml(party)}</b>${ord ? ` · الأمر ${escapeHtml(ord)}` : ''}`
+    + (k!=='w1' ? (c ? ` · هيتربط بـ${DCW_NAMES[c.last.warn.k]} بتاريخ ${escapeHtml(dcDMY(c.last.date))}` : ' · مالقيتش إنذار قبله للمقاول ده (هيبدأ ملف جديد)') : '')
+    + (k==='fx' ? ' · الملف هيتقفل' : due ? ` · ميعاد ${DCW_NAMES[nx]}: <b>${escapeHtml(dcwWhen(due))}</b>` : '');
+}
+{
+  const _rr = dcRenderReview;
+  dcRenderReview = function(){
+    const r = _rr.apply(this, arguments);
+    try{
+      const J = dcNew, f = J && J.form; if(!f || J.mode==='inv') return r;
+      const anchor = document.getElementById('dcWarn'); if(!anchor || document.getElementById('dcF_warn')) return r;
+      const ord = ()=>dcwOrderOf((f.subject||'')+'\n'+(J.ocr && J.ocr[0] || ''));
+      const party = ()=>f.dir==='out' ? (f.to||'') : (f.from||'');
+      // warnings are letters WE send: a letter coming in is not marked by itself (it may still be picked by hand)
+      const detect = ()=>f.dir==='out' ? dcwDetect(f.subject, J.ocr && J.ocr[0], party(), ord()) : '';
+      if(!J.touched.warnK) f.warnK = detect();
+      anchor.insertAdjacentHTML('beforebegin', dcwField('dcF_warn', f.warnK, !J.touched.warnK && !!f.warnK, dcwPreview(f.warnK, party(), ord(), f.date)));
+      const s = document.getElementById('dcF_warn'), p = document.getElementById('dcF_warn_p');
+      const upd = ()=>{ if(p) p.innerHTML = dcwPreview(f.warnK, party(), ord(), f.date); };
+      s.addEventListener('change', ()=>{ f.warnK = s.value; J.touched.warnK = true; upd(); });
+      document.querySelectorAll('input[name=dcDir]').forEach(x=>x.addEventListener('change', ()=>setTimeout(()=>{ if(!J.touched.warnK){ f.warnK = detect(); s.value = f.warnK; } upd(); }, 0)));
+      ['dcF_to', 'dcF_from', 'dcF_date', 'dcF_subject'].forEach(id=>{ const el = document.getElementById(id); if(el) el.addEventListener('input', ()=>setTimeout(()=>{
+        if(id==='dcF_subject' && !J.touched.warnK){ f.warnK = detect(); s.value = f.warnK; }
+        upd(); }, 0)); });
+    }catch(e){ console.warn(e); }
+    return r;
+  };
+}
+{
+  const _ed = dcEditDoc;
+  dcEditDoc = function(id, again){
+    const r = _ed.apply(this, arguments);
+    try{
+      const d = dcDocs.find(x=>x.id===id), a = document.getElementById('dcEWarn'); if(!d || !a) return r;
+      a.insertAdjacentHTML('beforebegin', dcwField('dcE_warn', d.warn && d.warn.k || '', false, ''));
+      const s = document.getElementById('dcE_warn'), p = document.getElementById('dcE_warn_p');
+      const v = id2=>(document.getElementById(id2)||{}).value || '';
+      const upd = ()=>{ const dir = (document.querySelector('input[name=dcEDir]:checked')||{}).value || d.dir; p.innerHTML = dcwPreview(s.value, dir==='out' ? v('dcE_to') : v('dcE_from'), dcwOrderOf(v('dcE_subject')+'\n'+(d.text||'')), v('dcE_date'), d.id); };
+      s.addEventListener('change', upd); upd();
+    }catch(e){ console.warn(e); }
+    return r;
+  };
+}
+
+/* ---------- «متابعة الردود» ← «⚠️ الإنذارات» ---------- */
+let dcwShowClosed = false;
+function dcwCardHtml(){
+  const C = dcwChains(), open = C.filter(c=>!c.closed), closed = C.filter(c=>c.closed);
+  const due = open.filter(c=>c.isDue).length, can = dcCanEdit();
+  const off = dcwOff();
+  const step = (c, k)=>{ const d = c.L.find(x=>x.warn.k===k);
+    if(d) return `<span class="dcw-step done">✓ ${DCW_NAMES[k]} — <a href="#" class="dcw-open" data-id="${d.id}">${escapeHtml(dcDMY(d.date))}</a></span>`;
+    return c.next===k ? `<span class="dcw-step next">${DCW_NAMES[k]}</span>` : `<span class="dcw-step" style="opacity:.55">${DCW_NAMES[k]}</span>`; };
+  const one = c=>{
+    const cls = c.closed ? 'closed' : c.isDue ? 'due' : c.soon ? 'soon' : '';
+    const why = c.closed ? (c.closed.why==='fx' ? '🔒 اتعملت مذكرة الفسخ' : c.closed.why==='replied' ? '✓ المقاول رد — اتقفل' : '✓ اتحلت — اتقفل') + (c.closed.at ? ` (${escapeHtml(dcDMY(c.closed.at))})` : '') : '';
+    const nx = !c.closed && c.next ? `<span class="dcw-next ${c.isDue ? 'bad' : c.soon ? 'warn' : 'ok'}">${c.isDue ? '⏰ ' : ''}ميعاد ${DCW_NAMES[c.next]}: ${escapeHtml(dcwWhen(c.due))} — ${escapeHtml(dcwLeft(c.due))}</span>` : '';
+    return `<div class="dcw-ch ${cls}" data-c="${c.id}"><div class="dcw-top"><div><b>${escapeHtml(c.party || '—')}</b>${c.ord ? ` <span class="hint mono">الأمر ${escapeHtml(c.ord)}</span>` : ''}</div>
+      ${!c.closed && can ? `<button type="button" class="btn ghost dc-sm dcw-close">✓ اتحلت — اقفل الإنذار</button>` : c.closed && can && c.closed.why!=='fx' ? `<button type="button" class="btn ghost dc-sm dcw-reopen">↺ افتحه تاني</button>` : ''}</div>
+      <div class="dcw-steps">${['w1', 'w2', 'fx'].map(k=>step(c, k)).join('<span class="hint">←</span>')}</div>
+      <div>${nx}${why}</div></div>`;
+  };
+  return `<div class="card dcw-card"><h2>⚠️ الإنذارات <span class="ext-count">${open.length}</span>${due ? `<span class="dc-st bad">${due} عدّى ميعاده</span>` : ''}</h2>
+    <p class="hint">إنذار أول ← بعد يومين شغل الساعة 8 الصبح ميعاد الإنذار الثاني ← بعده بيومين شغل ميعاد مذكرة الفسخ. البرنامج بيتعرف على الإنذار وهو بيتسجل (وتقدر تعلّمه من ✏️).</p>
+    <div class="dcw-off">الأجازة الأسبوعية (متتحسبش من الـ48 ساعة): ${[[5, 'الجمعة'], [6, 'السبت']].map(([n, l])=>`<label><input type="checkbox" class="dcw-offc" value="${n}"${off.includes(n)?' checked':''}${can?'':' disabled'}> ${l}</label>`).join('')}
+      ${can ? '<button type="button" class="btn ghost dc-sm" id="dcwOld">🔎 دوّر على الإنذارات في الجوابات القديمة</button>' : ''}</div>
+    ${open.length ? open.map(one).join('') : '<div class="hint">مفيش إنذارات مفتوحة.</div>'}
+    ${closed.length ? `<div style="margin-top:8px;"><button type="button" class="btn ghost dc-sm viewer-ok" id="dcwCl">${dcwShowClosed ? '▴ اخفي' : '▾ اعرض'} الإنذارات المقفولة (${closed.length})</button></div>${dcwShowClosed ? closed.slice(0, 40).map(one).join('') : ''}` : ''}
+  </div>`;
+}
+function dcwWire(root){
+  const card = root.querySelector('.dcw-card'); if(!card) return;
+  card.querySelectorAll('.dcw-open').forEach(a=>a.onclick = e=>{ e.preventDefault(); dcOpenDoc(a.dataset.id); });
+  const upd = async (cid, fn)=>{ await dcLoad(); const h = dcDocs.find(d=>d.id===cid) || dcDocs.find(d=>d.warn && d.warn.chain===cid); if(!h) return; fn(h); await dcSaveDocs(); dcRenderFollow(); dcwBadge(); };
+  card.querySelectorAll('.dcw-close').forEach(b=>b.onclick = ()=>{ const cid = b.closest('.dcw-ch').dataset.c; if(!confirm('تقفل الإنذار ده؟ (المقاول نفّذ / الموضوع اتحل) — مش هيطلع تنبيهات تاني.')) return;
+    upd(cid, h=>{ h.warnClosed = {why:'done', at:dcToday(), who:currentUser ? (currentUser.name||currentUser.username||'') : ''}; }); });
+  card.querySelectorAll('.dcw-reopen').forEach(b=>b.onclick = ()=>{ const cid = b.closest('.dcw-ch').dataset.c; upd(cid, h=>{ delete h.warnClosed; }); });
+  card.querySelectorAll('.dcw-offc').forEach(c=>c.onchange = async ()=>{ await dcLoad(); dcSet.weekOff = [...card.querySelectorAll('.dcw-offc:checked')].map(x=>+x.value); await dcSaveSet(); dcRenderFollow(); dcwBadge(); });
+  const cl = card.querySelector('#dcwCl'); if(cl) cl.onclick = ()=>{ dcwShowClosed = !dcwShowClosed; dcRenderFollow(); };
+  const old = card.querySelector('#dcwOld'); if(old) old.onclick = dcwOldDlg;
+}
+{
+  const _f = dcRenderFollow;
+  dcRenderFollow = function(){
+    const r = _f.apply(this, arguments);
+    try{ const root = document.getElementById('dcFolRoot'); if(root){ root.insertAdjacentHTML('afterbegin', dcwCardHtml()); dcwWire(root); } dcwBadge(); }catch(e){ console.warn(e); }
+    return r;
+  };
+}
+// the letters registered before this: what looks like a warning, for the user to tick (nothing is marked without him)
+async function dcwOldDlg(){
+  await dcLoad();
+  const L = dcDocs.filter(d=>!d.warn && d.dir==='out').map(d=>{ const k = dcwKindOf(d.subject||'') || dcwKindOf(String(d.text||'').slice(0, 1500)); return k ? {d, k:k==='?' ? 'w1' : k} : null; }).filter(Boolean)
+    .sort((a, b)=>String(a.d.date||'').localeCompare(String(b.d.date||'')));
+  if(!L.length){ alert('مالقيتش جوابات قديمة شكلها إنذار (غير اللي متعلّم عليها).'); return; }
+  const ov = document.createElement('div'); ov.className = 'mg-modal no-print'; ov.id = 'dcwOldDlg';
+  ov.innerHTML = `<div class="mg-box" style="width:min(900px,96vw);max-height:90vh;overflow:auto;"><h2>🔎 جوابات قديمة شكلها إنذار (${L.length})</h2>
+    <p class="hint">علّم على اللي عايزه وصحح النوع — مفيش حاجة بتتعلّم غير اللي تختاره. بيتربطوا ببعض بالمقاول وبترتيب التاريخ.</p>
+    <table class="list dcw-old"><thead><tr><th></th><th>التاريخ</th><th>الموضوع</th><th>المقاول</th><th>النوع</th></tr></thead><tbody>
+    ${L.map((x, i)=>`<tr data-i="${i}"><td><input type="checkbox" class="dcw-ok"></td><td class="mono">${escapeHtml(dcDMY(x.d.date))}</td><td><a href="#" class="dcw-open" data-id="${x.d.id}">${dcBidi(x.d.subject||x.d.ref||'—')}</a></td><td>${escapeHtml(dcwParty(x.d)||'—')}</td>
+      <td><select class="dcw-k">${Object.keys(DCW_NAMES).map(k=>`<option value="${k}"${x.k===k?' selected':''}>${DCW_NAMES[k]}</option>`).join('')}</select></td></tr>`).join('')}
+    </tbody></table>
+    <div class="dc-rev-acts"><button type="button" class="btn" id="dcwOldOk">✓ علّم اللي اخترته</button><button type="button" class="btn ghost" id="dcwOldX">إلغاء</button></div></div>`;
+  document.body.appendChild(ov);
+  ov.querySelectorAll('.dcw-open').forEach(a=>a.onclick = e=>{ e.preventDefault(); dcOpenDoc(a.dataset.id); });
+  ov.querySelector('#dcwOldX').onclick = ()=>ov.remove();
+  ov.querySelector('#dcwOldOk').onclick = async ()=>{
+    const pick = [...ov.querySelectorAll('tbody tr')].filter(tr=>tr.querySelector('.dcw-ok').checked).map(tr=>({id:L[+tr.dataset.i].d.id, k:tr.querySelector('.dcw-k').value}));
+    if(!pick.length){ alert('علّم على جواب واحد على الأقل.'); return; }
+    await dcLoad();
+    pick.forEach(p=>{ const d = dcDocs.find(x=>x.id===p.id); if(d) dcwSet(d, p.k); });   // in date order: each joins the one before it
+    await dcSaveDocs(); ov.remove(); dcRenderFollow(); dcwBadge();
+    try{ uiToast(`✓ اتعلّم ${pick.length} إنذار`, 'ok'); }catch(e){}
+  };
+}
+
+/* ---------- الرئيسية + زرار الصفحة + رسالة على الجهاز الساعة 8 ---------- */
+{
+  const _h = dcHome;
+  dcHome = async function(){
+    const r = await _h.apply(this, arguments);
+    try{ dcwBadge(); }catch(e){}
+    try{
+      const root = document.getElementById('hmRoot'), att = root && root.querySelector('.hm-att');
+      if(!att || (typeof navAllowed==='function' && !navAllowed('dc-follow')) || att.querySelector('.hm-a.dcw')) return r;
+      const D = dcwChains().filter(c=>!c.closed && c.isDue); if(!D.length) return r;
+      const h2 = att.querySelector('h2'), allOk = att.querySelector('.hm-allok, .hm-allo'); if(allOk) allOk.remove();
+      D.slice(0, 4).reverse().forEach(c=>{ (h2 || att).insertAdjacentHTML('afterend', `<div class="hm-a bad dcw"><span class="hm-a-ic">⏰</span><span class="hm-a-sys dc">الإنذارات</span><span class="hm-a-t">${escapeHtml(`عدّى يومين شغل على ${DCW_NAMES[c.last.warn.k]} للمقاول «${c.party}» — ميعاد ${DCW_NAMES[c.next]}`)}</span><button type="button" class="btn ghost viewer-ok" data-dcgo2="1">افتح</button></div>`); });
+      if(D.length > 4) (h2 || att).insertAdjacentHTML('afterend', `<div class="hm-a bad dcw"><span class="hm-a-ic">⏰</span><span class="hm-a-sys dc">الإنذارات</span><span class="hm-a-t">${D.length} إنذار عدّى ميعاده</span><button type="button" class="btn ghost viewer-ok" data-dcgo2="1">افتح</button></div>`);
+      att.querySelectorAll('[data-dcgo2]').forEach(b=>b.onclick = ()=>switchTab('dc-follow'));
+      const cnt = att.querySelector('h2 .ext-count'), n = att.querySelectorAll('.hm-a').length;
+      if(cnt) cnt.textContent = n; else if(h2) h2.insertAdjacentHTML('beforeend', ` <span class="ext-count">${n}</span>`);
+    }catch(e){ console.warn(e); }
+    return r;
+  };
+}
+function dcwBadge(){
+  try{
+    const b = document.querySelector('nav.tabs .tab-btn[data-panel="dc-follow"]'); if(!b) return;
+    const n = dcwChains().filter(c=>!c.closed && c.isDue).length;
+    let s = b.querySelector('.dcw-badge');
+    if(!n){ if(s) s.remove(); return; }
+    if(!s){ s = document.createElement('span'); s.className = 'dcw-badge'; b.appendChild(s); }
+    s.textContent = n; s.title = `${n} إنذار عدّى ميعاده`;
+  }catch(e){}
+}
+// once for every date that comes (on this computer): a message on the screen + the system's notification
+async function dcwTick(){
+  try{
+    if(typeof dcDocs==='undefined' || !currentUser) return;
+    if(typeof navAllowed==='function' && !navAllowed('dc-follow')) return;
+    if(!dcDocs.length) await dcLoad();
+    dcwBadge();
+    let seen = {}; try{ seen = JSON.parse(localStorage.getItem('dcw-seen')||'{}') || {}; }catch(e){}
+    const D = dcwChains().filter(c=>!c.closed && c.isDue && !seen[c.id+'|'+c.next]);
+    if(!D.length) return;
+    D.forEach(c=>{
+      const t = `⏰ ميعاد ${DCW_NAMES[c.next]} للمقاول «${c.party}» (${DCW_NAMES[c.last.warn.k]} بتاريخ ${dcDMY(c.last.date)})`;
+      try{ uiToast(t, 'err', 12000); }catch(e){}
+      try{ if(window.Notification){ const go = ()=>{ const n = new Notification('الإنذارات — المكاتب الفنية', {body:t.replace(/^⏰ /, '')}); n.onclick = ()=>{ try{ window.focus(); switchTab('dc-follow'); }catch(e){} }; };
+        if(Notification.permission==='granted') go(); else if(Notification.permission!=='denied') Notification.requestPermission().then(p=>{ if(p==='granted') go(); }); } }catch(e){}
+      seen[c.id+'|'+c.next] = Date.now();
+    });
+    try{ localStorage.setItem('dcw-seen', JSON.stringify(seen)); }catch(e){}
+  }catch(e){ console.warn(e); }
+}
+setTimeout(dcwTick, 8000);
+setInterval(dcwTick, 5*60*1000);
+</script>
+
+<style id="rq93css">
+/* ============ متابعة الطلبات والمناقصات: لون لكل حالة (22 ديسمبر 2026) ============
+   المستخدم: «خلّي في color code لكل حالة: تم صدور أمر التوريد لون، وتم الاستلام لون وهكذا» + «تطلع في الإكسيل كمان». */
+table.rqg tbody tr[class*="rqs-"] > td:first-child, table.rqg tbody tr[class*="tds-"] > td:first-child{box-shadow:inset -5px 0 0 var(--rqs-c);}
+table.rqg tbody tr.rqs-review, table.rqg tbody tr.tds-sent{--rqs-c:#E0A23B;--rqs-t:rgba(224,162,59,.10);}
+table.rqg tbody tr.rqs-po{--rqs-c:#2F6EA8;--rqs-t:rgba(47,110,168,.09);}
+table.rqg tbody tr.rqs-recv, table.rqg tbody tr.tds-po{--rqs-c:#3A8F5C;--rqs-t:rgba(58,143,92,.10);}
+table.rqg tbody tr.rqs-closed{--rqs-c:#8A94A3;--rqs-t:rgba(138,148,163,.12);}
+table.rqg tbody tr.rqs-cancel{--rqs-c:#C0504D;--rqs-t:rgba(192,80,77,.09);}
+table.rqg tbody tr[class*="rqs-"]:not(.rq-late):not(.rq-editing):not(.rqg-flash) > td,
+table.rqg tbody tr[class*="tds-"]:not(.rq-late):not(.rq-editing):not(.rqg-flash) > td{background-color:var(--rqs-t);}
+/* the status cell: the same color, stronger */
+select.rq-st{font-weight:700;border:1px solid transparent;}
+select.rq-st.warn{background:#FCE7C0 !important;color:#7A4A00 !important;border-color:#E9C27E;}
+select.rq-st.info{background:#D6E6F5 !important;color:#1F4E79 !important;border-color:#9DBEDD;}
+select.rq-st.ok{background:#D3EEDC !important;color:#1E5E38 !important;border-color:#94CDA8;}
+select.rq-st.muted{background:#E3E6EB !important;color:#444F5D !important;border-color:#BCC3CD;}
+select.rq-st.bad{background:#F6D5D3 !important;color:#8A1F1C !important;border-color:#E1A3A0;}
+table.rqg .td-st.warn{background:#FCE7C0;color:#7A4A00;} table.rqg .td-st.ok{background:#D3EEDC;color:#1E5E38;}
+/* the key: a chip for each status (click = only it) */
+.rqs-key{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0;align-items:center;}
+.rqs-key .rqs-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #D5DAE2;background:#fff;border-radius:999px;padding:3px 10px;font:600 12.5px inherit;font-family:inherit;color:#33404F;cursor:pointer;}
+.rqs-key .rqs-chip i{width:11px;height:11px;border-radius:50%;background:var(--c);display:inline-block;}
+.rqs-key .rqs-chip b{font-family:var(--mono,monospace);}
+.rqs-key .rqs-chip.on{border-color:var(--c);box-shadow:0 0 0 2px color-mix(in srgb, var(--c) 30%, transparent);}
+body.theme-dark .rqs-key .rqs-chip{background:transparent;color:inherit;}
+</style>
+<script id="rq93js">
+{
+  const RQS_C = {review:'#E0A23B', po:'#2F6EA8', recv:'#3A8F5C', closed:'#8A94A3', cancel:'#C0504D'};
+  const TDS_C = {sent:'#E0A23B', po:'#3A8F5C'};
+  // the row gets its status' class
+  const _row = rqgRowHtml;
+  rqgRowHtml = function(kind, it){ const h = _row.apply(this, arguments); return it && it.status ? h.replace(/^(\s*<tr\b[^>]*?class=")/, `$1rqs-${it.status} `) : h; };
+  const _td = tdRowHtml;
+  tdRowHtml = function(it){ const h = _td.apply(this, arguments); return it && it.st ? h.replace(/^(\s*<tr\b[^>]*?class=")/, `$1tds-${it.st} `) : h; };
+  // the key under the filters (click a color = that status only, again = all)
+  const chips = (C, names, counts, cur, attr)=>`<div class="rqs-key">${Object.keys(C).map(s=>`<button type="button" class="rqs-chip viewer-ok${cur===s?' on':''}" ${attr}="${s}" style="--c:${C[s]}"><i></i>${names[s]} <b>${counts[s]||0}</b></button>`).join('')}</div>`;
+  const _rr = rqRender;
+  rqRender = function(kind){
+    const r = _rr.apply(this, arguments);
+    try{
+      const P = rqPanel(kind), f = P && P.querySelector('.rqg-flt'); if(!f || P.querySelector('.rqs-key')) return r;
+      const n = {}; rqItems(kind).forEach(it=>{ n[it.status] = (n[it.status]||0) + 1; });
+      const names = {}; Object.keys(RQS_C).forEach(s=>names[s] = RQ_ST[s][0]);
+      f.insertAdjacentHTML('afterend', chips(RQS_C, names, n, RQ_UI[kind].f, 'data-rqs'));
+      P.querySelectorAll('.rqs-chip[data-rqs]').forEach(b=>b.onclick = ()=>{ const U = RQ_UI[kind]; U.f = U.f===b.dataset.rqs ? 'all' : b.dataset.rqs; rqRender(kind); });
+    }catch(e){ console.warn(e); }
+    return r;
+  };
+  const _tr = tdRender;
+  tdRender = function(){
+    const r = _tr.apply(this, arguments);
+    try{
+      const P = document.getElementById('panel-rq-td'), f = P && P.querySelector('.rqg-flt'); if(!f || P.querySelector('.rqs-key')) return r;
+      const n = {}; (TD.items||[]).forEach(it=>{ n[it.st] = (n[it.st]||0) + 1; });
+      const names = {}; Object.keys(TDS_C).forEach(s=>names[s] = TD_ST[s][0]);
+      f.insertAdjacentHTML('afterend', chips(TDS_C, names, n, TDU.st, 'data-tds'));
+      P.querySelectorAll('.rqs-chip[data-tds]').forEach(b=>b.onclick = ()=>{ TDU.st = TDU.st===b.dataset.tds ? '' : b.dataset.tds; tdRender(); });
+    }catch(e){ console.warn(e); }
+    return r;
+  };
+
+  // Excel: every row in its status' light color, the status cell in the strong one (same data and columns as before)
+  const XL = {review:['FFF6E3', 'FCE7C0', '7A4A00'], po:['EEF4FB', 'D6E6F5', '1F4E79'], recv:['EEF8F1', 'D3EEDC', '1E5E38'], closed:['F3F4F6', 'E3E6EB', '444F5D'], cancel:['FDF1F0', 'F6D5D3', '8A1F1C'],
+    sent:['FFF6E3', 'FCE7C0', '7A4A00'], tpo:['EEF8F1', 'D3EEDC', '1E5E38']};
+  const fill = c=>({type:'pattern', pattern:'solid', fgColor:{argb:'FF'+c}});
+  rqExport = async function(kind){
+    try{
+      if(!(await ensureExcelJS())){ eqStatus('rqStatus-'+kind, 'محتاج إنترنت أول مرة عشان أحمّل أداة الإكسيل.', 'err'); return; }
+      const K = RQ_KINDS[kind], rows = rqFiltered(kind);
+      const head = ['التاريخ', 'رقم الطلب PR', 'نوع الطلب', 'منشئ الطلب', K.desc, K.party, 'أمر التوريد / الإسناد PO', 'نوع الأمر', 'المورد / المقاول', 'الحالة', 'ملاحظات', 'PDF الطلب', 'PDF أمر التوريد / الإسناد', 'أيام من غير PO'];
+      const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet(K.title.slice(0, 31), {views:[{rightToLeft:true, state:'frozen', ySplit:1}]});
+      ws.addRow(head);
+      rows.forEach(it=>ws.addRow([it.date ? rqShowDate(it.date) : it.dateRaw, it.pr, rqTName(it), it.creator, it.desc, it.party, [...it.pos.map(p=>p.no).filter(Boolean), it.poText].filter(Boolean).join(' / '),
+        [...new Set(it.pos.map(p=>(rqPoType(p.no)||{}).short).filter(Boolean))].join(' / '), [...new Set(it.pos.map(p=>p.meta && p.meta.vendor).filter(Boolean))].join(' / '), (RQ_ST[it.status]||[''])[0], it.notes,
+        it.prFileId ? 'مرفوع' : '', it.pos.some(p=>p.fileId) ? `${it.pos.filter(p=>p.fileId).length} مرفوع` : '', rqLate(it) ? rqAge(it.date) : '']));
+      head.forEach((h, i)=>{ ws.getColumn(i+1).width = i===4 ? 60 : i===10 ? 40 : i===6 || i===8 ? 26 : 16; });
+      const bd = {top:{style:'thin', color:{argb:'FFBFC6D1'}}, left:{style:'thin', color:{argb:'FFBFC6D1'}}, bottom:{style:'thin', color:{argb:'FFBFC6D1'}}, right:{style:'thin', color:{argb:'FFBFC6D1'}}};
+      ws.getRow(1).eachCell(c=>{ c.font = {bold:true, color:{argb:'FFFFFFFF'}}; c.fill = fill('1F4E79'); c.alignment = {horizontal:'center', vertical:'middle', wrapText:true}; c.border = bd; });
+      ws.getRow(1).height = 30;
+      rows.forEach((it, i)=>{ const X = XL[it.status], r = ws.getRow(i+2);
+        r.eachCell({includeEmpty:true}, (c, n)=>{ if(n > head.length) return; c.border = bd; c.alignment = {vertical:'middle', wrapText:true, horizontal: n===5 || n===11 ? 'right' : 'center'}; if(X) c.fill = fill(X[0]); });
+        if(X){ const s = r.getCell(10); s.fill = fill(X[1]); s.font = {bold:true, color:{argb:'FF'+X[2]}}; } });
+      ws.autoFilter = {from:{row:1, column:1}, to:{row:1, column:head.length}};
+      await downloadWorkbook(wb, `${K.title}-${rqToday()}.xlsx`);
+    }catch(e){ console.warn(e); eqStatus('rqStatus-'+kind, 'مقدرتش أعمل ملف الإكسل: '+(e.message||e), 'err'); }
+  };
+  // المناقصات: the same workbook as before, colored the same way
+  const _dl = downloadWorkbook;
+  const _tx = tdExport;
+  tdExport = async function(){
+    const list = tdSorted(tdFiltered());
+    downloadWorkbook = async function(wb, name){
+      try{ const ws = wb.worksheets[0];
+        list.forEach((it, i)=>{ const X = XL[it.st==='po' ? 'tpo' : 'sent'], r = ws.getRow(i+2); if(!X) return;
+          r.eachCell({includeEmpty:true}, (c, n)=>{ if(n > 13) return; c.fill = fill(X[0]); });
+          const s = r.getCell(6); s.fill = fill(X[1]); s.font = {bold:true, color:{argb:'FF'+X[2]}}; });
+        ws.getRow(1).eachCell(c=>{ c.font = {bold:true, color:{argb:'FFFFFFFF'}}; c.fill = fill('1F4E79'); });
+      }catch(e){ console.warn(e); }
+      return _dl.apply(this, arguments);
+    };
+    try{ return await _tx.apply(this, arguments); } finally { downloadWorkbook = _dl; }
+  };
+}
+</script>
+
+
+<script id="ts94js">
+/* ============ سجلات الوقت: الملف المرفوع قبل كده بيتعرف قبل القراية (22 ديسمبر 2026) ============
+   المستخدم: «سجل الوقت ده مرفوع قبل كده بس الرسالة غلط» (قالت «ملقتش فيه جدول»). دلوقتي قبل ما يقرا، الملف بيتقارن
+   بالمحتوى (مش بالاسم بس) باللي اترفع قبل كده: لو هو هو ← «الملف ده مرفوع قبل كده» وحالة سجلاته، من غير قراية تاني. */
+{
+  const tsHash = async f=>{ try{ return typeof dcHash==='function' ? await dcHash(f) : ''; }catch(e){ return ''; } };
+  const stName = s=>s.status==='placed' ? 'متسكّن' : s.status==='new' ? 'مستني التسكين' : s.status==='ignored' ? 'متجاهل' : (s.status || '');
+  async function tsFindSame(f, h){
+    if(!h) return [];
+    let L = eqTsIn.filter(s=>s.hash && s.hash===h);
+    if(L.length) return L;
+    // the ones saved before the hash was kept: the same name → its saved file is compared
+    const byName = eqTsIn.filter(s=>!s.hash && s.fileId && s.fileName===f.name), seen = new Map();
+    for(const s of byName){
+      if(!seen.has(s.fileId)){ let hh = ''; try{ const r = await eqFileGet(s.fileId); if(r && r.blob && r.blob.size===f.size) hh = await tsHash(r.blob); }catch(e){} seen.set(s.fileId, hh); }
+      if(seen.get(s.fileId)===h) L.push(s);
+    }
+    return L;
+  }
+  const _up = eqTsUpload;
+  eqTsUpload = async function(files){
+    files = Array.from(files||[]); if(!files.length || !eqCanEdit()) return _up.apply(this, arguments);
+    await eqTsLoad();
+    const keep = [], hashes = new Map(), dup = [];
+    for(const f of files){
+      const h = await tsHash(f), same = await tsFindSame(f, h);
+      if(same.length){
+        const d = same[0], what = [d.type, d.chassis].filter(Boolean).join(' ') || d.sheet || '';
+        const dm = x=>typeof isoToDMY==='function' ? isoToDMY(x) : x, per = d.from ? `${dm(d.from)} ← ${dm(d.to)}` : '';
+        dup.push(`«${f.name}»: الملف ده مرفوع قبل كده (${same.length} سجل${what ? ' — '+what : ''}${per ? ' — '+per : ''} — ${[...new Set(same.map(stName))].join('، ')}) واتساب.`);
+        // the old ones get the hash now (next time no file is opened)
+        same.forEach(s=>{ if(!s.hash) s.hash = h; });
+        continue;
+      }
+      keep.push(f); hashes.set(f, h);
+    }
+    const t0 = Date.now();
+    if(keep.length) await _up.call(this, keep);
+    try{
+      let ch = false;
+      eqTsIn.forEach(s=>{ if(!s.hash && (s.addedAt||0) >= t0){ const f = keep.find(x=>x.name===s.fileName); if(f && hashes.get(f)){ s.hash = hashes.get(f); ch = true; } } });
+      if(dup.length) ch = true;
+      if(ch) await eqTsSave();
+    }catch(e){ console.warn(e); }
+    if(dup.length){
+      const el = document.getElementById('eqTsStatus');
+      if(!keep.length) eqStatus('eqTsStatus', dup.join(' '), '');
+      else if(el){ el.textContent = [el.textContent, ...dup].filter(Boolean).join(' '); }
+    }
+  };
+}
+</script>
+
+
+<script id="sv95js">
+/* ============ 1.2.49: المستخلص اللي مفتوح متخسرش تعديلاته لما جهاز تاني يحفظ ============
+   المستخدم: «كنت شغال على مستخلص … دوست طباعة لاقيت البيانات فاضية … مينا كان شغال وكل شوية بيقولي تم حفظ البيانات بواسطة مينا».
+   اللي كان بيحصل: حفظ مينا بيوصل → البرنامج بيحمّل قايمة المستخلصات من جديد، والشاشة (لأنك بتكتب) مابتترسمش تاني، فالخانات
+   بقت بتكتب في نسخة قديمة مش في القايمة → تعديلاتك مابتتحفظش، والطباعة بتطلع من القايمة (فاضية).
+   دلوقتي: (1) وانت فاتح مستخلص، حفظ الأجهزة التانية لقايمة المستخلصات بيستنى (والحفظ بتاعك بيدمج معاه — مفيش حاجة بتضيع)،
+   (2) لو القايمة اتحملت تاني والمستخلص مفتوح، المستخلص اللي بتكتب فيه هو اللي بيفضل فيها، (3) الحفظ بيتأكد إن المستخلص
+   المفتوح جوه القايمة قبل ما يحفظ. */
+{
+  const wsOpen = ()=>{ try{ return typeof WS_CUR!=='undefined' && !!WS_CUR && WS_VIEW!=='list'; }catch(e){ return false; } };
+  const _busy = fbLocalBusy;
+  fbLocalBusy = function(keys){ try{ if(wsOpen() && (keys||[]).includes('ws-invoices')) return true; }catch(e){} return _busy.apply(this, arguments); };
+  const keepCur = ()=>{ try{ if(!wsOpen() || !Array.isArray(WS)) return; const i = WS.findIndex(x=>x.id===WS_CUR.id); if(i>=0 && WS[i]!==WS_CUR) WS[i] = WS_CUR; }catch(e){} };
+  const _load = wsLoad;
+  wsLoad = async function(){ const cur = wsOpen() ? WS_CUR : null; const r = await _load.apply(this, arguments); if(cur){ WS_CUR = cur; keepCur(); } return r; };
+  // wsSave is a const arrow in its own script → the screens call it by name; the timer too: keep the open one in before every save
+  window.__wsSaveGuard = keepCur;
+}
+</script>
+
+<style id="eh96css">
+#ehRev.eh-full{position:fixed;inset:0;z-index:3000;background:#EEF1F6;display:flex;flex-direction:column;}
+#ehRev .eh-fbar{display:flex;align-items:center;gap:10px;padding:8px 14px;background:#132A45;color:#fff;}
+#ehRev .eh-fbar .eh-fname{opacity:.8;font-size:13px;}
+#ehRev .eh-fbar .btn{background:#fff;}
+#ehRev .eh-fb{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;padding:10px;}
+#ehRev .eh-img{display:flex;flex-direction:column;min-height:0;background:#fff;border-radius:10px;border:1px solid #D6DCE4;overflow:hidden;}
+#ehRev .eh-imgbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:6px 8px;border-bottom:1px solid #E3E7EC;}
+#ehRev .eh-imgbar .btn{padding:3px 9px;font-size:12.5px;}
+#ehRev .eh-imgbox{flex:1;min-height:0;overflow:auto;padding:8px;text-align:center;background:#F7F8FA;}
+#ehRev .eh-pimg{max-width:none;box-shadow:0 1px 4px rgba(0,0,0,.15);}
+#ehRev .eh-form{min-height:0;overflow:auto;background:#fff;border-radius:10px;border:1px solid #D6DCE4;padding:12px 14px;}
+#ehRev .eh-rev{width:auto;max-height:none;overflow:visible;}
+@media (max-width:900px){ #ehRev .eh-fb{grid-template-columns:1fr;grid-template-rows:45vh auto;} }
+</style>
+<style id="ws97css">
+/* «وتفضلوا سيادتكم بقبول وافر الاحترام والتقدير» في نص الصفحة في مذكرات المستخلصات (زي ملف الوورد) */
+.ws-memos .eq-lb-closing{padding-right:0 !important;padding-left:0 !important;text-align:center !important;}
+.ws-sign{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 12px;margin:10px 0 4px;padding:8px 10px;border:1px dashed #C9D2DE;border-radius:8px;}
+.ws-sign .hint{grid-column:1/-1;margin:0;}
+</style>
+<script id="ws97js">
+/* ============ المستخلصات والمذكرات (22 ديسمبر 2026) ============
+   1) «محضر استلام موقع»: اسم المقاول ماكانش بيظهر كامل (اسم إنجليزي «TUV Asturia …» كان بيتحاذى شمال ويتقص عند كلمة «للمقاول /»)
+      → خانة المقاول وخانة الأعمال بيتحاذوا يمين ويكملوا على الخانات الفاضية جنبهم، زي «محضر استلام أعمال نهائي».
+   2) إمضاء المذكرات (مهندس/ ايمن حسن — مدير عام الإدارة العامة ليارد المعدية) بقى بيتغير من خانة في كارت «المذكرات»
+      (لكل المستخلصات، وبيتحفظ ويتزامن)، في العرض والطباعة وملف الوورد.
+   3) «وتفضلوا سيادتكم…» في نص الصفحة. */
+const WS_SET_KEY = 'ws-settings';
+const WS_SIGN0 = {name:WS_SIGN.name, title:WS_SIGN.title};
+try{ if(typeof ALL_STORAGE_KEYS!=='undefined' && !ALL_STORAGE_KEYS.includes(WS_SET_KEY)) ALL_STORAGE_KEYS.push(WS_SET_KEY); }catch(e){}
+try{ if(typeof FB_KEY_NAMES!=='undefined') FB_KEY_NAMES[WS_SET_KEY] = 'إعدادات المستخلصات (الإمضاء)'; }catch(e){}
+try{ if(typeof EXT_KEY_VERB!=='undefined') EXT_KEY_VERB[WS_SET_KEY] = 'غيّر إمضاء المذكرات'; }catch(e){}
+try{ if(typeof PERM_KEY_SYS!=='undefined' && PERM_KEY_SYS.ws && !PERM_KEY_SYS.ws.includes(WS_SET_KEY)) PERM_KEY_SYS.ws.push(WS_SET_KEY); }catch(e){}
+let WS_SET = {};
+async function wsSetLoad(){
+  try{ const v = await storageGet(WS_SET_KEY, {}); WS_SET = v && typeof v==='object' && !Array.isArray(v) ? v : {}; }catch(e){ WS_SET = {}; }
+  const s = WS_SET.sign || {};
+  WS_SIGN.name = String(s.name||'').trim() || WS_SIGN0.name;
+  WS_SIGN.title = String(s.title||'').trim() || WS_SIGN0.title;
+  return WS_SET;
+}
+{
+  const _l = wsLoad;
+  wsLoad = async function(){ const r = await _l.apply(this, arguments); try{ await wsSetLoad(); }catch(e){} return r; };
+}
+// 1) the site receipt: the contractor / the works run right-aligned over the empty cells beside them
+{
+  const _sp = wsSpec;
+  wsSpec = function(type){
+    const out = _sp.apply(this, arguments);
+    try{ (out||[]).forEach(sh=>{
+      if(sh.name!=='استلام موقع' || sh._ws97) return; sh._ws97 = true;
+      [18, 19].forEach(r=>{ const x = sh.cells.find(c=>c.r===r && c.c===9 && c.f); if(!x) return;
+        const st = JSON.parse(JSON.stringify(sh.styles[x.s] || {font:{}, al:{}, bd:{}})); st.al = Object.assign({}, st.al||{}, {h:'right'});
+        sh.styles = sh.styles.slice(); sh.styles.push(st); x.s = sh.styles.length - 1; });
+    }); }catch(e){ console.warn(e); }
+    return out;
+  };
+}
+// 2) the signature in the Word file: the paragraph that holds the old name / title gets the new one
+function wsSignXml(xml){
+  const esc = s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const swap = (x, oldT, newT)=>{ if(oldT===newT) return x;
+    return x.replace(/<w:p[ >][\s\S]*?<\/w:p>/g, p=>{
+      const ts = [...p.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)], full = ts.map(m=>m[1]).join('');
+      if(!full.includes(esc(oldT)) && !full.includes(oldT)) return p;
+      const txt = full.replace(esc(oldT), esc(newT)).replace(oldT, esc(newT));
+      let first = true;
+      return p.replace(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g, ()=>{ if(first){ first = false; return `<w:t xml:space="preserve">${txt}</w:t>`; } return '<w:t></w:t>'; });
+    });
+  };
+  return swap(swap(xml, WS_SIGN0.name, WS_SIGN.name), WS_SIGN0.title, WS_SIGN.title);
+}
+{
+  const _dx = wsMemoDocumentXml;
+  wsMemoDocumentXml = function(){ return wsSignXml(_dx.apply(this, arguments)); };
+}
+// the fields, in the memos' card
+{
+  const _re = wsRenderEditor;
+  wsRenderEditor = function(){
+    const r = _re.apply(this, arguments);
+    try{
+      const p = wsPanel(), h = [...p.querySelectorAll('h3.ws-h3')].find(x=>/المذكرات/.test(x.textContent)); if(!h || p.querySelector('.ws-sign')) return r;
+      const card = h.closest('.ws-card'), anchor = card.querySelector('.ws-bul-h') || card.querySelector('.ws-row-btns'), can = wsCanEdit();
+      anchor.insertAdjacentHTML('beforebegin', `<div class="ws-sign">
+        <div class="field"><label>✍️ إمضاء المذكرات — الاسم</label><input type="text" id="wsSignName" value="${wsEsc(WS_SIGN.name)}"${can?'':' disabled'}></div>
+        <div class="field"><label>الوظيفة</label><input type="text" id="wsSignTitle" value="${wsEsc(WS_SIGN.title)}"${can?'':' disabled'}></div>
+        <p class="hint">بيتكتب تحت كل المذكرات (كل المستخلصات) في العرض والطباعة وملف الوورد. فاضي = ${wsEsc(WS_SIGN0.name)} — ${wsEsc(WS_SIGN0.title)}.</p></div>`);
+      let t = null;
+      const save = ()=>{ clearTimeout(t); t = setTimeout(async ()=>{
+        await wsSetLoad();   // the newest (another computer may have changed something else in it)
+        WS_SET.sign = {name:document.getElementById('wsSignName').value.trim(), title:document.getElementById('wsSignTitle').value.trim()};
+        await storageSet(WS_SET_KEY, WS_SET); await wsSetLoad();
+        try{ wsRefreshShown(); }catch(e){}
+      }, 500); };
+      ['wsSignName', 'wsSignTitle'].forEach(id=>{ const el = document.getElementById(id); if(el) el.addEventListener('input', save); });
+    }catch(e){ console.warn(e); }
+    return r;
+  };
+}
+</script>
+
+
+<style id="pd98css">
+.pu-delp{display:inline-flex;align-items:center;gap:4px;margin-inline-start:10px;font-size:13px;font-weight:600;white-space:nowrap;}
+.pu-delp:has(input:disabled){opacity:.45;}
+[data-nodel]{display:none !important;}
+</style>
+<script id="pd98js">
+/* ============ 1.2.50: صلاحية الحذف لكل قسم ============
+   المستخدم: «خلي صلاحيات الحذف تتوافر مع كل قسم … أعلّم عليها إذا كان الشخص ده يقدر يحذف حاجة من قسم معين أو لا» —
+   واختار: اللي معاه «إضافة وتعديل» يحذف (لحد ما المدير يشيل العلامة)، و«مسح الكل» للمدير بس.
+   - الصلاحيات: جنب كل قسم «🗑 حذف».
+   - اللي مالوش حذف في قسم: زراير المسح في صفحاته مش بتظهر، وأي حفظ ناقص فيه سجلات من القسم ده (مسح بأي طريقة) بيترفض برسالة.
+   - «مسح الكل» (زراير بتمسح قايمة كاملة): للمدير بس — الزرار مش بيظهر لغيره، وأي حفظ بيفضّي قايمة كاملة بيترفض. */
+{
+  const isObj = x=>x && typeof x==='object' && !Array.isArray(x);
+  const idList = a=>Array.isArray(a) && a.length>0 && a.every(x=>isObj(x) && x.id!=null);
+  // the records of a saved part: a list with ids, or the lists inside it (one level: {files:[…]}, {items:[…]})
+  const recIds = v=>{
+    const out = new Map();
+    if(idList(v)) v.forEach(x=>out.set('|'+x.id, 1));
+    else if(isObj(v)) Object.keys(v).forEach(k=>{ if(idList(v[k])) v[k].forEach(x=>out.set(k+'|'+x.id, 1)); });
+    return out;
+  };
+  const listsOf = v=>{ const L = []; if(Array.isArray(v)) L.push(['', v]); else if(isObj(v)) Object.keys(v).forEach(k=>{ if(Array.isArray(v[k])) L.push([k, v[k]]); }); return L; };
+  // what this save is compared with. One computer: what is saved. On the office network: of the copies this
+  // computer had, the one his screen was working on — the most records in common with what he saves, then the
+  // fewest records he doesn't have (so a record another device added and he never saw isn't counted as his delete)
+  async function prevOf(key, value){
+    try{
+      if(window.OB && OB.started && typeof OB.histOf==='function'){
+        const C = OB.histOf(key); if(OB.data[key]!==undefined) C.push(OB.data[key]);
+        const mine = recIds(value); let best, bo = -1, bm = Infinity;
+        C.forEach(c=>{ if(c==null) return; const ids = recIds(c); let o = 0, m = 0; ids.forEach((_, k)=>{ if(mine.has(k)) o++; else m++; });
+          if(o > bo || (o===bo && m < bm)){ bo = o; bm = m; best = c; } });
+        return {prev: best, latest: OB.data[key]};
+      }
+      if(typeof ACTIVE_BACKEND!=='undefined' && ACTIVE_BACKEND && ACTIVE_BACKEND.get){ const v = await ACTIVE_BACKEND.get(key); return {prev: v, latest: v}; }
+    }catch(e){}
+    return {};
+  }
+  const _ss = storageSet;
+  storageSet = async function(key, value){
+    try{
+      const sys = permSysOfKey(key), me = typeof permMe==='function' ? permMe() : null;
+      if(sys && currentUser && me && !PERM_SYSW && !permIsMgr(me)){
+        const P = await prevOf(key, value), old = P.prev, latest = P.latest;
+        if(old!==undefined && old!==null){
+          const a = recIds(old), b = recIds(value);
+          let gone = 0; a.forEach((_, k)=>{ if(!b.has(k)) gone++; });
+          // a whole list emptied: the manager's «مسح الكل» only
+          const wiped = [old, latest].some(o=>o!=null && listsOf(o).some(([k, l])=>idList(l) && l.length > 1 && !listsOf(value).some(([k2, l2])=>k2===k && l2.length)));
+          if(wiped){ try{ uiToast(`🔒 «مسح الكل» للمدير بس — مااتمسحش حاجة من «${permSysName(sys)}»`, 'err'); }catch(e){} return false; }
+          if(gone && !permCanDelSys(sys)){
+            try{ uiToast(`🔒 مالكش صلاحية حذف في «${permSysName(sys)}» — مااتحفظش`, 'err'); }catch(e){}
+            setTimeout(()=>{ try{ fbRefreshScreens(); }catch(e){} }, 50);   // the screen goes back to what is saved
+            return false;
+          }
+        }
+      }
+    }catch(e){ console.warn('perm del', e); }
+    return _ss.apply(this, arguments);
+  };
+
+  // the buttons: a delete button in a page of a section he can't delete in → hidden; «مسح الكل» → managers only
+  const DEL_RX = /🗑|(^|\s)(امسح|مسح|حذف|احذف)(\s|$)/;
+  const NOT_DEL = /فلتر|البحث|الاختيار|التحديد|الفورم|الخانة|العلامة|التوقيع|الصورة/;
+  const ALL_RX = /(مسح|امسح|حذف|احذف)\s+(كل|الكل|جميع)/;
+  function pdScan(root){
+    const me = typeof permMe==='function' ? permMe() : null; if(!currentUser || !me) return;
+    const mgr = permIsMgr(me);
+    if(mgr && !document.querySelector('[data-nodel]')) return;   // a manager deletes everything
+    (root || document).querySelectorAll('.panel.active button, .panel.active label.btn, .mg-modal button, .eh-full button, .perm-modal button').forEach(b=>{
+      const t = (b.textContent||'').trim(), ti = b.getAttribute('title')||'', id = b.id||'';
+      const all = ALL_RX.test(t) || ALL_RX.test(ti) || /^rqClear-/.test(id);
+      const del = all || ((DEL_RX.test(t) || DEL_RX.test(ti) || /(^|-)del($|-)|Del$/.test(b.className.replace(/\s+/g, '-'))) && !NOT_DEL.test(t + ' ' + ti));
+      if(!del){ if(b.hasAttribute('data-nodel')) b.removeAttribute('data-nodel'); return; }
+      const p = b.closest('.panel'), sys = p ? permPageSys(p.id.replace(/^panel-/, '')) : null;
+      const hide = all ? !mgr : (sys && !permCanDelSys(sys));
+      if(hide) b.setAttribute('data-nodel', '1'); else if(b.hasAttribute('data-nodel')) b.removeAttribute('data-nodel');
+    });
+  }
+  let t = 0;
+  const mo = new MutationObserver(()=>{ clearTimeout(t); t = setTimeout(()=>pdScan(), 80); });
+  try{ mo.observe(document.body, {childList:true, subtree:true}); }catch(e){}
+  window.pdScan = pdScan;
+}
+</script>
 </body>
 </html>
