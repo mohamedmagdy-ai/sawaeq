@@ -409,6 +409,12 @@
   .official-form .mirror-table .mr-name{text-align:right;padding-right:8px;}
   .official-form .mirror-sign{margin-top:34px;width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0 6px;}
   .official-form .mirror-sign td{border:none;font-size:13px;font-weight:700;text-align:center;padding:8px 10px;vertical-align:middle;white-space:nowrap;}
+  /* بلوك التوقيع (نفس القديم): الدور / «الأسم/ الاسم» / «التوقيع/» تحت الاسم مباشرة */
+  .sig-block{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0 4px;margin-top:34px;}
+  .sig-block td{font-weight:700;font-size:13px;white-space:nowrap;padding:2px 10px;vertical-align:middle;border:none;}
+  .sig-block .sg-role td{text-align:center;padding-bottom:6px;}
+  .sig-block .sg-name td{text-align:right;}
+  .sig-block .sg-sig td{text-align:right;}
   .official-form .cover-table td{border:2px solid #222;font-size:17px;font-weight:700;padding:10px 6px;}
   .official-form .cover-table .cv-company{font-size:22px;background:#D9D9D9;}
   .official-form .cover-table .cv-line{font-size:17px;}
@@ -1000,8 +1006,13 @@
   .act-login-logo .lm-ico svg{width:56%;height:56%;color:#E8C87D;}
   nav.tabs .perm-off, #panel-settings > .card.perm-hide{display:none !important;}
   .perm-table select{min-width:150px;}
-  /* deleting is for the program managers only */
-  html body.perm-user main .pro-actions > .btn.danger, html body.perm-user .btn.danger, body.perm-user button.danger, body.perm-user [class*="-del"]:is(button), body.perm-user .eq-del{display:none !important;}
+  /* 1.6.8: deleting follows each section's «🗑 حذف» (1.2.50) — not «managers only» any more:
+     a delete button shows when the page's section lets this user delete (body.perm-candel);
+     the supervisor's «الحذف» buttons (months, old work, archived invoices) show with that permission (body.perm-capdel);
+     «مسح الكل» stays managers-only (pd98js); the drivers' whole-month wipes stay managers-only as before */
+  html body.perm-user:not(.perm-candel) :is(.btn.danger, button.danger, button[class*="-del"], .eq-del):not(:is(.perm-del-month, #permDelGo, .perm-eq-clean, #peGo, .perm-inv-del)){display:none !important;}
+  html body.perm-user:not(.perm-capdel) :is(.perm-del-month, #permDelGo, .perm-eq-clean, #peGo, .perm-inv-del){display:none !important;}
+  html body.perm-user :is(#hrClearBtn, #adminClearBtn, #punDelBtn){display:none !important;}
   #panel-settings .card.perm-gone{display:none !important;}
   .pu-top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px;}
   .pu-card{border:1px solid var(--line);border-radius:14px;background:var(--paper);padding:16px 18px;margin-bottom:14px;box-shadow:0 1px 2px rgba(18,37,58,.05);}
@@ -1329,6 +1340,9 @@ main .card .hint{font-size:12.8px;line-height:1.75;color:#6B7380;max-width:980px
 .hm-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
 .hm-st{background:#F7F8FA;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:2px;min-width:0;}
 .hm-st b{font:700 20px var(--mono, monospace);color:var(--hm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.hm-stats-mh{grid-template-columns:1fr 1fr;}
+.hm-stats-mh .hm-st.money{grid-column:1 / -1;}
+.hm-st.money b{overflow:visible;text-overflow:clip;font-size:19px;}
 .hm-st span{font-size:11.8px;color:#6B7380;}
 .hm-st.warn b{color:#B45309;}
 .hm-chips{display:flex;gap:6px;flex-wrap:wrap;}
@@ -1977,7 +1991,7 @@ body.theme-dark .ce-badge{background:rgba(46,125,79,.2);color:#9FD8B0;}
         <button class="btn ghost viewer-ok" id="mirrorExcelBtn">Excel المراية</button>
       </div>
       <div class="row mirror-sign-f" style="margin-bottom:8px;gap:10px;flex-wrap:wrap;">
-        <div class="field" style="min-width:230px;"><label>اسم المهندس المسئول (للشهر ده)</label><input type="text" id="mirrorEng" placeholder="بيتكتب في التوقيعات تحت المراية"></div>
+        <div class="field" style="min-width:230px;"><label>اسم المهندس المسئول (للشهر ده)</label><input type="text" id="mirrorEng" placeholder="سيبه فاضي عشان تكتبه بإيدك"></div>
         <div class="field" style="min-width:210px;"><label>المكتب الفني</label><input type="text" id="mirrorOffice"></div>
         <div class="field" style="min-width:210px;"><label>مدير عام مساعد التصنيع</label><input type="text" id="mirrorMgr"></div>
       </div>
@@ -2454,6 +2468,7 @@ body.theme-dark .ce-badge{background:rgba(46,125,79,.2);color:#9FD8B0;}
     <div class="card">
       <h2>رفع أذونات الصرف</h2>
       <p class="hint">ارفع ملفات أذونات الحجز PDF زي ما بتنزل من SAP، واسم كل ملف بالترتيب: <b>رقم الحجز ← اسم المشرف ← (المشروع)</b> — مثلاً <span class="mono">0006459965 حسن على (كرونوس).pdf</span>. البرنامج بيقرا من جوه الملف رقم الحجز ونوع الحركة وتاريخ الطلب وكل صنف (الكود والمواصفات والكمية ورقم الموظف)، ومن اسم الملف المشرف والمشروع.</p>
+      <div class="dc-folder ok" id="mhSrfFolder" style="display:none;"></div>
       <label class="mh-drop" id="mhDrop">
         <input type="file" id="mhFiles" accept=".pdf,application/pdf" multiple>
         <span class="mh-drop-ic">📥</span>
@@ -2854,7 +2869,7 @@ function updateSaveIndicator(){
 }
 
 // All the local keys this app stores, used by the backup export/import feature.
-const ALL_STORAGE_KEYS = ['drivers','garage-assign','missions','drv-cases','hr-data','admin-data','driver-extra-info','final-form-edits','mirror-config','cover-info','contractors','delivery-draft','eq-contractors','eq-profiles','eq-orders','eq-invoices','eq-snippets','eq-settings','ignored','drv-terms','awards','eq-tsin','mh-vouchers','mh-lists','mh-prices','company-logo','company-info-text','accounts','hr-punch','hr-punch-seed','cmp-accept','dc-docs','dc-settings','dc-invoices','dc-inv-thumbs','dc-inbox'];
+const ALL_STORAGE_KEYS = ['drivers','garage-assign','missions','drv-cases','hr-data','admin-data','driver-extra-info','final-form-edits','mirror-config','cover-info','contractors','delivery-draft','eq-contractors','eq-profiles','eq-orders','eq-invoices','eq-snippets','eq-settings','ignored','drv-terms','awards','eq-tsin','mh-vouchers','mh-lists','mh-prices','company-logo','company-info-text','accounts','hr-punch','hr-punch-seed','cmp-accept','dc-docs','dc-settings','dc-invoices','dc-inv-thumbs','dc-inbox','dc-inbox-gone'];
 
 async function loadAll(){
   drivers = await storageGet('drivers', []);
@@ -5182,12 +5197,13 @@ function mirrorLineFor(driver, month){
   const data = getFinalFormData(driver.id, month);
   const count = lbl => data.rows.filter(r=>r.label===lbl).length;
   const num = (v, fallback)=> (v!==undefined && v!=='' && !isNaN(+v)) ? +v : fallback;
+  // اليوميات = أيام الشغل الفعلية من النموذج النهائي بعد المراجعة (التعديل اليدوي محسوب).
+  // أيام الراحة (الجمعة/العطلة) متتحسبش يومية أبداً.
   const present = num(data.manualTotals.present, count('يومية'));
-  const restDays = count('راحة');
   return {
     driverId: driver.id,
     name: driver.name,
-    days: present + restDays,                       // اليوميات = يومية + راحة مدفوعة
+    days: present,
     missions: num(data.manualTotals.mission, count('مأمورية')),
     overtimeMin: hhmmToMin(data.totals.overtime) || 0,
     absent: num(data.manualTotals.absent, count('غ.ب.أ'))
@@ -5328,16 +5344,35 @@ function mirrorSignCfg(){
 function mirrorSignNames(month){
   const c = mirrorSignCfg();
   const eng = (c.eng[month]!==undefined ? c.eng[month] : (c.engLast||'')).trim();
-  const pick = (k)=> (c[k]!==undefined && c[k]!==null ? String(c[k]) : MIRROR_SIGN_DEF[k]).trim();
-  return {eng, office:pick('office'), mgr:pick('mgr')};
+  const pick = (k)=> (c[k]!==undefined && c[k]!==null ? String(c[k]) : (MIRROR_SIGN_DEF[k]||'')).trim();
+  return {eng, office:pick('office'), mgr:pick('mgr'), contractor:pick('contractor')};
 }
-function mirrorSignRows(month){
-  const n = mirrorSignNames(month), nm = v=>'الأسم/ '+(v||'');
+// بلوك التوقيع الموحّد — بيستخدم في المراية والكفر والجوابات والمستخلصات.
+// signers = [{role, name, sig}] — name فاضي = مساحة تتكتب باليد. الاسم فوق التوقيع، وكل الأعمدة بنفس الارتفاع.
+function sigTableHtml(signers){
+  const w = (100/signers.length).toFixed(3) + '%';
+  const cols = signers.map(()=>`<col style="width:${w}">`).join('');
+  const r = (cls, cell) => `<tr class="${cls}">${signers.map(cell).join('')}</tr>`;
+  return `<table class="sig-block"><colgroup>${cols}</colgroup>`
+    + r('sg-role', s=>`<td>${escapeHtml(s.role||'')}</td>`)
+    + r('sg-name', s=>`<td>الأسم/ ${escapeHtml(s.name||'')}</td>`)
+    + r('sg-sig',  s=>`<td>${escapeHtml(s.sig||'التوقيع/')}</td>`)
+    + `</table>`;
+}
+// الموقّعين على المراية/الكفر
+function mirrorSigners(month){
+  const n = mirrorSignNames(month);
   return [
-    ['المقاول','المهندس المسئول','المكتب الفني','مدير عام مساعد التصنيع'],
-    ['الأسم/', nm(n.eng).trim(), nm(n.office).trim(), nm(n.mgr).trim()],
-    ['الختم/','التوقيع/','التوقيع/','التوقيع/']
+    {role:'المقاول', name:n.contractor, sig:'الختم/'},
+    {role:'المهندس المسئول', name:n.eng, sig:'التوقيع/'},
+    {role:'المكتب الفني', name:n.office, sig:'التوقيع/'},
+    {role:'مدير عام مساعد التصنيع', name:n.mgr, sig:'التوقيع/'}
   ];
+}
+// (للإكسيل) نفس الموقّعين كصفوف: الأدوار / الأسماء / التوقيع
+function mirrorSignRows(month){
+  const s = mirrorSigners(month);
+  return [ s.map(x=>x.role), s.map(x=>'الأسم/ '+(x.name||'')), s.map(x=>x.sig) ];
 }
 let MIRROR_SIGN_T = null;
 function mirrorSignFill(){
@@ -5380,7 +5415,7 @@ function mirrorPageHtml(month){
       <tr class="mr-tot"><td class="mr-blank"></td><td colspan="2">اجمالي الساعات</td><td colspan="2">${minToHHMM(t.totalOT,true)}</td><td class="mr-blank"></td></tr>
       <tr class="mr-tot2"><td colspan="5">اجمالي اليوميات للدرجة الثانية والمأموريات</td><td>${fmtNum(t.secondEquiv)}</td></tr>
     </table>
-    <table class="mirror-sign"><colgroup><col style="width:22%"><col style="width:25%"><col style="width:28%"><col style="width:25%"></colgroup>${mirrorSignRows(month).map(r=>`<tr>${r.map(c=>`<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('')}</table>
+    ${sigTableHtml(mirrorSigners(month))}
   </div></div>`;
 }
 function coverPeriodText(months){
@@ -13722,6 +13757,49 @@ function mhNameParts(name){
   return {resNo:num, person:info.person, project:info.project};
 }
 
+/* ---------- أذونات الصرف: PDF حقيقي في فولدر «أذونات الصرف» جوه فولدر البيانات (زي المستخلصات) ----------
+   في النسخة الأوفيس بيتحفظ كملف باسمه الأصلي وتقدر تفتحه من الفولدر مباشرة؛ في المتصفح/الموبايل بيفضل جوه البرنامج. */
+const mhOffice = ()=>!!window.officeAPI;
+function mhSrfName(name){ let n = String(name||'أذن صرف').replace(DC_BIDI||/\u200e|\u200f/g, '').replace(/[\\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/\s+/g, ' ').trim() || 'أذن صرف'; return /\.pdf$/i.test(n) ? n : n + '.pdf'; }
+async function mhSrfWrite(blob, name){
+  if(!mhOffice()) return null;
+  const u8 = new Uint8Array(await blob.arrayBuffer());
+  const r = await window.officeAPI.op('dir.write', {base:'srf', path:[mhSrfName(name)], u8});
+  return r && r.path ? r.path : null;
+}
+async function mhSrfReadBlob(path){
+  if(!mhOffice() || !path) return null;
+  try{ const r = await window.officeAPI.op('dir.read', {base:'srf', path}); return r && r.u8 ? new Blob([r.u8], {type:'application/pdf'}) : null; }catch(e){ return null; }
+}
+async function mhSrfRemove(path){ if(mhOffice() && path){ try{ await window.officeAPI.op('dir.remove', {base:'srf', path}); }catch(e){} } }
+function mhSrfFolderLine(){
+  const el = document.getElementById('mhSrfFolder'); if(!el) return;
+  if(!mhOffice()){ el.style.display = 'none'; return; }
+  el.style.display = ''; el.className = 'dc-folder ok';
+  const legacy = mhV.filter(v=>!v.srf && v.fileId).length;
+  el.innerHTML = `<span>📁 أذونات الصرف بتتحفظ PDF على <b>الجهاز الرئيسي</b> في فولدر «أذونات الصرف» باسم كل إذن — وبتتفتح من أي جهاز في المكتب.</span>`
+    + (legacy ? `<button type="button" class="btn dc-sm" id="mhSrfMove" title="الأذونات اللي اترفعت قبل الميزة دي">📦 انقل ${legacy} إذن قديم للفولدر</button>` : '');
+  const mv = document.getElementById('mhSrfMove'); if(mv) mv.onclick = mhSrfMoveExisting;
+}
+async function mhSrfMoveExisting(){
+  if(!mhOffice()) return;
+  const btn = document.getElementById('mhSrfMove'); if(btn){ btn.disabled = true; btn.textContent = '⏳ بنقل…'; }
+  await mhLoad();
+  const todo = mhV.filter(v=>!v.srf && v.fileId);
+  let done = 0, fail = 0;
+  for(const v of todo){
+    try{
+      const rec = await eqFileGet(v.fileId), blob = rec && (rec.blob || rec);
+      if(!blob){ fail++; continue; }
+      const sp = await mhSrfWrite(blob, rec.name || v.file || ('أذن '+(v.resNo||'')));
+      if(sp){ v.srf = {path:sp, name:sp[sp.length-1]}; try{ await eqFileDel(v.fileId); }catch(e){} delete v.fileId; done++; }
+      else fail++;
+    }catch(e){ fail++; }
+  }
+  await mhSaveV();
+  eqStatus('mhUpStatus', `📦 اتنقل ${done} إذن للفولدر${fail ? ` · ${fail} ماقدرش (الملف مش على الجهاز ده)` : ''}.`, fail && !done ? 'err' : 'ok');
+  mhRenderVouchers();
+}
 /* ---------- reading the files ---------- */
 async function mhAddFiles(files){
   files = files.filter(f=>/\.pdf$/i.test(f.name) || f.type==='application/pdf');
@@ -13745,7 +13823,8 @@ async function mhAddFiles(files){
         items:R.items.map(it=>({code:it.code||'', spec:it.spec||'', unit:it.unit||'', qty:typeof it.qty==='number' ? it.qty : (parseFloat(it.qty)||0), emp:it.emp||'', state:it.state||'', store:it.store||'', sapProject:it.project||''})),
         addedAt:Date.now(), addedBy:currentUser ? (currentUser.name||currentUser.username||'') : ''};
       mhResolve(v);
-      try{ v.fileId = await eqFilePut(f, f.name); }catch(e){}
+      if(mhOffice()){ try{ const sp = await mhSrfWrite(f, f.name); if(sp) v.srf = {path:sp, name:sp[sp.length-1]}; }catch(e){} }
+      if(!v.srf){ try{ v.fileId = await eqFilePut(f, f.name); }catch(e){} }   // متصفح/موبايل، أو لو الكتابة في الفولدر فشلت
       mhV.push(v); known.set(mhResKey(resNo), v); res.ok.push(v);
       if(v.review && v.review.length) res.review++;
     }catch(e){ console.warn(e); res.bad.push({f:f.name, why:String(e && e.message || e)}); }
@@ -13817,6 +13896,7 @@ function mhFiltered(){
     && (!q || normName([v.resNo, it.code, it.spec, it.emp, v.person, v.project].join(' ')).toLowerCase().includes(q)));
 }
 function mhRenderVouchers(){
+  mhSrfFolderLine();
   const projects = mhL.projects.map(p=>p.name), people = [...new Set(mhV.map(v=>v.person).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));
   mhFillSelect('mhF_project', [...projects, [MH_ALL, MH_ALL_NAME], ['—','بدون مشروع']], 'كل المشاريع');
   mhFillSelect('mhF_person', people, 'كل المشرفين');
@@ -13834,7 +13914,7 @@ function mhRenderVouchers(){
       <td class="mono">${escapeHtml(v.resNo)}</td><td>${escapeHtml(v.person||'—')}</td><td>${v.project===MH_ALL ? `<span class="aw-pill ok" title="الكمية بتتقسم على ${mhShareOf(v, mhMonthOf(v)).length} مشروع">${v.share && v.share.length>=2 ? 'مشترك: '+v.share.map(escapeHtml).join(' + ') : 'صرف عام ÷'+mhShareList(mhMonthOf(v)).length}</span>` : v.project ? escapeHtml(v.project) : '<span class="aw-pill warn">بدون مشروع</span>'}</td>
       <td class="mono">${escapeHtml(it.code)}</td><td class="mh-spec">${escapeHtml(it.spec)}</td><td>${escapeHtml(it.unit)}</td><td class="mono"><b>${mhQ(it.qty)}</b></td><td class="mono">${escapeHtml(it.emp)}</td>
       <td style="font-size:12px;">${escapeHtml(v.moveType)}</td><td class="mono">${mhDmy(v.reqDate)}</td>
-      <td style="white-space:nowrap;">${k===0 ? `${v.fileId ? `<button type="button" class="btn ghost viewer-ok mh-open" data-id="${v.id}" title="افتح ملف الإذن">📄</button>` : ''}<button type="button" class="btn ghost mh-edit" data-id="${v.id}" title="عدّل الإذن ده">✏️</button><button type="button" class="btn danger mh-del" data-id="${v.id}" title="امسح الإذن ده من السجل">حذف</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
+      <td style="white-space:nowrap;">${k===0 ? `${(v.fileId || v.srf) ? `<button type="button" class="btn ghost viewer-ok mh-open" data-id="${v.id}" title="افتح ملف الإذن">📄</button>` : ''}<button type="button" class="btn ghost mh-edit" data-id="${v.id}" title="عدّل الإذن ده">✏️</button><button type="button" class="btn danger mh-del" data-id="${v.id}" title="امسح الإذن ده من السجل">حذف</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
     ${L.length > show.length ? `<div class="row" style="margin-top:8px;"><button type="button" class="btn ghost viewer-ok" id="mhMore">اعرض كمان (${L.length - show.length} سطر)</button></div>` : ''}`;
   box.querySelectorAll('.mh-open').forEach(b=>b.addEventListener('click', ()=>mhOpenFile(b.dataset.id)));
   box.querySelectorAll('.mh-del').forEach(b=>b.addEventListener('click', ()=>mhDelete(b.dataset.id)));
@@ -13843,15 +13923,18 @@ function mhRenderVouchers(){
 }
 function mhQ(n){ n = +n || 0; return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/,''); }
 async function mhOpenFile(id){
-  const v = mhV.find(x=>x.id===id); if(!v || !v.fileId) return;
-  const rec = await eqFileGet(v.fileId);
-  if(!rec){ alert('ملف الإذن مش موجود على الجهاز ده (الملفات بتفضل على الجهاز اللي اترفعت منه).'); return; }
-  window.open(URL.createObjectURL(rec.blob || rec), '_blank');
+  const v = mhV.find(x=>x.id===id); if(!v) return;
+  let blob = null;
+  if(v.srf){ blob = await mhSrfReadBlob(v.srf.path); }
+  if(!blob && v.fileId){ const rec = await eqFileGet(v.fileId); if(rec) blob = rec.blob || rec; }
+  if(!blob){ alert('ملف الإذن مش موجود على الجهاز ده (الملفات بتفضل على الجهاز اللي اترفعت منه).'); return; }
+  window.open(URL.createObjectURL(blob), '_blank');
 }
 async function mhDelete(id){
   const v = mhV.find(x=>x.id===id); if(!v) return;
   if(!confirm(`حذف إذن الحجز ${v.resNo} (${v.items.length} صنف) من السجل؟`)) return;
   await mhLoad(); mhV = mhV.filter(x=>x.id!==id);
+  if(v.srf){ await mhSrfRemove(v.srf.path); }
   if(v.fileId){ try{ await eqFileDel(v.fileId); }catch(e){} }
   await mhSaveV(); mhRenderVouchers();
 }
@@ -13862,7 +13945,7 @@ function mhRenderReview(){
   document.getElementById('mhReviewCount').textContent = L.length || '';
   const people = [...new Set([...mhL.people.map(p=>p.name), ...mhV.map(v=>v.person)].filter(Boolean))];
   document.getElementById('mhReview').innerHTML = `<datalist id="mhPeopleDl">${people.map(n=>`<option value="${escapeHtml(n)}">`).join('')}</datalist>` + L.slice(0, 100).map(v=>`<div class="mh-rv" data-id="${v.id}">
-    <div class="mh-rv-h"><b class="mono">${escapeHtml(v.resNo||'—')}</b> <span class="hint" style="margin:0;">${escapeHtml(v.file)}</span>${v.fileId?` <button type="button" class="btn ghost viewer-ok mh-open" data-id="${v.id}">📄</button>`:''}</div>
+    <div class="mh-rv-h"><b class="mono">${escapeHtml(v.resNo||'—')}</b> <span class="hint" style="margin:0;">${escapeHtml(v.file)}</span>${(v.fileId || v.srf)?` <button type="button" class="btn ghost viewer-ok mh-open" data-id="${v.id}">📄</button>`:''}</div>
     <div class="mh-rv-why">${v.review.map(r=>`<span>⚠️ ${escapeHtml(r.t)}</span>`).join('')}</div>
     <div class="row mh-rv-f">
       <div class="field"><label>المشروع</label><select data-f="project"><option value="">— اختار —</option>${mhProjChoices(v.project).map(p=>`<option${p.name===v.project?' selected':''}>${escapeHtml(p.name)}</option>`).join('')}<option value="${MH_ALL}"${v.project===MH_ALL?' selected':''}>${MH_ALL_NAME}</option><option value="__new">+ مشروع جديد «${escapeHtml(v.projectRaw||'')}»</option></select></div>
@@ -14926,7 +15009,7 @@ async function hmRender(){
       <div class="hm-scs">${navAllowed('eq-orders') ? `<button type="button" class="hm-sc viewer-ok" data-go="eq-orders" data-new="eqOrdNewBtn">${ic('plus')}<span>أمر إسناد جديد</span></button>` : ''}${sc('eq-orders', 'أوامر الإسناد')}${sc('eq-invoices', 'المستخلصات')}${sc('eq-contractors', 'المقاولين')}</div></div>`);
     if(mhOk) cards.push(`<div class="hm-card mh">
       <div class="hm-ch">${ic('sys-mh')}<div><h3>صرف المهمات</h3><span>شهر <b class="mono">${mNow}</b></span></div></div>
-      <div class="hm-stats">${stat(mhMonth.length, 'إذن الشهر ده')}${stat(typeof mhQ==='function' ? mhQ(mhMonthLines.reduce((s,x)=>s+(+x.it.qty||0),0)) : 0, 'قطعة')}${stat(mhVal ? eqMoney(mhVal) : '—', 'إجمالي السعر'+(mhNoP?' *':''))}</div>
+      <div class="hm-stats hm-stats-mh">${stat(mhMonth.length, 'إذن الشهر ده')}${stat(typeof mhQ==='function' ? mhQ(mhMonthLines.reduce((s,x)=>s+(+x.it.qty||0),0)) : 0, 'قطعة')}${stat(mhVal ? eqMoney(mhVal) : '—', 'إجمالي السعر'+(mhNoP?' *':''), 'money')}</div>
       <div class="hm-scs">${sc('mh-vouchers', 'رفع أذونات', 'mh-vouchers')}${sc('mh-stats', 'الإحصائيات')}${sc('mh-reports', 'بحث وتقارير')}</div></div>`);
     const sevOrder = {bad:0, warn:1, info:2};
     A.sort((a,b)=>sevOrder[a.sev]-sevOrder[b.sev]);
@@ -15929,11 +16012,15 @@ async function mhRvOpen(id){
   const unb = w.querySelector('#mhRvUn'); if(unb) unb.onclick = async ()=>{ if(await mhUnpost(id)) after(); };
   const edb = w.querySelector('#mhRvEd'); if(edb) edb.onclick = ()=>{ mhRvClose(); mhEdOpen(id); };
   const doc = w.querySelector('#mhRvDoc');
-  if(!v.fileId){ doc.innerHTML = `<div class="empty">الإذن ده ${v.imp ? 'جاي من استيراد شيت «الحصر»' : 'متسجل بالإيد'} — مفيش صورة معاه.</div>`; return; }
-  let rec = null; try{ rec = await eqFileGet(v.fileId); }catch(e){}
+  if(!v.srf && !v.fileId){ doc.innerHTML = `<div class="empty">الإذن ده ${v.imp ? 'جاي من استيراد شيت «الحصر»' : 'متسجل بالإيد'} — مفيش صورة معاه.</div>`; return; }
+  let blob = null, bname = v.file || '';
+  try{
+    if(v.srf){ blob = await mhSrfReadBlob(v.srf.path); if(blob && v.srf.name) bname = v.srf.name; }
+    if(!blob && v.fileId){ const rec = await eqFileGet(v.fileId); if(rec){ blob = rec.blob || rec; bname = rec.name || bname; } }
+  }catch(e){}
   if(!document.body.contains(w)) return;
-  if(!rec){ doc.innerHTML = '<div class="empty">صورة الإذن مش موجودة على الجهاز ده.<br>الملفات بتفضل على الجهاز اللي اترفعت منه بس.</div>'; return; }
-  const blob = rec.blob || rec, type = (blob.type || rec.type || '').toLowerCase(), name = String(rec.name||v.file||'').toLowerCase();
+  if(!blob){ doc.innerHTML = '<div class="empty">صورة الإذن مش موجودة على الجهاز ده.<br>الملفات بتفضل على الجهاز اللي اترفعت منه بس.</div>'; return; }
+  const type = (blob.type || '').toLowerCase(), name = String(bname||'').toLowerCase();
   mhRvUrl = URL.createObjectURL(blob);
   if(type.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp)$/.test(name)) doc.innerHTML = `<img src="${mhRvUrl}" alt="صورة الإذن">`;
   else doc.innerHTML = `<iframe src="${mhRvUrl}#view=FitH&toolbar=1" title="ملف الإذن"></iframe>`;
@@ -21057,6 +21144,23 @@ function eq59RepAcc(rows){
     .dc-src{padding:16px 10px;}
     .dc-view-pages{max-height:55vh;}
   }
+  /* 📎 ورقة التسليم في صف المستخلص: أخضر = مرفقة، باهت = ارفع */
+  .dc-ideliv.has{color:#1a7f4b;}
+  .dc-ideliv:not(.has){opacity:.5;}
+  .dc-deliv-has{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px;}
+  /* النوع اتقرا غلط؟ تحويل سريع من غير scan */
+  .dc-kind-sw{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:-4px 0 12px;padding:8px 10px;background:#fbf7ec;border:1px solid #e7dcc2;border-radius:8px;}
+  .dc-kind-sw .dc-sm{padding:3px 10px;font-size:13px;}
+  /* عرض الـPDF مثبّت جنب البيانات (مراجعة الجواب/المستخلص) */
+  .dc-rev-grid.dc-rev-split{grid-template-columns:minmax(360px,46%) 1fr;}
+  .dc-rev-pic.dc-pin{position:sticky;top:10px;align-self:start;max-height:calc(100vh - 86px);display:flex;flex-direction:column;border:1px solid var(--line,#ddd);border-radius:8px;background:#f7f5ef;overflow:hidden;}
+  .dc-pin .dc-pin-bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 8px;border-bottom:1px solid var(--line,#ddd);background:#fff;}
+  .dc-pin .dc-pin-bar .btn{padding:3px 9px;}
+  .dc-pin .dc-pin-p{min-width:48px;text-align:center;}
+  .dc-pin .dc-pin-q{color:#5A6270;}
+  .dc-pin .dc-pin-scroll{overflow:auto;padding:8px;flex:1 1 auto;text-align:center;min-height:0;}
+  .dc-pin .dc-pin-scroll img{width:100%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.15);border-radius:4px;margin:0 auto 8px;display:block;}
+  .dc-pin #dcReadNote:not(:empty),.dc-pin #dcInvSide:not(:empty){padding:6px 8px;border-top:1px solid var(--line,#ddd);background:#fff;max-height:30vh;overflow:auto;}
 }
 /* أرشيف المستندات ← المستخلصات */
 @media screen{
@@ -21414,6 +21518,14 @@ if(typeof module!=='undefined') module.exports = {dcSerKey, dcRefFormat, dcNorm,
 const DC_INV_CATS = [
   {k:'drv', name:'سائقين', words:['سائقين', 'سواقين', 'السائقين', 'السواقين', 'سائق']},
   {k:'labor', name:'عمالة فنية', words:['عماله فنيه', 'العماله الفنيه', 'عماله', 'العماله', 'فنيين']},
+  // 1.6.11: «تشهيلات» its own type (the user: «عايز نوع كمان من ضمن المستخلصات يكون تشهيلات»); read before «عمالة فنية»,
+  // because these invoices are «توريد عمال تشهيلات» and the contractor's name often says «لإلحاق العمالة»
+  {k:'tash', name:'تشهيلات', first:true, words:['تشهيلات', 'التشهيلات', 'تشهيل', 'التشهيل']},
+  // 1.6.12: «مهندسين» and «مراقبين جودة» (the user: «في مستخلصات نوع مهندسين و نوع تاني مراقبين جودة»).
+  // «مهندس» is on nearly every invoice («السيد المهندس»، «المهندس المسئول»), so «مهندسين» is read only from the line
+  // that says what the work is («عن أعمال: توريد مهندسين…»), never from the rest of the pages
+  {k:'eng', name:'مهندسين', first:true, lineOnly:true, words:['مهندسين', 'المهندسين']},
+  {k:'qc', name:'مراقبين جودة', first:true, words:['مراقبين جوده', 'مراقبي جوده', 'مراقب جوده', 'مراقبين الجوده', 'مراقبي الجوده', 'مراقبه جوده', 'مراقبه الجوده']},
   {k:'eq', name:'معدات', words:['معدات', 'المعدات', 'ايجار معد', 'معده', 'ونش', 'لودر', 'حفار', 'مولد']},
   {k:'works', name:'أعمال', words:['اعمال', 'الاعمال']}
 ];
@@ -21544,8 +21656,10 @@ function dcParseInv(core, opts){
   if(DC_.length){ const n = {}; DC_.forEach(c=>{ n[c.d] = (n[c.d]||0) + c.w + (c.full ? 0.5 : 0); }); out.date = Object.keys(n).sort((a, b)=>n[b]-n[a])[0]; out.found.date = true; }
   // the type of work: «عن أعمال / إيجار عمالة فنية» first, then the words anywhere
   const al = LA.map(l=>dcNorm(l).match(/عن\s*(?:ال)?اعمال\s*\/?\s*(.{3,60})/)).find(Boolean);
-  const catOf = t=>{ t = ' '+t+' '; return DC_INV_CATS.find(c=>c.words.some(w=>t.includes(' '+dcNorm(w)))); };
-  const cat = (al && catOf(al[1])) || catOf(NC) || catOf(NA);
+  const catOf = (t, line)=>{ t = ' '+t+' '; const C = DC_INV_CATS.filter(c=>c.first).concat(DC_INV_CATS.filter(c=>!c.first)).filter(c=>line || !c.lineOnly); return C.find(c=>c.words.some(w=>t.includes(' '+dcNorm(w)))); };
+  // …and the lines «والخاصة بتوريد … / إيجار …» say it too
+  const wl = LA.map(l=>dcNorm(l).match(/(?:^|\s)(?:ب|و)?(?:توريد|ايجار)\s+(.{3,60})/)).filter(Boolean).map(m=>m[1]).find(t=>catOf(t, true));
+  const cat = (al && catOf(al[1], true)) || (wl && catOf(wl, true)) || catOf(NC) || catOf(NA);
   if(cat){ out.cat = cat.k; out.found.cat = true; }
   // what the pages say about the kind (the user: «محضر استلام أعمال نهائي» = only in the final one; «محضر استلام موقع» = only in جاري 1)
   out.hasFinalAcc = /استلام\s*(?:ال)?اعمال[^\n]{0,40}نهايي/.test(NA);
@@ -21557,9 +21671,11 @@ function dcParseInv(core, opts){
 }
 // the file's name: «مستخلص جاري رقم 2 - 2802-MRY-2026 (01-11-2026 إلى 30-11-2026).pdf»
 function dcInvTitle(x){ return `مستخلص ${x.kind||''}${x.no ? ' رقم '+x.no : ''}`.replace(/\s+/g, ' ').trim(); }
+// 1.6.16: the user's own form — «مستخلص ختامي رقم 1 عن اسناد 2733-2026 ساب 5300254081 للمقاول اوميجا للهندسة»
+// (a part that isn't known is left out)
 function dcInvFileName(x){
-  const dm = iso=>iso ? iso.split('-').reverse().join('-') : '';
-  const base = [dcInvTitle(x), x.order||'', x.from && x.to ? `(${dm(x.from)} إلى ${dm(x.to)})` : ''].filter(Boolean).join(' - ').replace(' - (', ' (');
+  const ord = x.order ? String(x.order).trim().replace(/\//g, '-') : '', ctr = String(x.contractor||'').replace(DC_BIDI, '').trim();
+  const base = [dcInvTitle(x), ord && 'عن اسناد '+ord, x.sap && 'ساب '+String(x.sap).trim(), ctr && 'للمقاول '+ctr].filter(Boolean).join(' ');
   return base.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 150) + '.pdf';
 }
 const dcSafeDir = s=>String(s||'').replace(DC_BIDI, '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/\s+/g, ' ').replace(/^[\s.]+|[\s.]+$/g, '').slice(0, 80) || 'بدون';
@@ -21735,9 +21851,26 @@ function dcHomography(q, w, h){
   }
   return b.map((x, i)=>x/A[i][i]).concat(1);
 }
+// the sheet's real width/height from its four corners in a photo (Zhang & He, "whiteboard scanning"): the camera's focal
+// length comes out of the perspective. Looked at straight (or when it can't be told) → its sides, as before.
+function scanAspect(q, W, H){
+  const c = [W/2, H/2], m = [q[0], q[1], q[3], q[2]].map(p=>[p[0]-c[0], p[1]-c[1], 1]);   // m1 TL, m2 TR, m3 BL, m4 BR
+  const cr = (a, b)=>[a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]], dt = (a, b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const [m1, m2, m3, m4] = m, c14 = cr(m1, m4), d2 = dt(cr(m2, m4), m3), d3 = dt(cr(m3, m4), m2);
+  if(!d2 || !d3) return null;
+  const k2 = dt(c14, m3)/d2, k3 = dt(c14, m2)/d3;
+  const n2 = m2.map((v, i)=>k2*v - m1[i]), n3 = m3.map((v, i)=>k3*v - m1[i]);
+  const D = Math.max(W, H), den = n2[2]*n3[2], f2 = Math.abs(den) > 1e-12 ? -(n2[0]*n3[0] + n2[1]*n3[1])/den : NaN;
+  const flat = Math.sqrt((n2[0]**2 + n2[1]**2)/(n3[0]**2 + n3[1]**2));
+  let r = f2 > (D*0.3)**2 && f2 < (D*8)**2 ? Math.sqrt(((n2[0]**2 + n2[1]**2)/f2 + n2[2]**2)/((n3[0]**2 + n3[1]**2)/f2 + n3[2]**2)) : flat;
+  const side = (a, b)=>Math.hypot(a[0]-b[0], a[1]-b[1]), naive = (side(q[0], q[1]) + side(q[3], q[2]))/(side(q[0], q[3]) + side(q[1], q[2]));
+  if(!isFinite(r) || r <= 0 || r/naive > 2 || naive/r > 2) r = naive;
+  return r;
+}
 function dcWarp(cv, q){
   const side = (a, b)=>Math.hypot(a[0]-b[0], a[1]-b[1]);
   let w = (side(q[0], q[1]) + side(q[3], q[2]))/2, h = (side(q[0], q[3]) + side(q[1], q[2]))/2;
+  { const ar = scanAspect(q, cv.width, cv.height), L = Math.max(w, h); if(ar){ if(ar>=1){ w = L; h = L/ar; } else { h = L; w = L*ar; } } }   // 1.6.16: the sheet's real shape
   const s = Math.min(1.6, 2480/Math.max(w, h)); w = Math.max(50, Math.round(w*s)); h = Math.max(50, Math.round(h*s));
   const S = cv.getContext('2d', {willReadFrequently:true}).getImageData(0, 0, cv.width, cv.height), sd = S.data, SW = cv.width, SH = cv.height;
   const o = document.createElement('canvas'); o.width = w; o.height = h;
@@ -21982,7 +22115,7 @@ function dcRenderPages(){
     dcRenderPages(); dcRenderEditor(); dcRenderReview(); dcStartRead();
   }));
 }
-function dcResetOcrFrom(i){ dcNew.ocr = dcNew.ocr.slice(0, i); dcNew.allRead = false; }
+function dcResetOcrFrom(i){ dcNew.ocr = dcNew.ocr.slice(0, i); dcNew.allRead = false; dcNew._pin = null; }
 
 /* the corners of the paper */
 function dcEdCanvas(p){ let cv = p.src; for(let i=0;i<(p.rot||0);i++) cv = dcRotate(cv); return cv; }
@@ -22126,6 +22259,7 @@ function dcRenderReview(){
   const sugg = dcReplySuggest({dir:f.dir, date:f.date, topics:dcSplitTopics(f.topics), text:(J.ocr[0]||'')});
   box.innerHTML = `<div class="card dc-rev">
     <h2>راجع بيانات الجواب قبل الحفظ</h2>
+    <div id="dcKindSwitch"></div>
     ${J.readErr ? `<p class="status-line err">⚠️ مقدرتش أقرا الجواب: ${escapeHtml(J.readErr)} — اكتب البيانات بإيدك.</p>` : ''}
     <div class="dc-rev-grid">
       <div class="dc-rev-pic">${J.thumbBig ? `<img src="${J.thumbBig}" alt="" id="dcRevImg" title="كبّر">` : ''}<div class="hint" id="dcReadNote"></div></div>
@@ -22163,10 +22297,109 @@ function dcRenderReview(){
   need.onchange = ()=>{ f.needReply = need.checked; J.touched.needReply = true; document.getElementById('dcDueWrap').style.display = need.checked ? '' : 'none'; if(need.checked && !f.replyDue){ f.replyDue = document.getElementById('dcF_due').value; } };
   const rt = document.getElementById('dcF_replyTo'); rt.onchange = ()=>{ f.replyTo = rt.value; J.touched.replyTo = true; };
   const su = document.getElementById('dcSuggUse'); if(su) su.onclick = ()=>{ f.replyTo = sugg[0].id; J.touched.replyTo = true; dcRenderReview(); };
-  const im = document.getElementById('dcRevImg'); if(im) im.onclick = ()=>dcZoom(J.pdf ? null : J.pages[0] && J.pages[0].out, im.src);
+  dcKindSwitchSetup(box); dcRevPic(box);
   document.getElementById('dcSave').onclick = dcSaveNew;
   document.getElementById('dcCancel').onclick = ()=>{ if(confirm('تلغي الجواب ده؟ (مش هيتحفظ)')){ dcNewReset('letter'); dcRenderAdd(); } };
   dcRevLive();
+}
+/* ===== النوع اتقرا غلط؟ حوّل نفس الملف لنوع تاني من غير scan ولا مسح ===== */
+function dcKindSwitchHtml(cur){
+  const all = [['inv','🧾 مستخلص'],['letter','✉️ جواب'],['punch','⏱ تايم شيت الموارد']];
+  const opts = all.filter(o=>o[0]!==cur);
+  return `<div class="dc-kind-sw"><span class="hint">النوع: <b>${cur==='inv'?'مستخلص':'جواب'}</b> — مش ده؟ حوّله لـ</span>${opts.map(o=>`<button type="button" class="btn ghost dc-sm" data-kind="${o[0]}">${o[1]}</button>`).join('')}</div>`;
+}
+function dcKindSwitchSetup(box){
+  const slot = box.querySelector('#dcKindSwitch'); if(!slot) return;
+  const J = dcNew, cur = J.mode==='inv' ? 'inv' : 'letter';
+  slot.innerHTML = dcKindSwitchHtml(cur);
+  slot.querySelectorAll('[data-kind]').forEach(b=>b.onclick = ()=>dcSwitchKind(b.dataset.kind));
+}
+async function dcSwitchKind(newMode){
+  const J = dcNew;
+  const nm = newMode==='inv' ? 'مستخلص' : newMode==='punch' ? 'تايم شيت الموارد' : 'جواب';
+  if(!confirm(`تحوّل الملف ده لـ«${nm}»؟ نفس الملف هيتفتح في مراجعة ${nm} (من غير scan تاني).`)) return;
+  // came from «الوارد»: استخدم إعادة التوجيه الموجودة والمختبرة
+  if(J.inbox){
+    if(newMode==='punch') return dcInboxToPunch(J.inbox);
+    return dcInboxReview(J.inbox, newMode==='inv' ? 'inv' : 'letter');
+  }
+  // ملف مرفوع يدوي: أعِد فتح نفس الـblob في النوع الجديد
+  const blob = J.pdf ? J.pdf.blob : null;
+  const name = (J.pdf && J.pdf.name) || (newMode==='inv' ? 'مستخلص.pdf' : 'جواب.pdf');
+  if(!blob){ alert('تحويل النوع بيشتغل على ملفات «الوارد» وملفات PDF. لو صورة مرفوعة يدوي، ابدأها من نوعها الصح.'); return; }
+  if(newMode==='punch'){
+    if(typeof punHandleFile!=='function'){ alert('صفحة «بصمة الموارد البشرية» مش متاحة للحساب ده.'); return; }
+    switchTab('hr'); await new Promise(r=>setTimeout(r, 400));
+    const card = document.getElementById('punCard'); if(card) card.scrollIntoView({behavior:'smooth', block:'start'});
+    try{ await punHandleFile(new File([blob], name, {type:'application/pdf'})); }catch(e){}
+    return;
+  }
+  dcNewReset(newMode);
+  if(newMode==='inv'){ DC_INV.tab = 'add'; switchTab('dc-inv'); } else switchTab('dc-add');
+  await new Promise(r=>setTimeout(r, 350));
+  if(!document.getElementById('dcAddCard')){ if(newMode==='inv') await dcRenderInv(); else dcRenderAdd(); }
+  await dcAddFiles([new File([blob], name, {type:'application/pdf'})], false);
+}
+/* ===== عرض الـPDF مثبّت جنب البيانات (مراجعة الجواب/المستخلص) — مايقفلش لما تدوس على خانة ===== */
+function dcRevPic(box){
+  const J = dcNew, pic = box.querySelector('.dc-rev-pic'); if(!pic) return;
+  const thumb = pic.querySelector('#dcRevImg');
+  const hasFile = (J.pdf && J.pdf.blob) || (J.pages && J.pages.length);
+  const wide = window.innerWidth >= 900 && hasFile;
+  if(!wide){
+    // موبايل/شاشة ضيقة: الصورة الصغيرة + «كبّر» بتفتح نافذة (زي الأول)
+    if(thumb) thumb.onclick = ()=>dcZoom(J.pdf ? null : (J.pages[0] && J.pages[0].out), thumb.src);
+    return;
+  }
+  const grid = box.querySelector('.dc-rev-grid'); if(grid) grid.classList.add('dc-rev-split');
+  pic.classList.add('dc-pin');
+  if(thumb) thumb.remove();
+  // 1.6.9: the review is drawn again while you work (each page the reading finishes, a few fields…) — the viewer
+  // stays the same one: its pages, its zoom and the place you scrolled to, instead of a new one back on page 1
+  const P0 = J._pin;
+  if(P0 && P0.el && P0.srcs && P0.srcs.length){
+    pic.insertBefore(P0.el, pic.firstChild);
+    const sc0 = P0.el.querySelector('.dc-pin-scroll');
+    const back = ()=>{ if(sc0){ sc0.scrollTop = P0.st||0; sc0.scrollLeft = P0.sl||0; } };
+    back(); requestAnimationFrame(back);
+    return;
+  }
+  // هيكل العارض (أول عنصر) — بنسيب #dcReadNote و #dcInvSide زي ما هم تحته
+  const vw = document.createElement('div'); vw.className = 'dc-pin-vw'; vw.style.cssText = 'display:flex;flex-direction:column;min-height:0;flex:1 1 auto;';
+  vw.innerHTML = `<div class="dc-pin-bar"><button type="button" class="btn ghost" data-z="-" title="صغّر">🔍−</button><b class="dc-pin-p mono">100%</b><button type="button" class="btn ghost" data-z="+" title="كبّر">🔍+</button><button type="button" class="btn ghost" data-z="w" title="على قد العمود">↔</button><span class="hint">تقدر تقرا منه وتكتب في الخانات في نفس الوقت</span><span class="hint dc-pin-q"></span></div><div class="dc-pin-scroll"></div>`;
+  pic.insertBefore(vw, pic.firstChild);
+  const scroll = vw.querySelector('.dc-pin-scroll'), pct = vw.querySelector('.dc-pin-p'), q = vw.querySelector('.dc-pin-q');
+  J._pin = J._pin || {srcs:null, map:null, hi:false, z:1, loading:false};
+  const P = J._pin;
+  P.el = vw;
+  scroll.addEventListener('scroll', ()=>{ if(!scroll.isConnected) return; P.st = scroll.scrollTop; P.sl = scroll.scrollLeft; }, {passive:true});
+  let z = P.z || 1;
+  const sizeOf = sc=>{ const w = Math.round(Math.max(220, sc.clientWidth - 18)*z)+'px'; [...sc.querySelectorAll('img')].forEach(im=>im.style.width = w); pct.textContent = Math.round(z*100)+'%'; };
+  const paint = ()=>{ scroll.innerHTML = ''; (P.srcs||[]).forEach((s, i)=>{ const im = document.createElement('img'); im.src = s; im.alt = 'صفحة '+(i+1); scroll.appendChild(im); }); sizeOf(scroll); };
+  const sharpen = async ()=>{
+    if(P.hi || !P.map || !P.map.some(Boolean)) return; P.hi = true;
+    for(let i=0;i<P.map.length;i++){ if(!document.body.contains(scroll)){ P.hi = false; return; } const m = P.map[i]; if(!m) continue;
+      q.textContent = `⏳ جودة أعلى… ${i+1}/${P.map.length}`;
+      try{ const u = await dczPage(m.blob, m.page, 210); P.srcs[i] = u; const im = scroll.querySelectorAll('img')[i]; if(im) im.src = u; }catch(e){} }
+    q.textContent = '';
+  };
+  const apply = nz=>{ z = Math.max(0.5, Math.min(4, Math.round(nz*100)/100)); P.z = z; sizeOf(scroll); if(z > 1.15) sharpen(); };
+  vw.querySelectorAll('[data-z]').forEach(b=>b.onclick = ()=>{ const k = b.dataset.z; apply(k==='w' ? 1 : k==='+' ? z*1.2 : z/1.2); });
+  scroll.addEventListener('wheel', e=>{ if(!e.ctrlKey) return; e.preventDefault(); apply(e.deltaY < 0 ? z*1.1 : z/1.1); }, {passive:false});
+  if(P.srcs){ paint(); return; }                                 // متخزّن قبل كده — فورًا من غير ما يترسم تاني
+  if(P.loading){ scroll.innerHTML = '<div class="hint" style="padding:16px">⏳ بحمّل صفحات الملف للعرض…</div>'; return; }
+  P.loading = true; scroll.innerHTML = '<div class="hint" style="padding:16px">⏳ بحمّل صفحات الملف للعرض…</div>';
+  (async ()=>{
+    const srcs = [], map = [];
+    try{
+      if(J.pdf && J.pdf.blob){ const blob = J.pdf.blob; await dcPdfPages(blob, async (cv, i)=>{ srcs.push(cv.toDataURL('image/jpeg', .82)); map.push({blob, page:i}); return true; }, 150, 40); }
+      else if(J.pages && J.pages.length){ J.pages.forEach(p=>{ if(!p || !p.out) return; let u = ''; try{ u = p.out.toDataURL ? p.out.toDataURL('image/jpeg', .85) : p.out; }catch(e){} if(u){ srcs.push(u); map.push(null); } }); }
+    }catch(e){}
+    P.srcs = srcs; P.map = map; P.loading = false;
+    // ارسم على الشاشة الحالية (ممكن تكون اتعادت رسمتها وإحنا بنحمّل)
+    const sc = document.querySelector('#dcRevBox .dc-pin-scroll'), pc = document.querySelector('#dcRevBox .dc-pin-p');
+    if(sc){ sc.innerHTML = ''; srcs.forEach((s, i)=>{ const im = document.createElement('img'); im.src = s; im.alt = 'صفحة '+(i+1); sc.appendChild(im); }); const w = Math.round(Math.max(220, sc.clientWidth - 18)*(P.z||1))+'px'; [...sc.querySelectorAll('img')].forEach(im=>im.style.width = w); if(pc) pc.textContent = Math.round((P.z||1)*100)+'%'; }
+  })();
 }
 const dcSplitTopics = s=>String(s||'').split(/[،,;\n]+/).map(x=>x.trim().toUpperCase().replace(/\s+/g, '')).filter(Boolean);
 function dcRevLive(){
@@ -22836,14 +23069,58 @@ async function dcDirWrite(path, blob){
 }
 async function dcDirRead(path){ const d = await dcDirOf(path.slice(0, -1), false); return (await d.getFileHandle(path[path.length-1])).getFile(); }
 async function dcDirRemove(path){ const d = await dcDirOf(path.slice(0, -1), false); await d.removeEntry(path[path.length-1]); }
+// 1.6.16: the invoices saved before with the old name («مستخلص ختامي رقم 1 - 2733/2026 (… إلى …)») → the new one,
+// each file in its own folder, its «ورقة التسليم» with it. A button (it renames real files in the office's folder).
+const dcInvSameName = (have, want)=>String(have||'').replace(/ \(\d+\)(\.pdf)$/i, '$1')===want;
+function dcInvOldNamed(){ return (dcInvs||[]).filter(x=>x && x.file && (x.file.loc==='dir' || x.file.loc==='idb') && !dcInvSameName(x.file.name, dcInvFileName(x))); }
+async function dcInvRenameAll(){
+  if(!dcCanEdit()) return;
+  await dcInvLoad();
+  const L = dcInvOldNamed(), st = (t, k)=>eqStatus('dcIRenSt', t, k);
+  if(!L.length){ st('✓ كل ملفات المستخلصات بالاسم الجديد خلاص.', 'ok'); return; }
+  const ex = L[0];
+  if(!confirm(`هغيّر اسم ${L.length} ملف مستخلص للاسم الجديد (كل ملف في نفس فولدره، وورقة التسليم معاه).\n\nمثال:\n${ex.file.name}\n← ${dcInvFileName(ex)}\n\nتكمل؟`)) return;
+  const btn = document.getElementById('dcIRen'); if(btn) btn.disabled = true;
+  let ok = 0, bad = 0, perm = null;
+  const stem = nm=>nm.replace(/\.pdf$/i, '');
+  for(const x of L){
+    try{
+      const nm = dcInvFileName(x);
+      if(x.file.loc==='dir'){
+        if(perm===null) perm = await dcDirPerm(true);
+        if(perm!=='granted') throw new Error('perm');
+        const blob = await dcDirRead(x.file.path);
+        const np = await dcDirWrite([...x.file.path.slice(0, -1), nm], blob);   // the new name first …
+        await dcDirRemove(x.file.path).catch(()=>{});                              // … then the old one goes
+        x.file.path = np; x.file.name = np[np.length-1];
+        if(x.deliv && x.deliv.loc==='dir' && Array.isArray(x.deliv.path)){
+          const db = await dcDirRead(x.deliv.path).catch(()=>null);
+          if(db){ const dp = await dcDirWrite([...np.slice(0, -1), stem(nm)+' - تسليم.pdf'], db); await dcDirRemove(x.deliv.path).catch(()=>{}); x.deliv.path = dp; x.deliv.name = dp[dp.length-1]; }
+        }
+      } else {
+        x.file.name = nm;
+        if(x.deliv && x.deliv.loc==='idb') x.deliv.name = stem(nm)+' - تسليم.pdf';
+      }
+      ok++;
+      if(ok % 10===0) await dcInvSave();                                          // a cut in the middle: what moved is written down
+    }catch(e){ bad++; }
+    st(`⏳ بسمّي الملفات… ${ok+bad} من ${L.length}`);
+  }
+  const saved = await dcInvSave();
+  const msg = saved===false ? '⚠️ الأسامي اتغيرت بس الحفظ مانجحش — دوس الزرار تاني.' : `✓ اتغيّر اسم ${ok} ملف${bad ? ` — ${bad} ماتغيرش (الملف مش موجود أو مفيش إذن للفولدر)` : ''}.`;
+  await dcRenderInvList();
+  st(msg, saved===false || bad ? 'err' : 'ok');
+}
 const dcInvPath = x=>[dcSafeDir(x.contractor||'بدون مقاول'), dcSafeDir(x.order ? x.order.replace(/\//g, '-') : 'بدون أمر إسناد'), dcInvFileName(x)];
 // the file of an invoice, wherever it is (null: not on this device / no permission)
-async function dcInvBlob(x){
-  const f = x.file || {};
+async function dcFileRefBlob(f){
+  f = f || {};
   if(f.loc==='dir'){ if(await dcDirPerm(false)!=='granted') return null; try{ return await dcDirRead(f.path); }catch(e){ return null; } }
   if(f.loc==='idb'){ const r = await dcFileGet(f.id); return r ? r.blob : null; }
   return null;
 }
+async function dcInvBlob(x){ return dcFileRefBlob(x && x.file); }
+const dcDelivBlob = x => dcFileRefBlob(x && x.deliv);   // ورقة التسليم المرفقة
 async function dcFolderLine(){
   if(!dcFsOk()) return {html:'📱 على الجهاز ده (موبايل / متصفح من غير فولدرات) الملف بيتحفظ جوه البرنامج على الجهاز، ونسخة منه بتنزل في «التنزيلات».', ok:true};
   const h = await dcDirGet();
@@ -22854,7 +23131,33 @@ async function dcFolderLine(){
 }
 
 /* ---------- the page «المستخلصات»: a new one / all of them ---------- */
-const DC_INV = {tab:'', q:'', ctr:'', cat:'', kind:'', order:'', from:'', to:'', limit:200};
+const DC_INV = {tab:'', q:'', ctr:'', cat:'', kind:'', order:'', from:'', to:'', limit:200, sort:null, cf:{}};
+/* 1.6.9: «تاريخ التسليم» — the day the invoice was handed in. Saved ones from before: the day each was entered in the program */
+function dcIsoDay(t){ const d = new Date(t); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function dcInvDeliv(x){ return !x ? '' : ('delivDate' in x ? (x.delivDate||'') : (x.addedAt ? dcIsoDay(x.addedAt) : '')); }
+/* 1.6.9: the list's columns — a click on a heading sorts, ▾ filters like Excel */
+const DC_ICOLS = [
+  {k:'ctr',    t:'المقاول / المستخلص', type:'txt',  v:x=>x.contractor||''},
+  {k:'order',  t:'أمر الإسناد',         type:'txt',  v:x=>x.order||''},
+  {k:'from',   t:'الفترة',              type:'date', v:x=>x.from||''},
+  {k:'amount', t:'القيمة',              type:'num',  v:x=>x.amount!=null && x.amount!=='' ? +x.amount : null},
+  {k:'sap',    t:'الساب / الفاتورة',    type:'txt',  v:x=>x.sap||''},
+  {k:'date',   t:'التاريخ',             type:'date', v:x=>x.date||''},
+  {k:'deliv',  t:'تاريخ التسليم',       type:'date', v:x=>dcInvDeliv(x)}
+];
+const dcIColOf = k=>DC_ICOLS.find(c=>c.k===k);
+const dcIEmpty = v=>v==null || v==='';
+// what a cell is filtered by (dates: by month, like Excel's date groups)
+function dcIFKey(c, x){ const v = c.v(x); if(dcIEmpty(v)) return '∅'; if(c.type==='date') return String(v).slice(0, 7); if(c.type==='num') return String(Math.round(v*100)/100); return String(v).trim(); }
+function dcIFLabel(c, key){ if(key==='∅') return '(فاضي)'; if(c.type==='date'){ const [y, m] = key.split('-'); return `${m}/${y}`; } if(c.type==='num') return eqMoney(+key); return key; }
+function dcIColPass(x, skip){ const CF = DC_INV.cf||{}; return Object.keys(CF).every(k=>k===skip || !Array.isArray(CF[k]) || CF[k].includes(dcIFKey(dcIColOf(k), x))); }
+function dcICmp(a, b){
+  const S = DC_INV.sort, c = S && dcIColOf(S.k); if(!c) return 0;
+  const va = c.v(a), vb = c.v(b);
+  if(dcIEmpty(va)!==dcIEmpty(vb)) return dcIEmpty(va) ? 1 : -1;      // the empty ones always at the end
+  if(dcIEmpty(va)) return 0;
+  return (c.type==='num' ? va-vb : String(va).localeCompare(String(vb), 'ar', {numeric:true, sensitivity:'base'})) * S.dir;
+}
 async function dcRenderInv(){
   const root = document.getElementById('dcInvRoot'); if(!root) return;
   await dcInvLoad();
@@ -22933,6 +23236,10 @@ function dcInvFormHtml(f, tag, opts){
       <div class="field"><label>تاريخ المستند ${tag('date')}</label><input type="date" data-f="date" value="${escapeHtml(f.date||'')}"><span class="dc-say" data-say="date"></span></div>
     </div>
     <div class="row dc-row2">
+      <div class="field"><label>تاريخ التسليم <span class="hint">(اتسلّم امتى)</span></label><input type="date" data-f="delivDate" value="${escapeHtml(f.delivDate||'')}"><span class="dc-say" data-say="delivDate"></span></div>
+      <div class="field"></div>
+    </div>
+    <div class="row dc-row2">
       <div class="field"><label>الفترة من ${tag('from')}</label><input type="date" data-f="from" value="${escapeHtml(f.from||'')}"><span class="dc-say" data-say="from"></span></div>
       <div class="field"><label>إلى</label><input type="date" data-f="to" value="${escapeHtml(f.to||'')}"><span class="dc-say" data-say="to"></span></div>
     </div>
@@ -22951,7 +23258,7 @@ function dcInvWarnings(f, selfId, EQ, P){
   const W = [], key = f.order ? dcOrderKey(f.order) : '', amt = dcMoneyNum(f.amount);
   if(!(f.contractor||'').trim()) W.push({k:'bad', t:'اسم المقاول ناقص.'});
   if(!f.kind) W.push({k:'bad', t:'اختار جاري ولا ختامي.'});
-  if(!f.cat) W.push({k:'bad', t:'اختار النوع (معدات / عمالة فنية / سائقين / أعمال).'});
+  if(!f.cat) W.push({k:'bad', t:'اختار النوع (معدات / عمالة فنية / تشهيلات / مهندسين / مراقبين جودة / سائقين / أعمال).'});
   if(!f.date) W.push({k:'bad', t:'تاريخ المستند ناقص.'});
   if(!f.no) W.push({k:'warn', t:'رقم المستخلص ناقص.'});
   if(!key) W.push({k:'warn', t:'أمر الإسناد ناقص — المستخلص مش هيدخل في موقف أي أمر.'});
@@ -22993,15 +23300,18 @@ function dcInvEqNote(f, EQ){
 }
 function dcRenderInvReview(box){
   const J = dcNew, P = J.parsed, f = J.form;
+  if(f.delivDate===undefined) f.delivDate = dcToday();   // 1.6.9: delivered the day it is entered (changeable)
   const ae = document.activeElement, keepF = ae && box.contains(ae) && ae.dataset ? ae.dataset.f : '', keepS = keepF ? [ae.selectionStart, ae.selectionEnd] : null;
   const prevSame = ()=>{ const key = f.order ? dcOrderKey(f.order) : ''; return key ? dcInvs.filter(x=>x.orderKey===key).sort(dcInvSort) : []; };
   box.innerHTML = `<div class="card dc-rev">
     <h2>راجع بيانات المستخلص قبل الحفظ</h2>
+    <div id="dcKindSwitch"></div>
     ${J.readErr ? `<p class="status-line err">⚠️ مقدرتش أقرا المستخلص: ${escapeHtml(J.readErr)} — اكتب البيانات بإيدك.</p>` : ''}
     ${P && P.contractorRead ? `<p class="hint">اتقرا اسم المقاول «${escapeHtml(P.contractorRead)}» وصححته على اللي متسجل قبل كده.</p>` : ''}
     <div class="dc-rev-grid">
       <div class="dc-rev-pic">${J.thumbBig ? `<img src="${J.thumbBig}" alt="" id="dcRevImg" title="كبّر">` : ''}<div class="hint" id="dcReadNote"></div><div id="dcInvSide"></div></div>
       <div class="dc-rev-f" id="dcInvForm">${dcInvFormHtml(f, k=>dcInvTag(J, k), {known:dcKnownContractors(J.eq), amounts:P && P.amounts})}
+        <div class="field dc-deliv"><label>📎 ورقة التسليم <span class="hint">— اختياري، بتترفق وتتحفظ مع المستخلص (من غير قراءة)</span></label><div id="dcDelivSlot"></div></div>
         <div id="dcWarn"></div>
         <div class="dc-rev-acts"><button type="button" class="btn" id="dcSave">💾 احفظ المستخلص</button><button type="button" class="btn ghost" id="dcCancel">✖ إلغاء</button><span class="hint" id="dcNamePrev"></span></div>
         <div class="status-line" id="dcSaveSt"></div>
@@ -23019,9 +23329,27 @@ function dcRenderInvReview(box){
   dcInvFormBind(form, f, J.touched, live);
   live();
   if(keepF){ const el = form.querySelector(`[data-f="${keepF}"]`); if(el){ el.focus(); try{ if(keepS[0]!=null) el.setSelectionRange(keepS[0], keepS[1]); }catch(e){} } }
-  const im = document.getElementById('dcRevImg'); if(im) im.onclick = ()=>dcZoom(J.pdf ? null : J.pages[0] && J.pages[0].out, im.src);
+  dcKindSwitchSetup(box); dcRevPic(box); dcDelivRender();
   document.getElementById('dcSave').onclick = dcSaveInv;
   document.getElementById('dcCancel').onclick = ()=>{ if(confirm('تلغي المستخلص ده؟ (مش هيتحفظ)')){ dcNewReset('inv'); dcRenderInvAdd(); } };
+}
+// ورقة التسليم المرفقة مع المستخلص (ترفع وتتحفظ بس — من غير OCR)
+function dcDelivRender(){
+  const slot = document.getElementById('dcDelivSlot'); if(!slot) return;
+  const d = dcNew.deliv;
+  if(d && d.blob){
+    slot.innerHTML = `<div class="dc-deliv-has">📄 <bdi>${escapeHtml(d.name||'ورقة التسليم.pdf')}</bdi> <button type="button" class="btn ghost dc-sm" id="dcDelivView">👁 افتح</button><button type="button" class="btn ghost dc-sm danger-text" id="dcDelivDel">✖ شيل</button></div>`;
+    slot.querySelector('#dcDelivView').onclick = ()=>{ try{ window.open(URL.createObjectURL(d.blob), '_blank'); }catch(e){} };
+    slot.querySelector('#dcDelivDel').onclick = ()=>{ dcNew.deliv = null; dcDelivRender(); };
+  } else {
+    slot.innerHTML = `<label class="btn ghost dc-sm" style="cursor:pointer;">📎 ارفع ورقة التسليم<input type="file" id="dcDelivUp" accept="application/pdf,image/*" style="display:none;"></label>`;
+    const up = slot.querySelector('#dcDelivUp');
+    up.onchange = async ()=>{ const f = up.files[0]; up.value=''; if(!f) return;
+      let blob = f, name = f.name;
+      if(!/\.pdf$/i.test(name) && /^image\//.test(f.type||'')){ try{ const u = URL.createObjectURL(f); const im = await new Promise((res, rej)=>{ const g = new Image(); g.onload = ()=>res(g); g.onerror = rej; g.src = u; }); const cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight; cv.getContext('2d').drawImage(im, 0, 0); URL.revokeObjectURL(u); const b = await dcCanvasBlob(cv, 'image/jpeg', .85); blob = dcJpegPdf([{bytes:new Uint8Array(await b.arrayBuffer()), w:cv.width, h:cv.height}]); name = name.replace(/\.[^.]+$/, '') + '.pdf'; }catch(e){} }
+      dcNew.deliv = {blob, name: /\.pdf$/i.test(name) ? name : name + '.pdf'}; dcDelivRender();
+    };
+  }
 }
 // what the pages said — only once enough of them were read (an invoice's first pages hold the records)
 function dcInvPagesInfo(J){ const n = J.pdf ? J.pdfN : J.pages.length, P = J.parsed; if(!P || P._manual) return null; return Object.assign({}, P, {read:(J.readMore||0) >= Math.min(n, 6)}); }
@@ -23056,12 +23384,20 @@ async function dcSaveInv(){
     if(dupF && !confirm(`الملف ده نفسه متسجل قبل كده: ${dcInvLabel(dupF)} — ${dupF.contractor||''}.\nتسجله تاني؟`)){ btn.disabled = false; eqStatus(st, ''); return; }
     const id = 'inv_'+uid(), amt = dcMoneyNum(f.amount);
     const x = {id, contractor:(f.contractor||'').trim(), kind:f.kind, no:f.no ? String(+f.no) : '', order:(f.order||'').trim(), orderKey:f.order ? dcOrderKey(f.order) : '', sap:(f.sap||'').trim(), vendor:(f.vendor||'').trim(), invoice:(f.invoice||'').trim(),
-      amount:amt, date:f.date, cat:f.cat, from:f.from||'', to:f.to||'', notes:(f.notes||'').trim(), pages:n,
+      amount:amt, date:f.date, delivDate:f.delivDate||'', cat:f.cat, from:f.from||'', to:f.to||'', notes:(f.notes||'').trim(), pages:n,
       text:String((J.ocr[0]||'')+'\n'+(J.ocr[1]||'')).slice(0, 3000), hasFinalAcc:(()=>{ const I = dcInvPagesInfo(J); return I && (I.read || I.hasFinalAcc) ? !!I.hasFinalAcc : undefined; })(), hasSiteRec:(()=>{ const I = dcInvPagesInfo(J); return I && (I.read || I.hasSiteRec) ? !!I.hasSiteRec : undefined; })(), read:DC_INV_FIELDS.filter(k=>!J.touched[k] && J.parsed && J.parsed.found && J.parsed.found[k==='from'||k==='to'?'period':k]),
       addedBy:currentUser ? (currentUser.name||currentUser.username||'') : '', addedAt:Date.now()};
     let path = dcInvPath(x);
     if(toDir){ path = await dcDirWrite(path, blob); x.file = {loc:'dir', path, name:path[path.length-1], size:blob.size, hash, folder:(await dcDirGet()).name}; }
     else { const fid = 'dcf_'+uid(); await dcFilePut({id:fid, blob, name:path[path.length-1], type:'application/pdf', size:blob.size, at:Date.now()}); x.file = {loc:'idb', id:fid, name:path[path.length-1], size:blob.size, hash}; eqDownloadBlob(blob, path[path.length-1]); }
+    // ورقة التسليم المرفقة: بتتحفظ مع المستخلص بنفس الطريقة (في نفس الفولدر باسمه + «- تسليم»)
+    if(dcNew.deliv && dcNew.deliv.blob){
+      try{
+        const dblob = dcNew.deliv.blob, dstem = (x.file.name || path[path.length-1]).replace(/\.pdf$/i, '') + ' - تسليم.pdf';
+        if(toDir){ const dpath = await dcDirWrite([...path.slice(0, -1), dstem], dblob); x.deliv = {loc:'dir', path:dpath, name:dpath[dpath.length-1], size:dblob.size}; }
+        else { const did = 'dcf_'+uid(); await dcFilePut({id:did, blob:dblob, name:dstem, type:'application/pdf', size:dblob.size, at:Date.now()}); x.deliv = {loc:'idb', id:did, name:dstem, size:dblob.size}; eqDownloadBlob(dblob, dstem); }
+      }catch(e){ console.warn('deliv save', e); }
+    }
     dcInvs.push(x);
     if(await dcInvSave()===false){ dcInvs = dcInvs.filter(y=>y.id!==id); btn.disabled = false; eqStatus(st, 'متحفظش.', 'err'); return; }
     // the small picture of the cover (it goes online with the data)
@@ -23083,12 +23419,12 @@ function dcThumbSmallUrl(u){ return new Promise(res=>{ const im = new Image(); i
 
 /* ---------- all the invoices: search ---------- */
 function dcInvHay(x){ return [x.contractor, dcInvLabel(x), x.kind+' '+x.no, x.order, x.sap, x.vendor, x.invoice, dcInvCatName(x.cat), x.notes, x.amount!=null ? eqMoney(x.amount)+' '+x.amount : '', x.text, dcTextCache && dcTextCache.get(x.id)].join('\n'); }
-function dcInvFiltered(){
+function dcInvFiltered(opts){
   const F = DC_INV;
   // «جاري 3» / «ختامي رقم 1» = that very invoice number (not every page with a 3 on it)
   const qn = dcNorm(F.q||'').match(/^(?:مستخلص\s*)?(جاري|ختامي|نهايي)\s*(?:رقم\s*)?(\d{1,3})$/);
   return dcInvs.filter(x=>{
-    if(qn) return x.kind===(qn[1]==='جاري' ? 'جاري' : 'ختامي') && String(x.no)===String(+qn[2]) && (!F.ctr || x.contractor===F.ctr) && (!F.order || x.orderKey===F.order);
+    if(qn) return x.kind===(qn[1]==='جاري' ? 'جاري' : 'ختامي') && String(x.no)===String(+qn[2]) && (!F.ctr || x.contractor===F.ctr) && (!F.order || x.orderKey===F.order) && dcIColPass(x, opts && opts.skipCol);
     if(F.ctr && x.contractor!==F.ctr) return false;
     if(F.cat && x.cat!==F.cat) return false;
     if(F.kind && x.kind!==F.kind) return false;
@@ -23097,8 +23433,8 @@ function dcInvFiltered(){
     if(F.from && (x.to||x.date||'') < F.from) return false;
     if(F.to && (x.from||x.date||'') > F.to) return false;
     if(F.q && !dcMatch(dcInvHay(x), F.q)) return false;
-    return true;
-  }).sort((a, b)=>(b.from||b.date||'').localeCompare(a.from||a.date||'') || (b.addedAt||0)-(a.addedAt||0));
+    return opts && opts.skipCol===true ? true : dcIColPass(x, opts && opts.skipCol);
+  }).sort((a, b)=>dcICmp(a, b) || (b.from||b.date||'').localeCompare(a.from||a.date||'') || (b.addedAt||0)-(a.addedAt||0));
 }
 async function dcRenderInvList(){
   const root = document.getElementById('dcInvListRoot'); if(!root) return;
@@ -23118,14 +23454,17 @@ async function dcRenderInvList(){
       <button type="button" class="btn ghost viewer-ok" id="dcIClr">✖ امسح الفلتر</button>
       <button type="button" class="btn ghost viewer-ok" id="dcIXl">⬇ إكسل</button>
       <button type="button" class="btn ghost viewer-ok" id="dcIPr">🖨 طباعة النتائج</button>
+      ${(()=>{ const n = dcCanEdit() ? dcInvOldNamed().length : 0; return n ? `<button type="button" class="btn ghost" id="dcIRen" title="الملفات اللي اتحفظت قبل كده بالاسم القديم">📝 سمّي الملفات القديمة بالاسم الجديد (${n})</button>` : ''; })()}
     </div>
+    <div class="status-line" id="dcIRenSt"></div>
     <div id="dcIRes"></div></div>`;
   const on = (id, ev, fn)=>{ const el = document.getElementById(id); if(el) el.addEventListener(ev, fn); };
   let tm = null;
   on('dcIQ', 'input', e=>{ clearTimeout(tm); tm = setTimeout(()=>{ DC_INV.q = e.target.value; DC_INV.limit = 200; dcRenderInvRes(); }, 180); });
   [['dcIC', 'ctr'], ['dcIT', 'cat'], ['dcIK', 'kind'], ['dcIO', 'order'], ['dcIF', 'from'], ['dcITo', 'to']].forEach(([id, k])=>on(id, 'change', e=>{ DC_INV[k] = e.target.value; dcRenderInvRes(); }));
-  on('dcIClr', 'click', ()=>{ Object.assign(DC_INV, {q:'', ctr:'', cat:'', kind:'', order:'', from:'', to:''}); dcRenderInvList(); });
+  on('dcIClr', 'click', ()=>{ Object.assign(DC_INV, {q:'', ctr:'', cat:'', kind:'', order:'', from:'', to:'', cf:{}}); dcRenderInvList(); });
   on('dcIXl', 'click', ()=>dcInvExcel(dcInvFiltered()));
+  on('dcIRen', 'click', ()=>dcInvRenameAll());
   on('dcIPr', 'click', ()=>{ if(!dcInvFiltered().length){ alert('مفيش مستخلصات بالبحث ده.'); return; } dcPrintInvList(); });
   dcRenderInvRes();
 }
@@ -23139,17 +23478,56 @@ function dcInvRow(x){
     <td class="mono dc-nw dc-amt-c">${dcMoney(x.amount)}</td>
     <td class="mono dc-nw dc-ids"><span title="رقم الساب">${escapeHtml(x.sap||'—')}</span><span title="رقم الفاتورة">${escapeHtml(x.invoice||'—')}</span></td>
     <td class="mono dc-nw">${escapeHtml(dcDMY(x.date))}</td>
-    <td class="dc-acts"><button type="button" class="btn ghost viewer-ok dc-iopen" title="افتح">👁</button><button type="button" class="btn ghost viewer-ok dc-ipr" title="اطبع المستخلص">🖨</button>${dcCanEdit() ? '<button type="button" class="btn ghost dc-ied" title="تعديل">✏️</button><button type="button" class="btn danger dc-idel" title="مسح">🗑</button>' : ''}</td></tr>`;
+    <td class="mono dc-nw dc-dlv${dcCanEdit() ? ' ed' : ''}"${dcCanEdit() ? ' title="دوس عشان تغيّر تاريخ التسليم"' : ''}>${escapeHtml(dcDMY(dcInvDeliv(x)))}</td>
+    <td class="dc-acts"><button type="button" class="btn ghost viewer-ok dc-iopen" title="افتح">👁</button>${x.deliv ? '<button type="button" class="btn ghost viewer-ok dc-ideliv has" title="افتح ورقة التسليم">📎</button>' : (dcCanEdit() ? '<button type="button" class="btn ghost dc-ideliv" title="ارفع ورقة التسليم">📎</button>' : '')}<button type="button" class="btn ghost viewer-ok dc-ipr" title="اطبع المستخلص">🖨</button>${dcCanEdit() ? '<button type="button" class="btn ghost dc-ied" title="تعديل">✏️</button><button type="button" class="btn danger dc-idel" title="مسح">🗑</button>' : ''}</td></tr>`;
+}
+// 📎 ورقة التسليم لمستخلص متحفظ: موجودة → تفتح؛ مش موجودة → ترفع واحدة وتتحفظ معاه (نفس فولدره، باسمه + «تسليم»)
+async function dcInvAttachDeliv(id){
+  const x = dcInvs.find(y=>y.id===id); if(!x) return;
+  if(x.deliv){
+    const b = await dcDelivBlob(x);
+    if(b){ window.open(URL.createObjectURL(b), '_blank'); return; }
+    if(!dcCanEdit()){ alert('ورقة التسليم مش موجودة على الجهاز ده.'); return; }
+    if(!confirm('ورقة التسليم مش موجودة على الجهاز ده. ترفع واحدة بدلها؟')) return;
+  }
+  if(!dcCanEdit()){ alert('مش معاك صلاحية التعديل.'); return; }
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/pdf,image/*';
+  inp.onchange = async ()=>{
+    const f = inp.files && inp.files[0]; if(!f) return;
+    let blob = f, name = f.name;
+    if(!/\.pdf$/i.test(name) && /^image\//.test(f.type||'')){ try{ const u = URL.createObjectURL(f); const im = await new Promise((res, rej)=>{ const g = new Image(); g.onload = ()=>res(g); g.onerror = rej; g.src = u; }); const cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight; cv.getContext('2d').drawImage(im, 0, 0); URL.revokeObjectURL(u); const bb = await dcCanvasBlob(cv, 'image/jpeg', .85); blob = dcJpegPdf([{bytes:new Uint8Array(await bb.arrayBuffer()), w:cv.width, h:cv.height}]); name = name.replace(/\.[^.]+$/, '') + '.pdf'; }catch(e){} }
+    try{
+      await dcInvLoad(); const y = dcInvs.find(z=>z.id===id) || x;
+      const dstem = ((y.file && y.file.name) || dcInvFileName(y)).replace(/\.pdf$/i, '') + ' - تسليم.pdf';
+      if(y.file && y.file.loc==='dir'){
+        if(await dcDirPerm(true)!=='granted'){ alert('محتاج تأذن للفولدر الأول.'); return; }
+        const dpath = await dcDirWrite([...y.file.path.slice(0, -1), dstem], blob);
+        y.deliv = {loc:'dir', path:dpath, name:dpath[dpath.length-1], size:blob.size};
+      } else {
+        if(y.deliv && y.deliv.loc==='idb') try{ await dcFileDel(y.deliv.id); }catch(e){}
+        const did = 'dcf_'+uid(); await dcFilePut({id:did, blob, name:dstem, type:'application/pdf', size:blob.size, at:Date.now()});
+        y.deliv = {loc:'idb', id:did, name:dstem, size:blob.size};
+      }
+      await dcInvSave(); dcRenderInvRes();
+      try{ uiToast('📎 اتحفظت ورقة التسليم مع المستخلص'); }catch(e){}
+    }catch(e){ alert('مقدرش يحفظ ورقة التسليم: ' + (e && e.message || e)); }
+  };
+  inp.click();
 }
 function dcRenderInvRes(){
   const box = document.getElementById('dcIRes'); if(!box) return;
   const L = dcInvFiltered();
   if(!dcInvs.length){ box.innerHTML = `<div class="dc-empty">لسه مفيش مستخلصات. ${dcCanEdit() ? 'ابدأ من «➕ مستخلص جديد».' : ''}</div>`; return; }
-  if(!L.length){ box.innerHTML = '<div class="dc-empty">مفيش مستخلصات بالبحث ده.</div>'; return; }
+  if(!L.length && !Object.keys(DC_INV.cf||{}).length){ box.innerHTML = '<div class="dc-empty">مفيش مستخلصات بالبحث ده.</div>'; return; }
   const shown = L.slice(0, DC_INV.limit), sum = L.reduce((s, x)=>s+(+x.amount||0), 0);
-  box.innerHTML = `<div class="dc-tblw"><table class="list dc-tbl dc-itbl"><thead><tr><th></th><th>المقاول / المستخلص</th><th>أمر الإسناد</th><th>الفترة</th><th>القيمة</th><th>الساب / الفاتورة</th><th>التاريخ</th><th></th></tr></thead>
+  const S = DC_INV.sort, CF = DC_INV.cf||{};
+  const head = c=>`<th class="dc-ih${S && S.k===c.k ? ' sorted' : ''}" data-k="${c.k}"><div class="dc-ihw"><span class="dc-ihs" data-k="${c.k}" title="دوس عشان ترتّب">${c.t}<i>${S && S.k===c.k ? (S.dir>0 ? '▲' : '▼') : '⇅'}</i></span><button type="button" class="dc-ihf viewer-ok${Array.isArray(CF[c.k]) ? ' on' : ''}" data-k="${c.k}" title="فلتر">${Array.isArray(CF[c.k]) ? '⧩' : '▾'}</button></div></th>`;
+  const nCF = Object.keys(CF).filter(k=>Array.isArray(CF[k])).length;
+  box.innerHTML = `<div class="dc-ihbar">${DC_ICOLS.map(c=>`<span class="dc-ichip${S && S.k===c.k ? ' sorted' : ''}${Array.isArray(CF[c.k]) ? ' on' : ''}"><span class="dc-ihs" data-k="${c.k}">${c.t} <i>${S && S.k===c.k ? (S.dir>0 ? '▲' : '▼') : '⇅'}</i></span><button type="button" class="dc-ihf viewer-ok" data-k="${c.k}">▾</button></span>`).join('')}</div>
+    ${nCF || S ? `<div class="dc-ihnote">${nCF ? `فلتر على ${nCF} عمود` : ''}${nCF && S ? ' · ' : ''}${S ? `مترتب حسب «${dcIColOf(S.k).t}»` : ''} <button type="button" class="btn ghost dc-sm viewer-ok" id="dcIHClr">✖ شيل ${nCF ? 'فلتر الأعمدة' : ''}${nCF && S ? ' و' : ''}${S ? 'الترتيب' : ''}</button></div>` : ''}
+    <div class="dc-tblw"><table class="list dc-tbl dc-itbl"><thead><tr><th></th>${DC_ICOLS.map(head).join('')}<th></th></tr></thead>
     <tbody>${shown.map(dcInvRow).join('')}</tbody>
-    <tfoot><tr><td></td><td><b>${L.length} مستخلص</b></td><td></td><td></td><td class="mono dc-nw"><b>${eqMoney(sum)}</b></td><td colspan="3"></td></tr></tfoot></table></div>
+    <tfoot><tr><td></td><td><b>${L.length} مستخلص</b></td><td></td><td></td><td class="mono dc-nw"><b>${eqMoney(sum)}</b></td><td colspan="4"></td></tr></tfoot></table></div>
     ${L.length>shown.length ? `<button type="button" class="btn ghost viewer-ok" id="dcIMore">اعرض أكتر (${L.length-shown.length} كمان)</button>` : ''}`;
   box.querySelectorAll('tr[data-id]').forEach(tr=>{
     const id = tr.dataset.id, q = s=>tr.querySelector(s);
@@ -23157,15 +23535,84 @@ function dcRenderInvRes(){
     if(q('.dc-thimg')) q('.dc-thimg').onclick = ()=>dcOpenInv(id);
     if(q('.dc-ied')) q('.dc-ied').onclick = ()=>dcEditInv(id);
     if(q('.dc-idel')) q('.dc-idel').onclick = ()=>dcDeleteInv(id);
+    const dv = q('.dc-ideliv'); if(dv) dv.onclick = ()=>dcInvAttachDeliv(id);
     const ol = q('.dc-olnk'); if(ol) ol.onclick = e=>{ e.preventDefault(); if(ol.dataset.k){ DC_ORD.open = ol.dataset.k; DC_ORD.q = ''; switchTab('dc-ord'); } };
+    const dl = q('.dc-dlv.ed'); if(dl) dl.onclick = ()=>dcInvDelivEdit(id, dl);
   });
   const m = document.getElementById('dcIMore'); if(m) m.onclick = ()=>{ DC_INV.limit += 300; dcRenderInvRes(); };
+  box.querySelectorAll('.dc-ihs').forEach(h=>h.onclick = ()=>{ const c = dcIColOf(h.dataset.k), S = DC_INV.sort;
+    DC_INV.sort = S && S.k===c.k ? {k:c.k, dir:-S.dir} : {k:c.k, dir:c.type==='txt' ? 1 : -1};   // first click: أ←ي for names, the newest / biggest for dates and amounts
+    dcRenderInvRes(); });
+  box.querySelectorAll('.dc-ihf').forEach(b=>b.onclick = e=>{ e.stopPropagation(); dcIFilterPop(b.dataset.k, b); });
+  const hc = document.getElementById('dcIHClr'); if(hc) hc.onclick = ()=>{ DC_INV.cf = {}; DC_INV.sort = null; dcRenderInvRes(); };
+  if(!L.length) box.querySelector('tbody').innerHTML = `<tr><td colspan="${DC_ICOLS.length+2}" class="dc-empty">مفيش مستخلصات بالفلتر ده.</td></tr>`;
+}
+// ▾ on a heading: Excel's filter — the values of that column with a tick each, a search, and the two sorts
+function dcIFilterPop(k, anchor){
+  const old = document.getElementById('dcIFP'); if(old){ const same = old.dataset.k===k; old.remove(); if(same) return; }
+  const c = dcIColOf(k), L = dcInvFiltered({skipCol:k}), cnt = new Map();
+  L.forEach(x=>{ const key = dcIFKey(c, x); cnt.set(key, (cnt.get(key)||0)+1); });
+  const keys = [...cnt.keys()].sort((a, b)=>a==='∅' ? 1 : b==='∅' ? -1 : c.type==='date' ? b.localeCompare(a) : c.type==='num' ? (+a)-(+b) : a.localeCompare(b, 'ar', {numeric:true}));
+  const cur = Array.isArray(DC_INV.cf[k]) ? new Set(DC_INV.cf[k]) : null;
+  const pop = document.createElement('div'); pop.id = 'dcIFP'; pop.className = 'dc-ifp no-print'; pop.dataset.k = k;
+  pop.innerHTML = `<div class="dc-ifp-h">${c.t}</div>
+    <button type="button" class="dc-ifp-s" data-d="${c.type==='txt' ? 1 : -1}">${c.type==='txt' ? '↓ من أ لـ ي' : c.type==='num' ? '↓ من الأكبر' : '↓ الأحدث الأول'}</button>
+    <button type="button" class="dc-ifp-s" data-d="${c.type==='txt' ? -1 : 1}">${c.type==='txt' ? '↑ من ي لـ أ' : c.type==='num' ? '↑ من الأصغر' : '↑ الأقدم الأول'}</button>
+    <input type="search" class="dc-ifp-q" placeholder="ابحث في القايمة">
+    <label class="dc-ifp-all"><input type="checkbox" class="dc-ifp-a"> <b>(اختار الكل)</b></label>
+    <div class="dc-ifp-l">${keys.map(v=>`<label data-t="${escapeHtml(dcIFLabel(c, v).toLowerCase())}"><input type="checkbox" value="${escapeHtml(v)}"${!cur || cur.has(v) ? ' checked' : ''}> <span>${escapeHtml(dcIFLabel(c, v))}</span> <em>${cnt.get(v)}</em></label>`).join('') || '<div class="hint">مفيش قيم.</div>'}</div>
+    <div class="dc-ifp-b"><button type="button" class="btn dc-sm" id="dcIFok">تمام</button><button type="button" class="btn ghost dc-sm" id="dcIFclr"${cur ? '' : ' disabled'}>شيل الفلتر</button><button type="button" class="btn ghost dc-sm" id="dcIFx">إلغاء</button></div>`;
+  document.body.appendChild(pop);
+  const R = anchor.getBoundingClientRect(), W = pop.offsetWidth, H = pop.offsetHeight;
+  pop.style.top = Math.max(8, Math.min(R.bottom + 4, innerHeight - H - 8)) + 'px';
+  pop.style.left = Math.max(8, Math.min(R.right - W, innerWidth - W - 8)) + 'px';
+  const boxes = ()=>[...pop.querySelectorAll('.dc-ifp-l input')], vis = ()=>boxes().filter(b=>b.closest('label').style.display!=='none');
+  const all = pop.querySelector('.dc-ifp-a'), syncAll = ()=>{ const v = vis(); all.checked = v.length && v.every(b=>b.checked); all.indeterminate = !all.checked && v.some(b=>b.checked); };
+  syncAll();
+  all.onchange = ()=>vis().forEach(b=>b.checked = all.checked);
+  pop.querySelectorAll('.dc-ifp-l input').forEach(b=>b.onchange = syncAll);
+  pop.querySelector('.dc-ifp-q').oninput = e=>{ const t = e.target.value.trim().toLowerCase(); pop.querySelectorAll('.dc-ifp-l label').forEach(l=>l.style.display = !t || l.dataset.t.includes(t) ? '' : 'none'); syncAll(); };
+  const close = ()=>{ pop.remove(); document.removeEventListener('mousedown', out, true); };
+  const out = e=>{ if(!pop.contains(e.target) && !e.target.closest('.dc-ihf')) close(); };
+  setTimeout(()=>document.addEventListener('mousedown', out, true), 0);
+  pop.querySelectorAll('.dc-ifp-s').forEach(b=>b.onclick = ()=>{ DC_INV.sort = {k, dir:+b.dataset.d}; close(); dcRenderInvRes(); });
+  pop.querySelector('#dcIFx').onclick = close;
+  pop.querySelector('#dcIFclr').onclick = ()=>{ delete DC_INV.cf[k]; close(); dcRenderInvRes(); };
+  pop.querySelector('#dcIFok').onclick = ()=>{
+    const on = boxes().filter(b=>b.checked).map(b=>b.value);
+    if(!on.length){ alert('علّم قيمة واحدة على الأقل.'); return; }
+    if(on.length===keys.length) delete DC_INV.cf[k]; else DC_INV.cf[k] = on;
+    DC_INV.limit = 200; close(); dcRenderInvRes();
+  };
+}
+// a click on «تاريخ التسليم» in the table: change it there
+function dcInvDelivEdit(id, td){
+  if(td.querySelector('input')) return;
+  const x = dcInvs.find(y=>y.id===id); if(!x) return;
+  const was = td.innerHTML, inp = document.createElement('input'); inp.type = 'date'; inp.className = 'dc-dlv-in'; inp.value = dcInvDeliv(x);
+  td.innerHTML = ''; td.appendChild(inp); inp.focus(); try{ inp.showPicker && inp.showPicker(); }catch(e){}
+  let done = false;
+  const back = ()=>{ if(done) return; done = true; td.innerHTML = was; };
+  const commit = async ()=>{
+    if(done) return; done = true;
+    const v = inp.value;
+    if(v===dcInvDeliv(x)){ td.innerHTML = was; return; }
+    await dcInvLoad();
+    const y = dcInvs.find(z=>z.id===id); if(!y){ dcRenderInvRes(); return; }
+    y.delivDate = v; y.editedBy = currentUser ? (currentUser.name||currentUser.username||'') : ''; y.editedAt = Date.now();
+    if(await dcInvSave()===false){ await dcInvLoad(); dcInvToast('⚠️ متحفظش تاريخ التسليم.'); }
+    else dcInvToast(v ? `✓ تاريخ التسليم بقى ${dcDMY(v)}` : '✓ اتشال تاريخ التسليم');
+    dcRenderInvRes();
+  };
+  inp.addEventListener('change', commit);
+  inp.addEventListener('keydown', e=>{ if(e.key==='Enter') commit(); if(e.key==='Escape') back(); });
+  inp.addEventListener('blur', ()=>setTimeout(()=>{ if(!done) commit(); }, 150));
 }
 function dcInvExcel(L){
-  const A = [['المقاول', 'النوع', 'المستخلص', 'رقم', 'أمر الإسناد', 'رقم الساب', 'كود المورد', 'رقم الفاتورة', 'القيمة', 'الفترة من', 'الفترة إلى', 'تاريخ المستند', 'صفحات', 'الملف', 'ملاحظات']];
-  L.forEach(x=>A.push([x.contractor||'', dcInvCatName(x.cat), x.kind||'', x.no ? +x.no : '', x.order||'', x.sap||'', x.vendor||'', x.invoice||'', x.amount!=null ? +x.amount : '', dcDMY(x.from), dcDMY(x.to), dcDMY(x.date), x.pages||'', x.file ? (x.file.path||[x.file.name]).join(' / ') : '', x.notes||'']));
+  const A = [['المقاول', 'النوع', 'المستخلص', 'رقم', 'أمر الإسناد', 'رقم الساب', 'كود المورد', 'رقم الفاتورة', 'القيمة', 'الفترة من', 'الفترة إلى', 'تاريخ المستند', 'تاريخ التسليم', 'صفحات', 'الملف', 'ملاحظات']];
+  L.forEach(x=>A.push([x.contractor||'', dcInvCatName(x.cat), x.kind||'', x.no ? +x.no : '', x.order||'', x.sap||'', x.vendor||'', x.invoice||'', x.amount!=null ? +x.amount : '', dcDMY(x.from), dcDMY(x.to), dcDMY(x.date), dcDMY(dcInvDeliv(x)), x.pages||'', x.file ? (x.file.path||[x.file.name]).join(' / ') : '', x.notes||'']));
   A.push(['الإجمالي', '', '', '', '', '', '', '', L.reduce((s, x)=>s+(+x.amount||0), 0)]);
-  dcXlWrite([['المستخلصات', A, [32, 11, 8, 6, 18, 14, 14, 14, 16, 11, 11, 11, 7, 60, 24]]], `المستخلصات-${dcToday()}.xlsx`);
+  dcXlWrite([['المستخلصات', A, [32, 11, 8, 6, 18, 14, 14, 14, 16, 11, 11, 11, 11, 7, 60, 24]]], `المستخلصات-${dcToday()}.xlsx`);
 }
 
 /* ---------- one invoice ---------- */
@@ -23191,12 +23638,13 @@ async function dcOpenInv(id){
           <tr><th>القيمة</th><td class="mono"><b>${dcMoney(x.amount)}</b></td></tr>
           <tr><th>الفترة</th><td class="mono">${escapeHtml(dcDMY(x.from))} – ${escapeHtml(dcDMY(x.to))}</td></tr>
           <tr><th>تاريخ المستند</th><td class="mono">${escapeHtml(dcDMY(x.date))}</td></tr>
+          <tr><th>تاريخ التسليم</th><td class="mono">${escapeHtml(dcDMY(dcInvDeliv(x)))}</td></tr>
           ${x.notes ? `<tr><th>ملاحظات</th><td>${escapeHtml(x.notes)}</td></tr>` : ''}
           <tr><th>الملف</th><td class="hint">${loc}</td></tr>
           <tr><th>اتسجل</th><td class="hint"><bdi>${escapeHtml(x.addedBy||'')}</bdi> — <bdi>${x.addedAt ? new Date(x.addedAt).toLocaleDateString('ar-EG-u-nu-latn') : ''}</bdi> · ${x.pages||'?'} صفحة</td></tr>
         </table>
         ${dcInvEqNote(Object.assign({}, x, {amount:x.amount!=null ? String(x.amount) : ''}), EQ)}
-        <div class="dc-view-acts"><button type="button" class="btn viewer-ok" id="dcVpr">🖨 اطبع المستخلص</button><button type="button" class="btn ghost viewer-ok" id="dcVdl">⬇ تحميل الملف</button>${x.orderKey ? '<button type="button" class="btn ghost viewer-ok" id="dcVord">📑 موقف أمر الإسناد</button>' : ''}${dcCanEdit() ? '<button type="button" class="btn ghost" id="dcVed">✏️ تعديل</button>' : ''}</div><div class="status-line" id="dcVSt"></div>
+        <div class="dc-view-acts"><button type="button" class="btn viewer-ok" id="dcVpr">🖨 اطبع المستخلص</button><button type="button" class="btn ghost viewer-ok" id="dcVdl">⬇ تحميل الملف</button>${x.deliv ? '<button type="button" class="btn ghost viewer-ok" id="dcVdeliv">📎 ورقة التسليم</button>' : ''}${x.orderKey ? '<button type="button" class="btn ghost viewer-ok" id="dcVord">📑 موقف أمر الإسناد</button>' : ''}${dcCanEdit() ? '<button type="button" class="btn ghost" id="dcVed">✏️ تعديل</button>' : ''}</div><div class="status-line" id="dcVSt"></div>
         ${same.length>1 ? `<h3 class="dc-h3">مستخلصات نفس الأمر (${same.length})</h3><div class="dc-rel">${same.map(y=>`<div>${y.id===x.id ? '▶ ' : ''}<a href="#" class="dc-lnk" data-id="${y.id}">${escapeHtml(dcInvLabel(y))}</a> · ${escapeHtml(dcDMY(y.from))} – ${escapeHtml(dcDMY(y.to))} · <span class="mono">${dcMoney(y.amount)}</span></div>`).join('')}</div>` : ''}
       </div></div></div>`;
   document.body.appendChild(ov);
@@ -23219,6 +23667,7 @@ async function dcOpenInv(id){
   };
   ov.querySelector('#dcVpr').onclick = async ()=>{ const b = ov.querySelector('#dcVpr'); b.disabled = true; try{ await dcPrintInv(id, 'dcVSt'); }finally{ b.disabled = false; } };
   ov.querySelector('#dcVdl').onclick = async ()=>{ const b = await dcInvBlob(x); if(!b){ alert('الملف مش على الجهاز ده (أو محتاج إذن الفولدر).'); return; } eqDownloadBlob(b, x.file.name || dcInvFileName(x)); };
+  const vd = ov.querySelector('#dcVdeliv'); if(vd) vd.onclick = async ()=>{ const b = await dcDelivBlob(x); if(!b){ alert('ورقة التسليم مش على الجهاز ده (أو محتاج إذن الفولدر).'); return; } window.open(URL.createObjectURL(b), '_blank'); };
   show();
 }
 // editing: the same fields; if the name/place changes the file moves with it inside the folder
@@ -23226,7 +23675,7 @@ async function dcEditInv(id){
   await dcInvLoad();
   const x = dcInvs.find(y=>y.id===id); if(!x) return;
   const EQ = await dcEqRead().catch(()=>null);
-  const f = {contractor:x.contractor, kind:x.kind, no:x.no, order:x.order, sap:x.sap, vendor:x.vendor, invoice:x.invoice, amount:x.amount!=null ? eqMoney(x.amount) : '', date:x.date, cat:x.cat, from:x.from, to:x.to, notes:x.notes}, touched = {};
+  const f = {contractor:x.contractor, kind:x.kind, no:x.no, order:x.order, sap:x.sap, vendor:x.vendor, invoice:x.invoice, amount:x.amount!=null ? eqMoney(x.amount) : '', date:x.date, delivDate:dcInvDeliv(x), cat:x.cat, from:x.from, to:x.to, notes:x.notes}, touched = {};
   const ov = document.createElement('div'); ov.className = 'mg-modal no-print'; ov.id = 'dcEd';
   ov.innerHTML = `<div class="mg-box dc-edbox"><h2>تعديل المستخلص</h2><div id="dcIEForm">${dcInvFormHtml(f, ()=>'', {known:dcKnownContractors(EQ)})}</div><div id="dcIEW"></div>
     <div class="dc-rev-acts"><button type="button" class="btn" id="dcIESave">💾 احفظ التعديل</button><button type="button" class="btn ghost" id="dcIEx">إلغاء</button></div><div class="status-line" id="dcIESt"></div></div>`;
@@ -23242,7 +23691,7 @@ async function dcEditInv(id){
     const y = dcInvs.find(z=>z.id===id); if(!y){ ov.remove(); return; }
     const before = JSON.stringify(dcInvPath(y));
     Object.assign(y, {contractor:(f.contractor||'').trim(), kind:f.kind, no:f.no ? String(+f.no) : '', order:(f.order||'').trim(), orderKey:f.order ? dcOrderKey(f.order) : '', sap:(f.sap||'').trim(), vendor:(f.vendor||'').trim(), invoice:(f.invoice||'').trim(),
-      amount:dcMoneyNum(f.amount), date:f.date, cat:f.cat, from:f.from||'', to:f.to||'', notes:(f.notes||'').trim(), editedBy:currentUser ? (currentUser.name||currentUser.username||'') : '', editedAt:Date.now()});
+      amount:dcMoneyNum(f.amount), date:f.date, delivDate:f.delivDate||'', cat:f.cat, from:f.from||'', to:f.to||'', notes:(f.notes||'').trim(), editedBy:currentUser ? (currentUser.name||currentUser.username||'') : '', editedAt:Date.now()});
     let moved = '';
     if(y.file && JSON.stringify(dcInvPath(y))!==before){
       if(y.file.loc==='dir'){
@@ -23269,7 +23718,8 @@ async function dcDeleteInv(id){
   if(await dcInvSave()===false){ await dcInvLoad(); return; }
   await dcInvThumbSave();
   if(x.file && x.file.loc==='idb') await dcFileDel(x.file.id);
-  if(delFile){ try{ if(await dcDirPerm(true)==='granted') await dcDirRemove(x.file.path); }catch(e){} }
+  if(x.deliv && x.deliv.loc==='idb') await dcFileDel(x.deliv.id);
+  if(delFile){ try{ if(await dcDirPerm(true)==='granted'){ await dcDirRemove(x.file.path); if(x.deliv && x.deliv.loc==='dir') await dcDirRemove(x.deliv.path); } }catch(e){} }
   await dcTextDel(id); dcTextCache = null;
   dcRefreshPage();
 }
@@ -23498,10 +23948,12 @@ function dcPrintInvList(){
   const L = dcInvFiltered(), F = DC_INV, sum = L.reduce((s, x)=>s+(+x.amount||0), 0);
   const ord = F.order ? ((dcInvs.find(x=>x.orderKey===F.order)||{}).order || F.order) : '';
   const body = `<h1>المستخلصات</h1><div class="s">${L.length} مستخلص · الإجمالي <span class="m">${eqMoney(sum)}</span></div>
-    ${dcFiltersSay([['كلمة', F.q], ['المقاول', F.ctr], ['النوع', F.cat && dcInvCatName(F.cat)], ['المستخلص', F.kind], ['أمر الإسناد', ord], ['الفترة من', F.from && dcDMY(F.from)], ['إلى', F.to && dcDMY(F.to)]])}
-    <table><thead><tr><th>م</th><th>المقاول</th><th>النوع</th><th>المستخلص</th><th>أمر الإسناد</th><th>الفترة</th><th>القيمة</th><th>رقم الساب</th><th>رقم الفاتورة</th><th>كود المورد</th><th>التاريخ</th></tr></thead><tbody>
-    ${L.map((x, i)=>`<tr><td class="m">${i+1}</td><td>${escapeHtml(x.contractor||'')}</td><td>${escapeHtml(dcInvCatName(x.cat))}</td><td>${escapeHtml(dcInvLabel(x))}</td><td class="m">${escapeHtml(x.order||'')}</td><td class="m">${escapeHtml(dcDMY(x.from))} – ${escapeHtml(dcDMY(x.to))}</td><td class="m">${dcMoney(x.amount)}</td><td class="m">${escapeHtml(x.sap||'')}</td><td class="m">${escapeHtml(x.invoice||'')}</td><td class="m">${escapeHtml(x.vendor||'')}</td><td class="m">${escapeHtml(dcDMY(x.date))}</td></tr>`).join('')}
-    </tbody><tfoot><tr><td></td><td colspan="5">الإجمالي (${L.length})</td><td class="m">${eqMoney(sum)}</td><td colspan="4"></td></tr></tfoot></table>`;
+    ${dcFiltersSay([['كلمة', F.q], ['المقاول', F.ctr], ['النوع', F.cat && dcInvCatName(F.cat)], ['المستخلص', F.kind], ['أمر الإسناد', ord], ['الفترة من', F.from && dcDMY(F.from)], ['إلى', F.to && dcDMY(F.to)],
+      ...Object.keys(F.cf||{}).filter(k=>Array.isArray(F.cf[k])).map(k=>{ const c = dcIColOf(k); return [c.t, F.cf[k].map(v=>dcIFLabel(c, v)).join('، ')]; }),
+      ['الترتيب', F.sort && dcIColOf(F.sort.k) ? dcIColOf(F.sort.k).t+(F.sort.dir>0 ? ' ▲' : ' ▼') : '']])}
+    <table><thead><tr><th>م</th><th>المقاول</th><th>النوع</th><th>المستخلص</th><th>أمر الإسناد</th><th>الفترة</th><th>القيمة</th><th>رقم الساب</th><th>رقم الفاتورة</th><th>كود المورد</th><th>التاريخ</th><th>تاريخ التسليم</th></tr></thead><tbody>
+    ${L.map((x, i)=>`<tr><td class="m">${i+1}</td><td>${escapeHtml(x.contractor||'')}</td><td>${escapeHtml(dcInvCatName(x.cat))}</td><td>${escapeHtml(dcInvLabel(x))}</td><td class="m">${escapeHtml(x.order||'')}</td><td class="m">${escapeHtml(dcDMY(x.from))} – ${escapeHtml(dcDMY(x.to))}</td><td class="m">${dcMoney(x.amount)}</td><td class="m">${escapeHtml(x.sap||'')}</td><td class="m">${escapeHtml(x.invoice||'')}</td><td class="m">${escapeHtml(x.vendor||'')}</td><td class="m">${escapeHtml(dcDMY(x.date))}</td><td class="m">${escapeHtml(dcDMY(dcInvDeliv(x)))}</td></tr>`).join('')}
+    </tbody><tfoot><tr><td></td><td colspan="5">الإجمالي (${L.length})</td><td class="m">${eqMoney(sum)}</td><td colspan="5"></td></tr></tfoot></table>`;
   return dcPrintHtml(dcPrintPage('المستخلصات', body, true));
 }
 // one assignment order's position
@@ -23530,7 +23982,21 @@ async function dcPrintOrder(k){
      it in seconds (deleted from the online copy after a day)
    ===================================================================== */
 let dcInbox = [];
-async function dcInboxLoad(){ const a = await storageGet('dc-inbox', []); dcInbox = Array.isArray(a) ? a : []; return dcInbox; }
+/* 1.6.9: «اتشال من الوارد» — every document saved (or deleted) from «الوارد» is written down here. On the office network
+   an older copy of «الوارد» from another device could bring a removed one back (the user: «المستخلص … حفظته وراح للارشيف
+   فضل موجود زي ما هو ف الوارد»); this list only ever grows, so no merge loses it, and «الوارد» never shows what is in it. */
+const DC_IB_GONE = 'dc-inbox-gone';
+async function dcIbGone(){ try{ const g = await storageGet(DC_IB_GONE, []); return Array.isArray(g) ? g : []; }catch(e){ return []; } }
+async function dcIbGoneAdd(id){
+  const g = await dcIbGone(); if(g.some(x=>x && x.id===id)) return true;
+  const keep = Date.now() - 120*864e5;                     // four months back is plenty — a scan that old is long gone
+  const L = g.filter(x=>x && x.id && (x.at||0) > keep); L.push({id, at:Date.now()});
+  return (await storageSet(DC_IB_GONE, L))!==false;
+}
+async function dcInboxLoad(){
+  const a = await storageGet('dc-inbox', []), gone = new Set((await dcIbGone()).map(x=>x && x.id));
+  dcInbox = (Array.isArray(a) ? a : []).filter(x=>x && !gone.has(x.id)); return dcInbox;
+}
 const dcInboxSave = ()=>storageSet('dc-inbox', dcInbox);
 // its PDFs: shared by the office's computers (installed program); in a browser, with the archive's files
 const DC_IB_STORE = ()=>window.officeAPI ? 'inbox' : 'files';
@@ -23623,10 +24089,26 @@ async function dcInboxIngest(o){
   return it;
 }
 async function dcInboxDone(id, keepFile){
+  // في شبكة المكتب الحفظ بيعمل دمج ثلاثي: لو جهاز تاني لمس عنصر الوارد (غيّر فيه أي حاجة) والحذف بتاعي اتزامن
+  // معاه، الدمج كان بيرجّع العنصر (الحذف ما كانش بيثبت). بنتأكد إنه اتشال فعلاً، ولو رجع نعيد على الأساس الجديد.
+  let it = null, saved = true;
+  { const a0 = await storageGet('dc-inbox', []); it = (Array.isArray(a0) ? a0 : []).find(x=>x && x.id===id) || null; }
+  const marked = await dcIbGoneAdd(id);                   // first: it is gone for good, whatever an older copy says
+  for(let attempt=0; attempt<4; attempt++){
+    await dcInboxLoad();
+    const raw = await storageGet('dc-inbox', []), found = (Array.isArray(raw) ? raw : []).find(x=>x && x.id===id);
+    if(!found){ if(attempt===0 && !it){ dcInboxBadge(); return; } break; }   // اتشال خلاص
+    it = found;
+    dcInbox = (Array.isArray(raw) ? raw : []).filter(x=>x);
+    dcInbox = dcInbox.filter(x=>x.id!==id);
+    if(await dcInboxSave()===false){ saved = false; break; }
+    const raw2 = await storageGet('dc-inbox', []);
+    if(!(Array.isArray(raw2) ? raw2 : []).some(x=>x && x.id===id)) break;   // اتأكد إنه مشي
+  }
   await dcInboxLoad();
-  const it = dcInbox.find(x=>x.id===id); if(!it) return;
-  dcInbox = dcInbox.filter(x=>x.id!==id);
-  if(await dcInboxSave()!==false && !keepFile) await dcIdb(DC_IB_STORE(), 'readwrite', st=>st.delete(it.fileId)).catch(()=>{});
+  // the file goes only once it can't come back without it (the «gone» list saved, or the line really left «الوارد»)
+  const out = !(await storageGet('dc-inbox', [])).some(x=>x && x.id===id);
+  if(it && !keepFile && (marked || (saved && out))) await dcIdb(DC_IB_STORE(), 'readwrite', st=>st.delete(it.fileId)).catch(()=>{});
   dcInboxBadge();
 }
 const dcInboxBlob = async it=>{ const r = await dcIdb(DC_IB_STORE(), 'readonly', st=>st.get(it.fileId)).catch(()=>null); return r && r.blob || null; };
@@ -23639,6 +24121,15 @@ function dcInboxBadge(){
   if(!n){ if(c) c.remove(); return; }
   if(!c){ c = document.createElement('span'); c.className = 'dc-ibn'; b.appendChild(c); }
   c.textContent = n;
+}
+// 1.6.9: the very file, saved in the archive after it arrived here = it was «✔ راجع واحفظ»-ed and stayed by mistake
+function dcIbSavedAs(it){
+  if(!it || !it.hash) return null;
+  const t0 = (it.got || it.at || 0) - 60000;
+  const d = (typeof dcDocs!=='undefined' ? dcDocs : []).find(d=>d.hash===it.hash && (d.addedAt||0) >= t0);
+  if(d) return {t:d.subject || d.ref || 'جواب', kind:'جواب'};
+  const x = (typeof dcInvs!=='undefined' ? dcInvs : []).find(x=>x.file && x.file.hash===it.hash && (x.addedAt||0) >= t0);
+  return x ? {t:[dcInvLabel(x), x.contractor].filter(Boolean).join(' — '), kind:'مستخلص'} : null;
 }
 async function dcRenderInbox(){
   const root = document.getElementById('dcInboxRoot'); if(!root) return;
@@ -23656,12 +24147,14 @@ async function dcRenderInbox(){
         <div class="dc-ib-dest">📁 هيتحفظ في: <b>${dcBidi(it.sum && it.sum.dest || '')}</b></div>
         ${it.dup ? `<div class="dc-warn warn">⚠️ الملف ده نفسه متسجل قبل كده: «${dcBidi(it.dup)}»</div>` : ''}
         ${it.dupIb ? `<div class="dc-warn warn">⚠️ نفس الملف ده وصل قبل كده ومستني هنا (Scan مكرر؟)</div>` : ''}
+        ${(()=>{ const sv = dcIbSavedAs(it); return sv ? `<div class="dc-ib-saved">✓ <b>ده اتحفظ في الأرشيف خلاص</b> (${escapeHtml(sv.kind)}: «${dcBidi(sv.t)}») — فاضل هنا بالغلط${can ? '، شيله بالزرار ده' : ''}.${can ? ' <button type="button" class="btn dc-sm dc-ib-clear">✓ شيله من الوارد</button>' : ''}</div>` : ''; })()}
         <div class="dc-ib-acts"><button type="button" class="btn ghost viewer-ok dc-ib-view">👁 افتح</button>${can ? `<button type="button" class="btn dc-ib-go">${it.kind==='punch' ? '↪ ابعته…' : '✔ راجع واحفظ'}</button>${it.kind!=='punch' ? '<button type="button" class="btn ghost dc-ib-where">↪ ده حاجة تانية…</button>' : ''}<button type="button" class="btn ghost danger-text dc-ib-del">🗑 امسح</button>` : ''}</div>
       </div></div>`).join('')}</div>`
     : `<div class="card dc-ibempty"><div class="dc-ibempty-ic">📥</div><b>مفيش حاجة مستنية</b><p class="hint">أول ما حد يعمل Scan على الزيروكس أو يبعت جواب من الموبايل، هيظهر هنا.</p></div>`}`;
   root.querySelectorAll('.dc-ib').forEach(c=>{
     const it = dcInbox.find(x=>x.id===c.dataset.id);
     c.querySelector('.dc-ib-view').onclick = ()=>dcInboxView(it);
+    const clr = c.querySelector('.dc-ib-clear'); if(clr) clr.onclick = async ()=>{ clr.disabled = true; await dcInboxDone(it.id); dcRenderInbox(); };
     const go = c.querySelector('.dc-ib-go'); if(go) go.onclick = ()=>it.kind==='punch' ? dcInboxWhere(it.id) : dcInboxReview(it.id);
     const wh = c.querySelector('.dc-ib-where'); if(wh) wh.onclick = ()=>dcInboxWhere(it.id);
     const del = c.querySelector('.dc-ib-del'); if(del) del.onclick = async ()=>{ if(!confirm(`تمسح «${(it.sum && it.sum.title)||it.name}» من الوارد؟\n(مش هيتحفظ في الأرشيف${it.src==='xerox' ? '؛ الملف الأصلي فاضل في فولدر الزيروكس ← «اتسحب»' : ''})`)) return; await dcInboxDone(it.id); dcRenderInbox(); };
@@ -26890,6 +27383,21 @@ function eq76Deskew(cv){
   c.translate(o.width/2, o.height/2); c.rotate(a*Math.PI/180); c.drawImage(cv, -cv.width/2, -cv.height/2);
   return o;
 }
+// a table with no clear ruled lines: the columns sit at the same x on every row. We take the x-centre
+// of every cell across the table rows and cluster them, so a column that a row happens to miss (a day
+// number the reader dropped, say) doesn't shift the cells after it.
+function eq76ColModel(rows){
+  if(rows.length < 4) return null;
+  const cx = []; rows.forEach(r=>r.forEach(c=>cx.push(c.xc))); if(cx.length < 12) return null;
+  cx.sort((a, b)=>a-b);
+  const tol = Math.max(40, (cx[cx.length-1] - cx[0]) / 40);
+  const cl = []; let cur = [cx[0]];
+  for(let i=1;i<cx.length;i++){ if(cx[i] - cx[i-1] > tol){ cl.push(cur); cur = []; } cur.push(cx[i]); }
+  cl.push(cur);
+  const minN = Math.max(3, Math.round(rows.length*0.34));
+  const cols = cl.filter(g=>g.length >= minN).map(g=>g.reduce((a, b)=>a+b, 0)/g.length);
+  return cols.length >= 3 ? cols.sort((a, b)=>b-a) : null;   // right-to-left, like the gap-split rows
+}
 async function eq76PageRows(cv){
   cv = eq76Deskew(cv);
   const G = eq76Grid(cv);
@@ -26933,12 +27441,27 @@ async function eq76PageRows(cv){
     const after = lines(words.filter(w=>!inT(w) && cy(w)>G.bot));
     return {rows, after:after.map(l=>[headLine(l)]), grid:true};
   }
-  // no ruled lines: each line of writing, cut where the gaps are wide
-  lines(words).forEach(l=>{
-    const h = Math.max(10, ...l.map(w=>w.y1-w.y0)), cells = []; let cur = [l[0]];
-    for(let i=1;i<l.length;i++){ if(l[i-1].x0 - l[i].x1 > h*1.6){ cells.push(cur); cur = []; } cur.push(l[i]); }
-    cells.push(cur);
-    rows.push(cells.map(ws=>({w:cellText(ws)})));
+  // no ruled lines: the columns sit at the same x on every row. We split the clean rows at their wide
+  // gaps to learn where the columns are, then drop every word of a day-row into its column by its x.
+  // (A row the reader ran together into one blob — a dropped day number, a signature touching the grid —
+  //  used to shift the two time columns, الحضور / الإنصراف, into the wrong place or lose the row.)
+  const yr = new Date().getFullYear();
+  const DATE_RX = /(\d{4}[\/\-.]\d{1,2}[\/\-.]\d{1,2})|(\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4})/;
+  const lns = lines(words);
+  const splitCells = l=>{ const h = Math.max(10, ...l.map(w=>w.y1-w.y0)), cs = []; let cur = [l[0]];
+    for(let i=1;i<l.length;i++){ if(l[i-1].x0 - l[i].x1 > h*1.6){ cs.push(cur); cur = []; } cur.push(l[i]); }
+    cs.push(cur);
+    return cs.map(ws=>{ const x0 = Math.min(...ws.map(w=>w.x0)), x1 = Math.max(...ws.map(w=>w.x1)); return {w:cellText(ws), xc:(x0+x1)/2}; }); };
+  const isTblLine = l=>l.some(w=>DATE_RX.test(eqLatin(w.t)));
+  // column centres from the rows that split cleanly (≥4 cells and a date), so a blob row can't skew them
+  const seed = lns.map(splitCells).filter(cs=>cs.length >= 4 && cs.some(c=>eqTsDate(c, yr)));
+  const colX = eq76ColModel(seed);
+  lns.forEach(l=>{
+    if(colX && isTblLine(l)){
+      const bin = colX.map(()=>[]);
+      l.forEach(w=>{ const xc = (w.x0+w.x1)/2; let bi = 0, bd = Infinity; for(let j=0;j<colX.length;j++){ const d = Math.abs(xc - colX[j]); if(d < bd){ bd = d; bi = j; } } bin[bi].push(w); });
+      rows.push(bin.map(ws=>({w:cellText(ws)})));
+    } else rows.push(splitCells(l).map(c=>({w:c.w})));
   });
   return {rows, after:[], grid:false};
 }
@@ -26952,8 +27475,11 @@ function eq76GuessHeader(rows){
   rows.forEach((r, i)=>r.forEach((c, j)=>{ if(isD(c)){ score[j].d++; if(first<0) first = i; } const s = String((c||{}).w||'').split(/\s+/).find(isT); if(s){ score[j].t++; const p = eqParseTime(s); if(p!=null && !isNaN(p)) score[j].tv.push(p); } }));
   const dc = score.slice().sort((a, b)=>b.d-a.d)[0]; if(!dc || dc.d < 5 || first < 0) return rows;
   const tc = score.filter(x=>x.j!==dc.j && x.t>=3).sort((a, b)=>b.t-a.t).slice(0, 2); if(tc.length < 2) return rows;
-  const med = a=>{ const s = a.slice().sort((x, y)=>x-y); return s.length ? s[s.length>>1] : 0; };
-  const [cIn, cOut] = med(tc[0].tv) <= med(tc[1].tv) ? [tc[0].j, tc[1].j] : [tc[1].j, tc[0].j];
+  // الحضور هو عمود الوقت الأقرب للتاريخ (التاريخ ثم ساعة الحضور ثم ساعة الإنصراف). كنا بنوزّع بالقيمة
+  // الأصغر = حضور، فكان بيتقلب لما الإنصراف يتكتب 12 ساعة (5:00 = 5 مساءً، قيمتها أقل من 7). بالمكان بيتظبط،
+  // والتحويل لـ24 ساعة بعد كده بيرجّع 5:00 لـ17:00.
+  const near = Math.abs(tc[0].j - dc.j) <= Math.abs(tc[1].j - dc.j) ? 0 : 1;
+  const [cIn, cOut] = [tc[near].j, tc[1-near].j];
   const head = Array.from({length:width}, (_, j)=>({w: j===dc.j ? 'التاريخ' : j===cIn ? 'من' : j===cOut ? 'الى' : ''}));
   return rows.slice(0, first).concat([head], rows.slice(first));
 }
@@ -26965,7 +27491,11 @@ async function eq76ReadScan(f, onMsg){
     while(off < rows.length && k < 10){
       const part = rows.slice(off), H = eqTsHeader(part); if(!H) break;
       const R = eqTsReadTable({name, rows:part}, []);
-      const above = part.slice(0, H.start - H.span).map(r=>r.map(c=>c && c.w || ''));
+      // the معلومات (نوع المعدة / الموديل / الشاسيه / المشروع / السائق) sit between the title and the first
+      // day. The reader sometimes marks the header row early and leaves those lines in the body, so read the
+      // info from everything before the first dated row (its own labels are matched, order protects them).
+      const fd = (R && R.rows.length) ? Math.max(0, R.rows[0].line - 1) : (H.start - H.span);
+      const above = part.slice(0, Math.max(fd, H.start - H.span)).map(r=>r.map(c=>c && c.w || ''));
       if(R){
         let info = eqTsInfo(ctx.concat(above));
         if(!['company','type','chassis'].some(x=>info[x]) && P.after.length){ const inf = eqTsInfo(P.after); Object.keys(inf).forEach(x=>{ if(x!=='raw' && inf[x] && !info[x]) info[x] = inf[x]; }); if(!info.raw) info.raw = inf.raw; }
@@ -27516,7 +28046,7 @@ new MutationObserver(()=>{ if(UXS.card && (!document.body.contains(UXS.card) || 
     m.innerHTML = `<div class="mg-box upd-box">
       <div class="upd-ic">⬆</div>
       <h2>نسخة جديدة من «المكاتب الفنية» <span dir="ltr">${escapeHtml(U.version)}</span></h2>
-      ${U.light ? '<p>تحديث خفيف: البرنامج هيتقفل ثانيتين ويفتح تاني بالنسخة الجديدة — من غير تسطيب ومن غير ما ويندوز يسأل.</p>' : '<p>التحديث لازم يتعمل على كل الأجهزة. البرنامج هيتقفل دقيقة ويفتح تاني بالنسخة الجديدة — ويندوز هيسأل «تسمح؟» ← <b>Yes</b>.</p>'}
+      ${U.light ? '<p>تحديث خفيف: البرنامج هيتقفل ثانيتين ويفتح تاني بالنسخة الجديدة — من غير تسطيب ومن غير ما ويندوز يسأل.</p>' : (U.silent ? '<p>التحديث لازم يتعمل على كل الأجهزة. البرنامج هيتقفل، ويتسطّب <b>في الخلفية من غير شاشات</b>، ويفتح لوحده بالنسخة الجديدة خلال ثواني — ويندوز هيسأل «تسمح؟» مرة واحدة ← <b>Yes</b>.</p>' : '<p>التحديث لازم يتعمل على كل الأجهزة. البرنامج هيتقفل دقيقة ويفتح تاني بالنسخة الجديدة — ويندوز هيسأل «تسمح؟» ← <b>Yes</b>.</p>')}
       ${U.notes ? `<div class="upd-notes">${escapeHtml(U.notes)}</div>` : ''}
       ${main ? '<p class="upd-note">ده الجهاز الرئيسي: باقي الأجهزة مش هتقدر تحفظ لحد ما البرنامج يفتح هنا تاني.</p>' : ''}
       ${dirty ? '<p class="upd-warn">⚠️ عندك تعديلات في النموذج النهائي مش محفوظة — احفظها الأول.</p>' : ''}
@@ -27543,9 +28073,9 @@ new MutationObserver(()=>{ if(UXS.card && (!document.body.contains(UXS.card) || 
   }
   async function now(fromModal){
     if(!fromModal){
-    if(!confirm(U.light ? `البرنامج هيتقفل ويفتح تاني بالنسخة ${U.version} (ثانيتين، من غير تسطيب).\n\nتكمل؟` : `البرنامج هيتقفل ويفتح التسطيب بتاع النسخة ${U.version}.\nويندوز هيسألك «تسمح؟» ← Yes، وبعدين كمّل التسطيب والبرنامج هيفتح تاني.\n\nتكمل؟`)) return;
+    if(!confirm(U.light ? `البرنامج هيتقفل ويفتح تاني بالنسخة ${U.version} (ثانيتين، من غير تسطيب).\n\nتكمل؟` : (U.silent ? `البرنامج هيتقفل ويتسطّب النسخة ${U.version} في الخلفية، ويفتح لوحده خلال ثواني.\nويندوز هيسألك «تسمح؟» ← Yes.\n\nتكمل؟` : `البرنامج هيتقفل ويفتح التسطيب بتاع النسخة ${U.version}.\nويندوز هيسألك «تسمح؟» ← Yes، وبعدين كمّل التسطيب والبرنامج هيفتح تاني.\n\nتكمل؟`))) return;
     }
-    const st = document.getElementById('updSt'); if(st) st.textContent = U.light ? '⏳ بيفتح النسخة الجديدة…' : '⏳ بيفتح التسطيب…';
+    const st = document.getElementById('updSt'); if(st) st.textContent = U.light ? '⏳ بيفتح النسخة الجديدة…' : U.silent ? '⏳ بيتسطّب في الخلفية — دوس «Yes» لما ويندوز يسأل، والبرنامج هيفتح لوحده…' : '⏳ بيفتح التسطيب…';
     const r = await OA.updateNow();
     if(r && r.err){ if(st) st.textContent = ''; alert((U.light ? 'مقدرتش أفتح النسخة الجديدة: ' : 'مقدرتش أفتح التسطيب: ') + r.err + '\nجرّب تاني بعد شوية أو سطّب النسخة الجديدة يدوي.'); }
   }
@@ -28108,7 +28638,7 @@ const PERM_LVL = [['off', '🚫 مقفول'], ['view', '👁 عرض بس'], ['ed
 // what each section saves (anything not here — accounts, the logo, the inbox the copier fills… — isn't a section's)
 const PERM_KEY_SYS = {
   drv: ['drivers','garage-assign','missions','hr-data','admin-data','driver-extra-info','final-form-edits','mirror-config','cover-info','contractors','delivery-draft','drv-terms','awards','hr-punch','cmp-accept','drv-cases'],
-  eq: ['eq-contractors','eq-profiles','eq-orders','eq-invoices','eq-snippets','eq-settings','eq-tsin'],
+  eq: ['eq-contractors','eq-profiles','eq-orders','eq-invoices','eq-snippets','eq-settings','eq-tsin','eq-hasr'],
   mh: ['mh-vouchers','mh-lists','mh-prices'],
   dc: ['dc-docs','dc-settings','dc-invoices']
 };
@@ -28164,6 +28694,10 @@ function permForPage(name){
     currentUser.role = (sys ? permLevel(me, sys)==='edit' : permEditsAny(me)) ? 'admin' : 'viewer';
   }
   document.body.classList.toggle('viewer-mode', currentUser.role==='viewer' || !!(typeof FB!=='undefined' && FB.officeRO && !window.officeAPI));
+  // 1.6.8: may this user delete in the section of this page? / does he have the supervisor's «الحذف»?
+  const dsys = permPageSys(name);
+  document.body.classList.toggle('perm-candel', permIsMgr(me) || (!!dsys && permCanDelSys(dsys) && currentUser.role!=='viewer'));
+  document.body.classList.toggle('perm-capdel', permIsMgr(me) || (typeof permCan==='function' && permCan(me, 'del')));
 }
 const permActivePage = ()=>{ const a = document.querySelector('nav.tabs .tab-btn.active'); return a ? a.dataset.panel : ''; };
 {
@@ -30520,14 +31054,20 @@ const RQ_KINDS = {
   mat:{panel:'rq-mat', title:'طلبات المهمات', one:'طلب مهمات', party:'الجهة الطالبة', desc:'نوع المهمات', partyRx:/الجه[هة]? ?الطالب|الجهه|^الجهة/},
   eq: {panel:'rq-eq', title:'طلبات العمالة الفنية والمعدات', one:'طلب عمالة أو معدات', party:'المشروع', desc:'الطلب (العمالة / المعدات)', partyRx:/^(ال)?مشروع|^project/}
 };
+/* 1.6.9: the request goes by steps — ① إعداد الطلب ② المراجعة والاعتماد ③ تسليم التوريدات ④ صدور أمر التوريد / الإسناد
+   (⑤ الاستلام / التنفيذ, optional) — and «ملغي» / «مؤجل» beside them. The status is worked out from the steps. */
 const RQ_ST = {
+  prep:['تحت الإعداد', 'warn'],
   review:['تحت المراجعة والاعتماد', 'warn'],
+  deliv:['اتعتمد — لسه متسلّمش للتوريدات', 'warn'],
+  wpo:['عند التوريدات — مستني الأمر', 'info'],
   po:['صدر أمر التوريد / الإسناد', 'info'],
   recv:['تم الاستلام / التنفيذ', 'ok'],
-  closed:['مقفول', 'muted'],
+  wait:['مؤجل', 'muted'],
   cancel:['ملغي', 'bad']
 };
-const RQ_ST_ORDER = ['review', 'po', 'recv', 'closed', 'cancel'];
+const RQ_ST_ORDER = ['prep', 'review', 'deliv', 'wpo', 'po', 'recv', 'wait', 'cancel'];
+const RQ_PRE_PO = ['prep', 'review', 'deliv', 'wpo'];
 const RQ_FIELDS = [   // the columns the import looks for, in the order of the user's sheet
   ['date', 'التاريخ'], ['pr', 'رقم الطلب PR'], ['creator', 'منشئ الطلب'], ['desc', null], ['party', null], ['po', 'أمر التوريد / الإسناد PO'], ['notes', 'ملاحظات']
 ];
@@ -30566,7 +31106,7 @@ async function rqLoad(){
 function rqFix(it){
   if(!Array.isArray(it.pos)) it.pos = [];
   it.pos = it.pos.filter(p=>p && (p.no || p.fileId));
-  if(!RQ_ST[it.status]) it.status = rqAutoStatus(it);
+  rqSync(it); it.status = rqDerive(it); it.statusAuto = true;
   return it;
 }
 const rqSave = ()=>storageSet(RQ_KEY, RQ);
@@ -30620,12 +31160,48 @@ function rqStatusFromText(txt){
   if(/تم اغلاق|اتقفل|مقفول|closed|^done$|\bdone\b/.test(s)) return 'closed';
   return '';
 }
-function rqAutoStatus(it){
-  const t = rqStatusFromText([it.poText, it.notes].filter(Boolean).join(' '));
-  if(t) return t;
-  return (it.pos||[]).some(p=>p.no) ? 'po' : 'review';
+const RQ_STEP_KEYS = ['s1', 's2', 's3', 's4', 's5'];
+const RQ_STEP_NO = '①②③④⑤';
+function rqIsAsnad(it){ const t = (typeof rqTName==='function' && rqTName(it)) || ''; return !!it && (it.kind==='eq' || /تشهيل|عماله|عمالة|معدات/.test(t)); }
+function rqStepName(it, s){ return {s1:'إعداد الطلب', s2:'المراجعة والاعتماد', s3:'تسليم التوريدات', s4:rqIsAsnad(it) ? 'صدور أمر الإسناد' : 'صدور أمر التوريد', s5:'الاستلام / التنفيذ'}[s] || s; }
+// how many steps are done, in order
+function rqStepK(it){ const S = (it && it.steps) || {}; let k = 0; while(k < 5 && S[RQ_STEP_KEYS[k]]) k++; return k; }
+function rqDerive(it){ if(it.hold==='cancel' || it.hold==='wait') return it.hold; const k = rqStepK(it); return k >= 5 ? 'recv' : k===4 ? 'po' : RQ_PRE_PO[k]; }
+const rqHasPo = it=>(it.pos||[]).some(p=>p && p.no);
+function rqSigOf(it){ return {po:(it.pos||[]).map(p=>p && p.no).filter(Boolean).sort().join(','), tx:rqStatusFromText([it.poText, it.notes].filter(Boolean).join(' '))}; }
+// tick the steps up to n (in order): the last one with its date, ① with the request's date, the ones between without a date
+function rqTick(it, n, d, by, auto){
+  it.steps = it.steps || {};
+  for(let i = 0; i < n; i++){ const s = RQ_STEP_KEYS[i]; if(it.steps[s]) continue;
+    const o = {d: i===n-1 ? (d||'') : (s==='s1' ? (it.date||'') : ''), by: by||''}; if(auto) o.auto = true; it.steps[s] = o; }
 }
-const rqLate = it=>it.status==='review' && !(it.pos||[]).some(p=>p.no) && !(rqPrType(it.pr)||{}).noPo && (()=>{ const a = rqAge(it.date); return a!=null && a >= ((RQ && RQ.set.days) || RQ_DEF.days); })();
+function rqUntick(it, from){ if(!it.steps) return; for(let i = from; i < 5; i++) delete it.steps[RQ_STEP_KEYS[i]]; }
+// the steps follow what the line says: a PO number written → ④; «تم الاستلام» in the notes → ⑤; «إلغاء» → ملغي.
+// Only when that part of the line changes, so a tick he set or took off himself stays as he left it.
+function rqSync(it){
+  const sig = rqSigOf(it);
+  if(!it.steps || typeof it.steps!=='object' || Array.isArray(it.steps)){
+    const old = it.status; it.steps = {};
+    rqTick(it, 1, it.date||'');
+    if(old==='po') rqTick(it, 4, '');
+    else if(old==='recv' || old==='closed') rqTick(it, 5, '');
+    else if(old==='cancel'){ it.hold = 'cancel'; if(rqHasPo(it)) rqTick(it, 4, ''); }
+    if(['review', 'po', 'recv', 'closed', 'cancel'].includes(old)){ it.autoSig = sig; return it; }   // saved before this update: its status says it
+  }
+  const prev = it.autoSig || {po:'', tx:''};
+  if(sig.po!==prev.po){
+    if(sig.po && !it.steps.s4) rqTick(it, 4, rqToday(), (typeof rqMe==='function' ? rqMe() : ''), true);
+    else if(!sig.po && it.steps.s4 && it.steps.s4.auto){ rqUntick(it, 3); ['s3', 's2'].every(k=>{ const t = it.steps[k]; if(t && t.auto){ delete it.steps[k]; return true; } return false; }); }   // the PO taken off: what it ticked goes with it
+  }
+  if(sig.tx && sig.tx!==prev.tx){
+    if(sig.tx==='cancel'){ if(!it.hold) it.hold = 'cancel'; }
+    else if(!it.steps.s5) rqTick(it, 5, '', '', true);
+  }
+  it.autoSig = sig;
+  return it;
+}
+function rqAutoStatus(it){ rqSync(it); return rqDerive(it); }
+const rqLate = it=>RQ_PRE_PO.includes(it.status) && !(it.pos||[]).some(p=>p.no) && !(rqPrType(it.pr)||{}).noPo && (()=>{ const a = rqAge(it.date); return a!=null && a >= ((RQ && RQ.set.days) || RQ_DEF.days); })();
 // the PO cell: one or more numbers ("7100237934 7100237938 …") and maybe words
 function rqPoCell(v){
   const s = rqLat(v).trim(); if(!s) return {nos:[], rest:''};
@@ -30831,7 +31407,7 @@ async function rqImpSave(kind){
 }
 
 /* ---------- the form (إضافة / تعديل) ---------- */
-function rqNewItem(kind){ return {id:rqId(), kind, date:rqToday(), dateRaw:'', pr:'', creator:'', desc:'', party:'', pos:[{no:''}], poText:'', notes:'', status:'review', statusAuto:true}; }
+function rqNewItem(kind){ return {id:rqId(), kind, date:rqToday(), dateRaw:'', pr:'', creator:'', desc:'', party:'', pos:[{no:''}], poText:'', notes:'', status:'', statusAuto:true}; }
 function rqOpenForm(kind, id){
   if(!rqCanEdit()){ eqStatus('rqStatus-'+kind, 'معندكش صلاحية إضافة وتعديل في متابعة الطلبات.', 'err'); return; }
   const src = id ? RQ.items.find(x=>x.id===id) : null;
@@ -30848,7 +31424,15 @@ function rqFormRead(kind){
   it.pr = rqNo(it.pr);
   P.querySelectorAll('.rq-form .rq-po-no').forEach(el=>{ const p = it.pos[+el.dataset.i]; if(p) p.no = rqNo(el.value); });
   const pg = P.querySelector('.rq-form [data-page]'); if(pg && RQ_KINDS[pg.value]) E.page = pg.value;
-  const s = P.querySelector('.rq-form [data-st]'); if(s){ if(s.value==='auto'){ it.statusAuto = true; } else { if(s.value!==it.status || it.statusAuto===false) it.statusAuto = false; it.status = s.value; } }
+  const chk = RQ_STEP_KEYS.map(k=>{ const c = P.querySelector(`.rq-form [data-stp="${k}"]`); return c ? c.checked : null; });
+  if(!chk.includes(null)){
+    const m = chk.lastIndexOf(true), old = it.steps || {}, S2 = {};
+    for(let i = 0; i <= m; i++){ const k = RQ_STEP_KEYS[i], di = P.querySelector(`.rq-form [data-stpd="${k}"]`), d = di ? di.value : '';
+      S2[k] = {d: d || (old[k] ? '' : (chk[i] ? rqToday() : (k==='s1' ? (it.date||'') : ''))), by: old[k] ? (old[k].by||'') : rqMe()}; }
+    it.steps = S2;
+  }
+  const hs = P.querySelector('.rq-form [data-hold]'); if(hs) it.hold = ['wait', 'cancel'].includes(hs.value) ? hs.value : '';
+  it.statusAuto = true;
   if(it.date) it.dateRaw = '';
 }
 async function rqFormFile(kind, which, i, file){
@@ -30943,7 +31527,7 @@ function rqFiltered(kind){
   const U = RQ_UI[kind], q = rqN(U.q);
   return rqItems(kind).filter(it=>{
     if(U.f==='late'){ if(!rqLate(it)) return false; }
-    else if(U.f==='nopo'){ if(it.pos.some(p=>p.no) || ['cancel', 'closed'].includes(it.status)) return false; }
+    else if(U.f==='nopo'){ if(it.pos.some(p=>p.no) || ['cancel', 'closed', 'wait'].includes(it.status)) return false; }
     else if(U.f==='nopdf'){ if(it.prFileId && it.pos.every(p=>!p.no || p.fileId)) return false; }
     else if(U.f!=='all' && it.status!==U.f) return false;
     if(U.party && rqN(it.party)!==U.party) return false;
@@ -30961,7 +31545,7 @@ function rqRender(kind){
   const P = rqPanel(kind); if(!P || !RQ) return;
   const K = RQ_KINDS[kind], U = RQ_UI[kind], all = rqItems(kind), ed = rqCanEdit(), E = RQ_EDIT[kind], I = RQ_IMP[kind];
   const c = {all:all.length, late:0, nopo:0, nopdf:0}; RQ_ST_ORDER.forEach(s=>c[s] = 0);
-  all.forEach(it=>{ c[it.status] = (c[it.status]||0)+1; if(rqLate(it)) c.late++; if(!it.pos.some(p=>p.no) && !['cancel', 'closed'].includes(it.status)) c.nopo++; if(!it.prFileId || it.pos.some(p=>p.no && !p.fileId)) c.nopdf++; });
+  all.forEach(it=>{ c[it.status] = (c[it.status]||0)+1; if(rqLate(it)) c.late++; if(!it.pos.some(p=>p.no) && !['cancel', 'closed', 'wait'].includes(it.status)) c.nopo++; if(!it.prFileId || it.pos.some(p=>p.no && !p.fileId)) c.nopdf++; });
   const shown = rqFiltered(kind), st = P.querySelector('#rqStatus-'+kind), stTxt = st ? [st.textContent, st.className] : null;
   const tile = (key, n, l, cls)=>`<button type="button" class="stk-tile rq-tile viewer-ok ${cls||''}${U.f===key?' on':''}" data-f="${key}"><b>${n}</b><span>${l}</span></button>`;
   const parties = rqOpts(kind, 'party'), creators = rqOpts(kind, 'creator');
@@ -30983,7 +31567,7 @@ function rqRender(kind){
         <div class="field"><label>نبّهني لو الطلب عدّى عليه (يوم) من غير PO</label><input type="number" id="rqDays-${kind}" min="1" max="365" step="1" value="${RQ.set.days}" style="width:90px;" dir="ltr"></div>
         <button type="button" class="btn" id="rqDaysSave-${kind}"${ed?'':' disabled'}>💾 حفظ</button>
       </div>
-      <p class="hint" style="margin-top:6px;">التنبيه للطلبات اللي حالتها «تحت المراجعة والاعتماد» ومفيهاش PO، في الصفحة دي وفي الرئيسية. الرقم ده واحد للمهمات وللعمالة والمعدات.</p>
+      <p class="hint" style="margin-top:6px;">التنبيه للطلبات اللي لسه مصدرلهاش أمر (خطوة ④) ومفيهاش PO، ومش ملغية ولا مؤجلة، في الصفحة دي وفي الرئيسية. الرقم ده واحد للمهمات وللعمالة والمعدات.</p>
     </details>
   </div>
   ${I ? rqImpHtml(kind) : ''}
@@ -31065,7 +31649,9 @@ function rqFormHtml(kind){
       ${it.poText ? `<div class="hint" style="margin-top:4px;">مكتوب في خانة الـ PO في الشيت: ${rqEsc(it.poText)}</div>` : ''}
     </div>
     <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:8px;">
-      <div class="field"><label>الحالة</label><select data-st="1">${it.statusAuto!==false ? `<option value="auto" selected>تلقائي (${RQ_ST[auto][0]})</option>` : '<option value="auto">تلقائي</option>'}${RQ_ST_ORDER.map(s=>`<option value="${s}"${it.statusAuto===false && it.status===s ? ' selected' : ''}>${RQ_ST[s][0]}</option>`).join('')}</select></div>
+      <div class="field rqx-form"><label>الخطوات <span class="hint">(بالترتيب — اللي تعلّم عليها بتتعلّم اللي قبلها)</span></label>
+        ${RQ_STEP_KEYS.map((s, i)=>{ const st = (it.steps||{})[s]; return `<div class="rqx-fs"><label><input type="checkbox" data-stp="${s}"${st ? ' checked' : ''}> ${RQ_STEP_NO[i]} ${rqEsc(rqStepName(it, s))}${s==='s5' ? ' <span class="hint">(اختياري)</span>' : ''}</label><input type="date" data-stpd="${s}" value="${rqEsc(st && st.d || '')}" dir="ltr"></div>`; }).join('')}
+        <div class="rqx-fs"><label>الطلب</label><select data-hold><option value="">ماشي</option><option value="wait"${it.hold==='wait' ? ' selected' : ''}>⏸ مؤجل</option><option value="cancel"${it.hold==='cancel' ? ' selected' : ''}>✕ ملغي</option></select></div></div>
       <div class="field" style="flex:1;min-width:240px;"><label>ملاحظات</label><textarea data-f="notes" rows="2" style="width:100%;">${rqEsc(it.notes)}</textarea></div>
     </div>
     <div class="row" style="gap:8px;margin-top:10px;">
@@ -31617,7 +32203,7 @@ async function rqBulkSave(kind){
   const fill = (x, f, v)=>{ if(v && !String(x[f]||'').trim()) x[f] = v; };
   const store = async r=>{ if(!r.fileId){ r.fileId = await eqFilePut(r.file, r.name, {kind:'rq'}); put.push(r.fileId); } return r.fileId; };
   const newItem = (page, R, fromOrder)=>{ const it = {id:rqId(), kind:page, date:fromOrder ? '' : (R.date||''), dateRaw:'', pr:rqNo(R.pr), creator:'', desc:fromOrder ? (R.items||[]).map(x=>x.desc).filter(Boolean).slice(0, 3).join(' + ') : rqPdfDescOf(R),
-    party:rqPartyFrom(R, page), pos:[], poText:'', notes:'', status:'review', statusAuto:true, at:now, by:me, src:'PDF'}; RQ.items.push(it); done.new++; return it; };
+    party:rqPartyFrom(R, page), pos:[], poText:'', notes:'', status:'', statusAuto:true, at:now, by:me, src:'PDF'}; RQ.items.push(it); done.new++; return it; };
   const addPo = async (x, r)=>{ const R = r.R; let p = x.pos.find(q=>rqNo(q.no)===R.po);
     if(!p){ p = x.pos.find(q=>!q.no && !q.fileId); if(p) p.no = R.po; else { p = {no:R.po}; x.pos.push(p); } }
     if(!p.fileId){ p.fileId = await store(r); p.fileName = r.name; }
@@ -31690,7 +32276,7 @@ async function dcPageTurn(J, i, d){
   J._orient = 1;
   if(J===dcNew){ dcRenderPages(); dcRenderEditor(); dcRenderCurReview(); dcStartRead(); }
 }
-const dcRenderCurReview = ()=>{ if(dcNew && dcNew.mode==='inv' && typeof dcRenderInvReview==='function') dcRenderInvReview(); else dcRenderReview(); };
+const dcRenderCurReview = ()=>dcRenderReview();   // 1.6.9: dcRenderReview draws the invoice's review too (with its box) — calling dcRenderInvReview() bare failed
 
 // a PDF: each page is turned (counted from the file as it came), the file is made again from the turned pages
 async function dcPdfTurn(J, rots){
@@ -31722,7 +32308,7 @@ async function dcPdfTurn(J, rots){
     }
   }catch(e){ J._rotStop = false; J._rotPend = null; say(''); alert('مقدرتش ألف الصفحات: '+(e.message||e)); return; }
   J.pdf.blob = blob; J.pdf.rots = R; J._rotPend = null;
-  Object.assign(J, {ocr:[], allRead:false, parsed:null, _filled:null, thumbBig:null, pdfThumbs:[], _cv:null, _xtra:false, readErr:''});
+  Object.assign(J, {ocr:[], allRead:false, parsed:null, _filled:null, thumbBig:null, pdfThumbs:[], _cv:null, _xtra:false, readErr:'', _pin:null});
   try{ await dcPdfPages(blob, async (cv, i)=>{ J.pdfThumbs.push(await dcThumb(cv, 180)); if(i>=12) return false; }, 40, 12); }catch(e){}
   if(gen!==J._rotGen) return;
   J._rotStop = false; say('');
@@ -32004,7 +32590,7 @@ async function rqgSeedApply(mode){
           const of = new Map((x.pos||[]).map(p=>[rqNo(p.no), p]));
           nu.pos = nu.pos.map(p=>{ const o = of.get(rqNo(p.no)); return o ? Object.assign({}, o) : p; });
           (x.pos||[]).forEach(p=>{ if(p.fileId && !p.no) nu.pos.push(Object.assign({}, p)); else if(p.fileId && !nu.pos.some(q=>q.fileId===p.fileId)) dropF.push(p.fileId); });
-          if(x.statusAuto===false){ nu.status = x.status; nu.statusAuto = false; }
+          if(x.steps){ nu.steps = JSON.parse(JSON.stringify(x.steps)); nu.hold = x.hold || ''; if(x.autoSig) nu.autoSig = x.autoSig; nu.status = rqAutoStatus(nu); }
           nu.id = x.id; return; }
         if(!x.src) keep.push(x);            // added by hand (an import or the sheet's data always writes where it came from)
         else dropF.push(...rqFilesOf(x));
@@ -32062,13 +32648,13 @@ function rqgRowHtml(kind, it, i, ed, E){
     return `<tr data-id="${rqEsc(it.id)}" class="${rqLate(it) ? 'rq-late' : ''}${RQG.flash===it.id ? ' rqg-flash' : ''}${E && E.it.id===it.id ? ' rq-editing' : ''}">
       <td class="rqg-c-line" title="${it.line ? 'سطر '+it.line+' في '+rqEsc(it.src||'الشيت') : 'اتضاف في البرنامج'}">${i+1}</td>
       ${RQG_EF.map(f=>`<td class="rqg-c-${f}" data-f="${f}">${rqgCell(it, f)}</td>`).join('')}
-      <td class="rqg-c-status"><select class="rq-st ${cls}" data-id="${rqEsc(it.id)}"${ed?'':' disabled'}>${RQ_ST_ORDER.map(s=>`<option value="${s}"${it.status===s?' selected':''}>${RQ_ST[s][0]}</option>`).join('')}${it.statusAuto===false ? '<option value="auto">↺ رجّعها تلقائي</option>' : ''}</select>${it.statusAuto===false ? '<div class="rq-age" title="الحالة دي متغيرة باليد">باليد</div>' : ''}</td>
+      <td class="rqg-c-status">${rqxHtml(it, ed)}</td>
       <td class="rqg-c-act"><button type="button" class="btn ghost rqg-edit" data-id="${rqEsc(it.id)}" title="عدّل السطر ده"${ed?'':' disabled'}>✏️</button><button type="button" class="btn ghost rq-ed" data-id="${rqEsc(it.id)}" title="النموذج المفصّل: ملفات PDF وأكتر من PO"${ed?'':' disabled'}>📎</button><button type="button" class="btn ghost rq-del" data-id="${rqEsc(it.id)}" title="مسح"${ed?'':' disabled'}>🗑</button></td></tr>`; }
 rqRender = function(kind){
   const P = rqPanel(kind); if(!P || !RQ) return;
   const K = RQ_KINDS[kind], U = RQ_UI[kind], all = rqItems(kind), ed = rqCanEdit(), E = RQ_EDIT[kind], I = RQ_IMP[kind];
   const c = {all:all.length, late:0, nopo:0, nopdf:0}; RQ_ST_ORDER.forEach(s=>c[s] = 0);
-  all.forEach(it=>{ c[it.status] = (c[it.status]||0)+1; if(rqLate(it)) c.late++; if(!it.pos.some(p=>p.no) && !['cancel', 'closed'].includes(it.status)) c.nopo++; if(!it.prFileId || it.pos.some(p=>p.no && !p.fileId)) c.nopdf++; });
+  all.forEach(it=>{ c[it.status] = (c[it.status]||0)+1; if(rqLate(it)) c.late++; if(!it.pos.some(p=>p.no) && !['cancel', 'closed', 'wait'].includes(it.status)) c.nopo++; if(!it.prFileId || it.pos.some(p=>p.no && !p.fileId)) c.nopdf++; });
   const shown = rqgSorted(kind, rqFiltered(kind)), st = P.querySelector('#rqStatus-'+kind), stTxt = st ? [st.textContent, st.className] : null;
   const wrapOld = P.querySelector('.rqg-wrap'), keep = wrapOld ? [wrapOld.scrollTop, wrapOld.scrollLeft] : null;
   const parties = rqOpts(kind, 'party'), creators = rqOpts(kind, 'creator'), S = RQG.sort[kind];
@@ -32092,7 +32678,7 @@ rqRender = function(kind){
       <button type="button" class="btn ghost rqg-b" id="rqAdd-${kind}"${ed?'':' disabled'} title="طلب جديد بالنموذج المفصّل (ملفات PDF وأكتر من PO)">📝 نموذج مفصّل</button>
       <details class="rqg-set"><summary class="btn ghost rqg-b">⚙️</summary><div class="rqg-setin">
         <div class="field"><label>نبّهني لو الطلب عدّى عليه (يوم) من غير PO</label><div class="row" style="gap:6px;"><input type="number" id="rqDays-${kind}" min="1" max="365" step="1" value="${RQ.set.days}" style="width:90px;" dir="ltr"><button type="button" class="btn" id="rqDaysSave-${kind}"${ed?'':' disabled'}>💾 حفظ</button></div></div>
-        <p class="hint">التنبيه للطلبات اللي حالتها «تحت المراجعة والاعتماد» ومفيهاش PO، هنا وفي الرئيسية. الرقم ده واحد للصفحتين.</p>
+        <p class="hint">التنبيه للطلبات اللي لسه مصدرلهاش أمر (خطوة ④) ومفيهاش PO، ومش ملغية ولا مؤجلة، هنا وفي الرئيسية. الرقم ده واحد للصفحتين.</p>
         <button type="button" class="btn ghost" id="rqgWReset-${kind}" style="margin-bottom:8px;">↔ رجّع عرض الأعمدة زي ما كان</button><br>
         <button type="button" class="btn danger" id="rqClear-${kind}"${ed && all.length?'':' disabled'}>🗑 مسح كل ${K.title}</button>
       </div></details>
@@ -32125,7 +32711,7 @@ rqRender = function(kind){
       <td><input data-n="party" value="${rqEsc(L.party||'')}" list="rqgDlP-${kind}"></td>
       <td><input data-n="po" dir="ltr" placeholder="PO لو موجود"></td>
       <td><input data-n="notes"></td>
-      <td><span class="rqg-mt">بتتحدد لوحدها</span></td>
+      <td><span class="rqg-mt">① بيتعلّم لوحده (وأي PO ← ④)</span></td>
       <td><button type="button" class="btn rqg-addb" id="rqgAdd-${kind}" title="ضيف (أو Enter)">➕ ضيف</button></td></tr>` : ''}
   </thead><tbody>${shown.slice(0, 2000).map((it, i)=>rqgRowHtml(kind, it, i, ed, E)).join('')}
   </tbody></table>
@@ -33256,6 +33842,7 @@ setInterval(()=>{ if(ibOn() && !document.hidden) ibSync().catch(()=>{}); }, 6000
 
 // saved from another computer meanwhile → not saved twice
 async function ibStillThere(id){
+  try{ if((await dcIbGone()).some(x=>x && x.id===id)) return false; }catch(e){}
   try{
     if(window.officeAPI && window.OB && OB.online){
       const g = await window.officeAPI.get('dc-inbox');
@@ -34775,10 +35362,11 @@ async function actFetch(){
   const rows = [];
   (r.log||[]).filter(e=>e && e.key && !ACT_SKIP.test(e.key)).sort((a,b)=>(b.seq||0)-(a.seq||0)).forEach(e=>{
     const last = rows[rows.length-1];
-    if(last && last.key===e.key && last.by===e.by && last.dev===e.dev && e.at && last.at0 && last.at0 - e.at < 180000){ last.n++; last.at0 = e.at; return; }
-    rows.push({key:e.key, by:e.by||'', dev:e.dev||'', at:e.at||0, at0:e.at||0, n:1, del:!!e.del});
+    // الحفظ المتكرر لنفس الجزء بدون تفاصيل = سطر واحد؛ اللي فيه تفاصيل (قديم←جديد) بيفضل لوحده
+    if(!e.diff && last && !last.diff && last.key===e.key && last.by===e.by && last.dev===e.dev && e.at && last.at0 && last.at0 - e.at < 180000){ last.n++; last.at0 = e.at; return; }
+    rows.push({key:e.key, by:e.by||'', dev:e.dev||'', at:e.at||0, at0:e.at||0, n:1, del:!!e.del, diff:e.diff||null, seq:e.seq||0});
   });
-  ACT.rows = rows.slice(0, 200);
+  ACT.rows = rows.slice(0, 400);
   return true;
 }
 function actRenderPresence(){
@@ -34802,6 +35390,57 @@ function actRenderPresence(){
     pill.title = on.map(d=>`${d.user} — ${d.name}`).join('\n');
   }
 }
+/* ============ 1.3.0 — سجل الحركة بالقديم←الجديد ============ */
+// أسماء الخانات بالعربي (المعروفة؛ غير كده بيظهر اسم الخانة زي ما هو)
+const ACT_FIELD = {
+  B2:'المقاول', B6:'كود المورد', B10:'التاريخ', B13:'الأعمال', kind:'النوع', no:'الرقم', type:'النوع', subject:'الموضوع', amount:'القيمة', value:'القيمة', price:'السعر', total:'الإجمالي',
+  date:'التاريخ', from:'من', to:'إلى', days:'الأيام', status:'الحالة', desc:'الوصف', name:'الاسم', title:'العنوان', note:'ملاحظة', notes:'ملاحظات',
+  contractor:'المقاول', vendor:'المورد', order:'أمر الإسناد', orders:'أوامر الإسناد', chassis:'الشاسيه', person:'الشخص', project:'المشروع', month:'الشهر',
+  qty:'الكمية', count:'العدد', ref:'المرجع', period:'الفترة', dir:'النوع', reason:'السبب', stage:'المرحلة', deadline:'الميعاد'
+};
+const actFld = f => ACT_FIELD[f] || f;
+function actVerb(r){
+  const d = r.diff; if(!d) return EXT_KEY_VERB[r.key] || ('عدّل ' + '');
+  if(d.t === 'new') return '➕ بدأ';
+  if(d.t === 'remove') return '🗑 مسح كل';
+  if(d.t === 'list'){ const ops = new Set((d.recs||[]).map(x=>x.op));
+    if(ops.size === 1 && ops.has('add')) return '➕ ضاف في';
+    if(ops.size === 1 && ops.has('del')) return '🗑 مسح من';
+    if(ops.size === 1 && ops.has('edit')) return '✏️ عدّل في'; return '✏️ غيّر في'; }
+  return '✏️ عدّل';
+}
+// عنوان السجلة من الخانات القصيرة
+function actLabel(key, snap){
+  snap = snap || {};
+  const pick = (...ks)=>{ for(const k of ks){ if(snap[k]) return String(snap[k]); } return ''; };
+  let lbl = '';
+  if(/invoice/.test(key)) lbl = [pick('B2','contractor','name'), pick('kind'), pick('no')].filter(Boolean).join(' — ');
+  else lbl = pick('name','title','subject','desc','B2','contractor','type','person','project','label');
+  return lbl || ('سجل ' + (snap.id!=null ? '#'+String(snap.id).slice(0,6) : ''));
+}
+function actChips(fields){
+  return (fields||[]).map(f=>{
+    const o = f.o==='' ? '—' : f.o, n = f.n==='' ? '—' : f.n;
+    return `<span class="act-f"><span class="act-fn">${escapeHtml(actFld(f.f))}:</span> <span class="act-old">${escapeHtml(o)}</span> ← <span class="act-new">${escapeHtml(n)}</span></span>`;
+  }).join('');
+}
+function actRenderDiff(key, d){
+  if(!d) return '';
+  if(d.t === 'new') return `<div class="act-diff"><span class="act-badge add">جديد</span></div>`;
+  if(d.t === 'remove') return `<div class="act-diff"><span class="act-badge del">اتمسح كله</span>${d.snap&&d.snap.n?` <span class="act-sub">(${d.snap.n} سجل)</span>`:''}</div>`;
+  if(d.t === 'scalar') return `<div class="act-diff">${actChips([{f:'القيمة',o:d.o,n:d.n}])}</div>`;
+  if(d.t === 'obj') return `<div class="act-diff">${actChips(d.fields)}${d.more?` <span class="act-sub">و${d.more} غيرهم</span>`:''}</div>`;
+  if(d.t === 'list'){
+    const rows = (d.recs||[]).map(x=>{
+      const lbl = escapeHtml(actLabel(key, x.snap));
+      if(x.op === 'add') return `<div class="act-r"><span class="act-badge add">ضاف</span> <b>${lbl}</b></div>`;
+      if(x.op === 'del') return `<div class="act-r"><span class="act-badge del">مسح</span> <b>${lbl}</b></div>`;
+      return `<div class="act-r"><span class="act-badge edit">عدّل</span> <b>${lbl}</b>${x.fields&&x.fields.length?` <span class="act-fs">${actChips(x.fields)}</span>`:''}</div>`;
+    }).join('');
+    return `<div class="act-diff">${rows}${d.more?`<div class="act-sub">و${d.more} سجل كمان</div>`:''}</div>`;
+  }
+  return '';
+}
 function actDrawLog(){
   const box = document.getElementById('extLogList'), sel = document.getElementById('extLogWho'); if(!box) return;
   if(sel){ const cur = sel.value, names = [...new Set(ACT.rows.map(r=>r.by).filter(Boolean))]; sel.innerHTML = '<option value="">الكل</option>' + names.map(n=>`<option${n===cur?' selected':''}>${escapeHtml(n)}</option>`).join(''); }
@@ -34812,8 +35451,10 @@ function actDrawLog(){
   rows.forEach(r=>{
     const day = r.at ? extDay(r.at) : 'قبل التحديث ده (من غير وقت)';
     if(day!==lastDay){ html += `<div class="ext-day">${day}</div>`; lastDay = day; }
-    const what = r.del ? ('مسح ' + (FB_KEY_NAMES[r.key]||r.key)) : (EXT_KEY_VERB[r.key] || ('عدّل ' + (FB_KEY_NAMES[r.key]||r.key)));
-    html += `<div class="ext-log"><span class="ext-time mono">${r.at ? extClock(r.at) : '—'}</span><span class="ext-av">${escapeHtml((r.by||'؟').slice(0,1))}</span><div><b>${escapeHtml(r.by||'—')}</b> ${escapeHtml(what)}${r.n>1?` <span class="ext-sub">(${r.n} مرات)</span>`:''}<div class="ext-sub">${escapeHtml(r.dev || (ACT.main && ACT.main.name) || 'الجهاز الرئيسي')}</div></div></div>`;
+    const sec = FB_KEY_NAMES[r.key] || r.key;
+    const what = r.del ? ('🗑 مسح ' + sec) : (actVerb(r) + ' ' + sec);
+    const detail = r.diff ? actRenderDiff(r.key, r.diff) : '';
+    html += `<div class="ext-log${detail?' has-det':''}"><span class="ext-time mono">${r.at ? extClock(r.at) : '—'}</span><span class="ext-av">${escapeHtml((r.by||'؟').slice(0,1))}</span><div class="ext-log-b"><b>${escapeHtml(r.by||'—')}</b> ${escapeHtml(what)}${r.n>1?` <span class="ext-sub">(${r.n} مرات)</span>`:''}<div class="ext-sub">${escapeHtml(r.dev || (ACT.main && ACT.main.name) || 'الجهاز الرئيسي')}</div>${detail}</div></div>`;
   });
   box.innerHTML = html;
 }
@@ -36227,7 +36868,7 @@ body.theme-dark .rqs-key .rqs-chip{background:transparent;color:inherit;}
 </style>
 <script id="rq93js">
 {
-  const RQS_C = {review:'#E0A23B', po:'#2F6EA8', recv:'#3A8F5C', closed:'#8A94A3', cancel:'#C0504D'};
+  const RQS_C = {prep:'#C9A227', review:'#E0A23B', deliv:'#D9822B', wpo:'#7A6FB0', po:'#2F6EA8', recv:'#3A8F5C', wait:'#8A94A3', cancel:'#C0504D'};
   const TDS_C = {sent:'#E0A23B', po:'#3A8F5C'};
   // the row gets its status' class
   const _row = rqgRowHtml;
@@ -36262,7 +36903,7 @@ body.theme-dark .rqs-key .rqs-chip{background:transparent;color:inherit;}
   };
 
   // Excel: every row in its status' light color, the status cell in the strong one (same data and columns as before)
-  const XL = {review:['FFF6E3', 'FCE7C0', '7A4A00'], po:['EEF4FB', 'D6E6F5', '1F4E79'], recv:['EEF8F1', 'D3EEDC', '1E5E38'], closed:['F3F4F6', 'E3E6EB', '444F5D'], cancel:['FDF1F0', 'F6D5D3', '8A1F1C'],
+  const XL = {prep:['FFF9E6', 'FBEFC2', '6B5300'], deliv:['FFF3EA', 'FADCC4', '7A3E0B'], wpo:['F4F2FA', 'E1DCF2', '41367A'], wait:['F3F4F6', 'E3E6EB', '444F5D'], review:['FFF6E3', 'FCE7C0', '7A4A00'], po:['EEF4FB', 'D6E6F5', '1F4E79'], recv:['EEF8F1', 'D3EEDC', '1E5E38'], closed:['F3F4F6', 'E3E6EB', '444F5D'], cancel:['FDF1F0', 'F6D5D3', '8A1F1C'],
     sent:['FFF6E3', 'FCE7C0', '7A4A00'], tpo:['EEF8F1', 'D3EEDC', '1E5E38']};
   const fill = c=>({type:'pattern', pattern:'solid', fgColor:{argb:'FF'+c}});
   rqExport = async function(kind){
@@ -36270,11 +36911,13 @@ body.theme-dark .rqs-key .rqs-chip{background:transparent;color:inherit;}
       if(!(await ensureExcelJS())){ eqStatus('rqStatus-'+kind, 'محتاج إنترنت أول مرة عشان أحمّل أداة الإكسيل.', 'err'); return; }
       const K = RQ_KINDS[kind], rows = rqFiltered(kind);
       const head = ['التاريخ', 'رقم الطلب PR', 'نوع الطلب', 'منشئ الطلب', K.desc, K.party, 'أمر التوريد / الإسناد PO', 'نوع الأمر', 'المورد / المقاول', 'الحالة', 'ملاحظات', 'PDF الطلب', 'PDF أمر التوريد / الإسناد', 'أيام من غير PO'];
+      head.push(...RQ_STEP_KEYS.map((k, n)=>RQ_STEP_NO[n]+' '+(k==='s4' ? (kind==='eq' ? 'صدور أمر الإسناد' : 'صدور أمر التوريد / الإسناد') : rqStepName({kind}, k))));
       const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet(K.title.slice(0, 31), {views:[{rightToLeft:true, state:'frozen', ySplit:1}]});
       ws.addRow(head);
       rows.forEach(it=>ws.addRow([it.date ? rqShowDate(it.date) : it.dateRaw, it.pr, rqTName(it), it.creator, it.desc, it.party, [...it.pos.map(p=>p.no).filter(Boolean), it.poText].filter(Boolean).join(' / '),
         [...new Set(it.pos.map(p=>(rqPoType(p.no)||{}).short).filter(Boolean))].join(' / '), [...new Set(it.pos.map(p=>p.meta && p.meta.vendor).filter(Boolean))].join(' / '), (RQ_ST[it.status]||[''])[0], it.notes,
-        it.prFileId ? 'مرفوع' : '', it.pos.some(p=>p.fileId) ? `${it.pos.filter(p=>p.fileId).length} مرفوع` : '', rqLate(it) ? rqAge(it.date) : '']));
+        it.prFileId ? 'مرفوع' : '', it.pos.some(p=>p.fileId) ? `${it.pos.filter(p=>p.fileId).length} مرفوع` : '', rqLate(it) ? rqAge(it.date) : '',
+        ...RQ_STEP_KEYS.map(k=>{ const st = (it.steps||{})[k]; return st ? (st.d ? rqShowDate(st.d) : '✓') : ''; })]));
       head.forEach((h, i)=>{ ws.getColumn(i+1).width = i===4 ? 60 : i===10 ? 40 : i===6 || i===8 ? 26 : 16; });
       const bd = {top:{style:'thin', color:{argb:'FFBFC6D1'}}, left:{style:'thin', color:{argb:'FFBFC6D1'}}, bottom:{style:'thin', color:{argb:'FFBFC6D1'}}, right:{style:'thin', color:{argb:'FFBFC6D1'}}};
       ws.getRow(1).eachCell(c=>{ c.font = {bold:true, color:{argb:'FFFFFFFF'}}; c.fill = fill('1F4E79'); c.alignment = {horizontal:'center', vertical:'middle', wrapText:true}; c.border = bd; });
@@ -36570,6 +37213,589 @@ function wsSignXml(xml){
   try{ mo.observe(document.body, {childList:true, subtree:true}); }catch(e){}
   window.pdScan = pdScan;
 }
+</script>
+
+<style id="sec99css">
+/* سجل الحركة بالقديم←الجديد */
+.ext-log.has-det{align-items:flex-start;}
+.ext-log-b{flex:1;min-width:0;}
+.act-diff{margin-top:5px;padding-right:2px;display:flex;flex-direction:column;gap:3px;}
+.act-r{font-size:13px;line-height:1.7;}
+.act-badge{display:inline-block;font-size:11px;font-weight:700;border-radius:5px;padding:1px 7px;vertical-align:middle;}
+.act-badge.add{background:#E4F3E7;color:#1F6F3B;} .act-badge.del{background:#FBE3DD;color:#B4532F;} .act-badge.edit{background:#FBEFD6;color:#9A6B16;}
+.act-f{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;background:#F6F4EE;border:1px solid var(--line,#E2DACB);border-radius:6px;padding:1px 7px;margin:2px 3px 2px 0;font-size:12.5px;}
+.act-fn{color:#6B6F66;font-weight:600;}
+.act-old{color:#B4532F;text-decoration:line-through;opacity:.8;} .act-new{color:#1F6F3B;font-weight:700;}
+.act-fs{display:inline-flex;flex-wrap:wrap;gap:2px;} .act-sub{font-size:11.5px;color:#6B6F66;}
+/* كارت الأمان */
+.sec-card .sec-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line,#E2DACB);flex-wrap:wrap;}
+.sec-card .sec-row:last-child{border-bottom:none;}
+.sec-fp{font-family:Consolas,monospace;font-size:17px;letter-spacing:2px;font-weight:700;color:var(--teal,#1F6F6B);direction:ltr;user-select:all;}
+.sec-pill{font-size:12px;font-weight:700;border-radius:20px;padding:2px 11px;}
+.sec-pill.on{background:#E4F3E7;color:#1F6F3B;} .sec-pill.off{background:#FBEFD6;color:#9A6B16;}
+</style>
+<script id="sec99js">
+/* ============ 1.4.0 — كارت أمان البرنامج (المديرين الأساسيين) ============
+   حماية البرنامج نفسه بالتفعيل. الملفات (الجوابات/المستخلصات) مش مشفّرة عمداً. */
+(function(){
+  if(!window.officeAPI || !officeAPI.secureStatus) return;   // بس في النسخة المتسطبة
+  let SEC = null;
+  async function secLoad(){ try{ SEC = await officeAPI.secureStatus(); }catch(e){ SEC = null; } return SEC; }
+  function secCard(){
+    if(!SEC) return '';
+    const act = SEC.activation || {};
+    const actPill = !act.enabled ? '<span class="sec-pill off">مطفّي</span>' : (act.ok ? '<span class="sec-pill on">الجهاز مفعّل</span>' : '<span class="sec-pill off">مش مفعّل</span>');
+    return '<div class="card sec-card"><h2 style="display:flex;align-items:center;gap:8px;">🔒 أمان البرنامج</h2>'
+      + '<div class="sec-row"><div><b>🖥 بصمة الجهاز ده</b><div class="ext-sub">' + (act.enabled?'لازمة لتفعيل أي جهاز جديد.':'نظام التفعيل مش متشغّل في النسخة دي.') + '</div></div><div style="text-align:left"><div class="sec-fp">' + escapeHtml(SEC.fingerprint||'—') + '</div>' + actPill + '</div></div>'
+      + '<div class="sec-row"><div><b>🛡 حماية البرنامج</b><div class="ext-sub">' + (act.enabled?'البرنامج مايشتغلش على جهاز تاني غير المفعّل — حتى بملف التسطيب. الحد 8 أجهزة.':'شغّل نظام التفعيل عشان تقفل البرنامج على أجهزتك بس.') + '</div></div>' + (act.enabled?'<span class="sec-pill on">مقفول على الأجهزة</span>':'<span class="sec-pill off">مفتوح</span>') + '</div>'
+      + '<div class="sec-row"><div class="ext-sub">ملفات الجوابات والمستخلصات بتتحفظ عادي (مش مشفّرة) — عشان تقدر تفتحها لو حصلت أي مشكلة.</div></div>'
+      + '</div>';
+  }
+  async function secRefresh(){
+    await secLoad();
+    const p = document.getElementById('panel-activity'); if(!p) return;
+    let host = document.getElementById('secCardHost');
+    if(!host){ host = document.createElement('div'); host.id = 'secCardHost'; p.appendChild(host); }
+    host.innerHTML = secCard();
+  }
+  const _st = window.switchTab;
+  window.switchTab = function(name){ const r = _st.apply(this, arguments);
+    if(name==='activity' && typeof actAllowed==='function' && actAllowed()) setTimeout(secRefresh, 120); return r; };
+})();
+</script>
+
+<style id="dc169css">
+/* 1.6.12: سبع أنواع للمستخلص — الزراير بتملا السطر وتتقسم عليه (ولو الشاشة ضيقة بتنزل سطرين متساويين) */
+.dc-fseg[data-seg="cat"]{display:flex;flex-wrap:wrap;width:100%;}
+.dc-fseg[data-seg="cat"] button{flex:1 1 auto;padding:8px 9px;white-space:nowrap;}
+/* 1.6.9: جدول المستخلصات بشكل جدول إكسيل + ترتيب وفلتر بالعناوين + تاريخ التسليم */
+#dcIRes .dc-itbl{border-collapse:collapse !important;border-spacing:0;width:100%;}
+html body #dcIRes .dc-itbl th, html body #dcIRes .dc-itbl td{border:1px solid #D3DAE3 !important;padding:6px 8px !important;}
+html body #dcIRes .dc-itbl thead th{background:#E9EEF4 !important;color:#12253A !important;font-weight:700;font-size:12.5px;white-space:normal;line-height:1.35;vertical-align:middle;}
+html body #dcIRes .dc-itbl th, html body #dcIRes .dc-itbl td.mono{padding:5px 6px !important;}
+#dcIRes .dc-ihs{padding:6px 2px 6px 6px;}
+html body #dcIRes .dc-itbl td.dc-acts{white-space:nowrap;padding:4px !important;}
+html body #dcIRes .dc-itbl td.dc-acts .btn{padding:0 5px !important;min-width:28px;height:30px;margin:0 1px;}
+html body #dcIRes .dc-itbl td.dc-th{padding:4px !important;width:44px;}
+html body #dcIRes .dc-itbl tbody tr:nth-child(even) td{background:#F7F9FB;}
+html body #dcIRes .dc-itbl tbody tr:hover td{background:#FFF6E1;}
+html body #dcIRes .dc-itbl tfoot td{background:#EEF2F6;font-weight:700;}
+#dcIRes .dc-ih{padding:0 !important;}
+#dcIRes .dc-ihw{display:flex;align-items:center;justify-content:space-between;gap:2px;}
+#dcIRes .dc-ihw .dc-ihf{flex:none;}
+#dcIRes .dc-ihs{display:inline-flex;align-items:center;gap:4px;padding:7px 4px 7px 8px;cursor:pointer;user-select:none;}
+#dcIRes .dc-ihs i{font-style:normal;font-size:11px;opacity:.45;}
+#dcIRes .dc-ih.sorted{background:#DCE5EF !important;}
+#dcIRes .dc-ih.sorted .dc-ihs i{opacity:1;color:#B8860B;}
+.dc-ihf{border:1px solid #B9C3CF;background:#fff;border-radius:4px;width:20px;height:20px;line-height:16px;padding:0;font-size:11px;cursor:pointer;color:#3A4756;margin-inline-end:6px;}
+.dc-ihf.on{background:#C8952F;border-color:#C8952F;color:#fff;}
+#dcIRes td.dc-dlv.ed{cursor:pointer;text-decoration:underline dotted #C8952F;text-underline-offset:3px;}
+#dcIRes td.dc-dlv.ed:hover{background:#FFF1CC !important;}
+.dc-dlv-in{font:inherit;padding:2px 4px;border:1px solid #C8952F;border-radius:4px;width:135px;}
+.dc-ihnote{display:flex;align-items:center;gap:10px;margin:0 0 8px;font-size:13px;color:#5A6270;}
+.dc-ihbar{display:none;}
+.dc-ifp{position:fixed;z-index:4000;width:250px;max-width:calc(100vw - 16px);background:#fff;border:1px solid #B9C3CF;border-radius:8px;box-shadow:0 10px 28px rgba(18,37,58,.25);padding:8px;display:flex;flex-direction:column;gap:5px;font-size:13px;color:#12253A;}
+.dc-ifp-h{font-weight:700;color:#8A5E12;padding:2px 4px 4px;border-bottom:1px solid #E3E8EE;}
+.dc-ifp-s{text-align:right;border:0;background:transparent;padding:6px 6px;border-radius:5px;cursor:pointer;font:inherit;color:inherit;}
+.dc-ifp-s:hover{background:#F1F4F8;}
+.dc-ifp-q{font:inherit;padding:6px 8px;border:1px solid #C9D1DB;border-radius:5px;}
+.dc-ifp-all, .dc-ifp-l label{display:flex;align-items:center;gap:6px;padding:3px 4px;cursor:pointer;}
+.dc-ifp-l{max-height:230px;overflow:auto;border:1px solid #E3E8EE;border-radius:5px;padding:3px;}
+.dc-ifp-l label span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.dc-ifp-l em{font-style:normal;font-size:11px;color:#8A93A0;}
+.dc-ifp-b{display:flex;gap:6px;justify-content:flex-start;padding-top:4px;}
+body.theme-dark .dc-ifp{background:#1C2B3F;color:#EEF2F7;border-color:#3A4B60;}
+body.theme-dark .dc-ifp-s:hover{background:#26384F;} body.theme-dark .dc-ifp-q{background:#14202F;color:#EEF2F7;border-color:#3A4B60;}
+body.theme-dark .dc-ifp-l, body.theme-dark .dc-ifp-h{border-color:#3A4B60;}
+html body.theme-dark #dcIRes .dc-itbl th, html body.theme-dark #dcIRes .dc-itbl td{border-color:#34465B !important;}
+html body.theme-dark #dcIRes .dc-itbl thead th{background:#22344A !important;color:#E8EDF3 !important;}
+html body.theme-dark #dcIRes .dc-itbl tbody tr:nth-child(even) td{background:#1A2738;}
+html body.theme-dark #dcIRes .dc-itbl tbody tr:hover td{background:#2C3A2A;}
+html body.theme-dark #dcIRes .dc-itbl tfoot td{background:#22344A;}
+html body.theme-dark #dcIRes .dc-ih.sorted{background:#2B4260 !important;}
+body.theme-dark .dc-ihf{background:#14202F;color:#E8EDF3;border-color:#3A4B60;}
+@media (max-width:760px){
+  .dc-ihbar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;}
+  .dc-ichip{display:inline-flex;align-items:center;gap:2px;border:1px solid #C9D1DB;border-radius:999px;padding:2px 2px 2px 4px;background:#F4F6F9;font-size:12.5px;}
+  .dc-ichip .dc-ihs{padding:4px 8px;cursor:pointer;} .dc-ichip i{font-style:normal;font-size:11px;opacity:.5;}
+  .dc-ichip.sorted{border-color:#C8952F;background:#FFF3D6;} .dc-ichip.sorted i{opacity:1;}
+  .dc-ichip.on .dc-ihf{background:#C8952F;border-color:#C8952F;color:#fff;}
+  .dc-ichip .dc-ihf{margin:0;}
+  html body #dcIRes .dc-itbl th, html body #dcIRes .dc-itbl td{border:0 !important;}
+  html body #dcIRes .dc-itbl tbody tr:nth-child(even) td, html body #dcIRes .dc-itbl tbody tr:hover td{background:transparent;}
+  #dcIRes td.dc-dlv::before{content:'تسليم: ';color:#5A6270;font-size:12px;}
+  body.theme-dark .dc-ichip{background:#1C2B3F;border-color:#3A4B60;}
+}
+</style>
+<style id="rqx169css">
+/* 1.6.9: خطوات الطلب في جدول متابعة الطلبات */
+.rqx{display:flex;flex-direction:column;gap:4px;min-width:178px;}
+.rqx-dots{display:flex;align-items:center;gap:0;direction:rtl;}
+.rqx-dots > i{flex:1 1 8px;min-width:6px;height:2px;background:#D3DAE3;}
+.rqx-d{flex:none;width:24px;height:24px;border-radius:50%;border:1.5px solid #B9C3CF;background:#fff;color:#6B7684;font:700 11.5px 'IBM Plex Mono',monospace;padding:0;cursor:pointer;line-height:21px;text-align:center;}
+.rqx-d:hover:not(:disabled){border-color:#C8952F;}
+.rqx-d.done{background:#3A8F5C;border-color:#3A8F5C;color:#fff;}
+.rqx-d.next{border-color:#C8952F;color:#8A5E12;box-shadow:0 0 0 3px rgba(200,149,47,.22);}
+.rqx-d.opt:not(.done){border-style:dashed;}
+.rqx-d:disabled{cursor:default;opacity:1;}
+.rqx-n{font-size:12px;color:#5A6270;line-height:1.35;}
+.rqx-n b{color:#8A5E12;}
+.rqx-n.ok{color:#1E5E38;font-weight:700;} .rqx-n.bad{color:#A33A37;font-weight:700;} .rqx-n.wait{color:#56606D;font-weight:700;}
+.rqx-hb{display:flex;gap:4px;}
+.rqx-h{border:1px solid #D3DAE3;background:#fff;border-radius:999px;padding:1px 9px;font:600 11.5px inherit;font-family:inherit;color:#6B7684;cursor:pointer;}
+.rqx-h.on[data-h="cancel"]{background:#C0504D;border-color:#C0504D;color:#fff;}
+.rqx-h.on[data-h="wait"]{background:#6B7684;border-color:#6B7684;color:#fff;}
+.rqx.held .rqx-dots{opacity:.45;}
+table.rqg tbody tr.rqs-cancel td:not(.rqg-c-status):not(.rqg-c-act), table.rqg tbody tr.rqs-wait td:not(.rqg-c-status):not(.rqg-c-act){opacity:.62;}
+body.viewer-mode .rqx-d:disabled, body.viewer-mode .rqx-h:disabled{pointer-events:none;opacity:1 !important;}
+table.rqg tbody tr.rqs-prep{--rqs-c:#C9A227;--rqs-t:rgba(201,162,39,.10);}
+table.rqg tbody tr.rqs-deliv{--rqs-c:#D9822B;--rqs-t:rgba(217,130,43,.10);}
+table.rqg tbody tr.rqs-wpo{--rqs-c:#7A6FB0;--rqs-t:rgba(122,111,176,.10);}
+table.rqg tbody tr.rqs-wait{--rqs-c:#8A94A3;--rqs-t:rgba(138,148,163,.12);}
+.rqx-pop{position:fixed;z-index:4000;width:270px;max-width:calc(100vw - 16px);background:#fff;border:1px solid #B9C3CF;border-radius:10px;box-shadow:0 12px 30px rgba(18,37,58,.25);padding:12px;display:flex;flex-direction:column;gap:8px;font-size:13px;color:#12253A;}
+.rqx-pop h4{margin:0;font-size:14px;color:#8A5E12;}
+.rqx-pop .hint{margin:0;font-size:12px;}
+.rqx-pop input[type=date]{min-width:0;width:100%;}
+.rqx-pop .rqx-pb{display:flex;gap:6px;flex-wrap:wrap;}
+.rqx-pop .rqx-pb .btn{padding:6px 12px;font-size:13px;}
+.rqx-form{min-width:300px;}
+.rqx-fs{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0;}
+.rqx-fs label{display:flex;align-items:center;gap:6px;font-size:13px;color:inherit;}
+.rqx-fs input[type=date]{min-width:0;width:140px;padding:4px 6px;}
+.rqx-fs select{min-width:0;}
+body.theme-dark .rqx-d{background:#14202F;border-color:#3A4B60;color:#B8C2CC;}
+body.theme-dark .rqx-d.done{background:#3A8F5C;border-color:#3A8F5C;color:#fff;}
+body.theme-dark .rqx-h{background:#14202F;border-color:#3A4B60;color:#B8C2CC;}
+body.theme-dark .rqx-n{color:#B8C2CC;} body.theme-dark .rqx-n b{color:#E8C87D;}
+body.theme-dark .rqx-pop{background:#1C2B3F;color:#EEF2F7;border-color:#3A4B60;}
+</style>
+<script id="rqx169js">
+/* 1.6.9: «متابعة الطلبات» بالخطوات. المستخدم: «خطوات تعلم عليها وتعرف اللي فاضلة بعدها … 1- اعداد الطلب 2- المراجعة
+   والاعتماد 3- تسليم التوريدات 4- صدور امر التوريد (المهمات) او الاسناد (التشهيلات والعمالة والمعدات) … خانة ملغي والتانية مؤجل»
+   (المناقصات زي ما هي). Each tick keeps its date (today, changeable) and who ticked it; a later step ticks the ones before it;
+   ⑤ «الاستلام / التنفيذ» is there for the lines that had it (optional). */
+function rqxHtml(it, ed){
+  const S = it.steps || {}, k = rqStepK(it), h = it.hold;
+  const dot = (s, i)=>{ const st = S[s], done = !!st, next = !done && i===k && !h && i < 4, opt = s==='s5';
+    const tip = `${RQ_STEP_NO[i]} ${rqStepName(it, s)}${opt ? ' (اختياري)' : ''}` + (done ? ` — خلصت${st.d ? ' يوم '+rqShowDate(st.d) : ''}${st.by ? ' ('+st.by+')' : ''}` : next ? ' — دي الخطوة الجاية' : '') + (ed ? '\nدوس عشان ' + (done ? 'تغيّر التاريخ أو تشيل العلامة' : 'تعلّم عليها') : '');
+    return `<button type="button" class="rqx-d${done ? ' done' : ''}${next ? ' next' : ''}${opt ? ' opt' : ''}" data-s="${s}" title="${rqEsc(tip)}"${ed ? '' : ' disabled'}>${done ? '✓' : i+1}</button>`; };
+  const S4 = S.s4;
+  const line = h==='cancel' ? '<span class="rqx-n bad">✕ ملغي</span>' : h==='wait' ? '<span class="rqx-n wait">⏸ مؤجل</span>'
+    : k >= 5 ? '<span class="rqx-n ok">✓ اتسلّم / اتنفّذ</span>'
+    : k===4 ? `<span class="rqx-n ok">✓ صدر الأمر${S4 && S4.d ? ' '+rqShowDate(S4.d) : ''}</span>`
+    : `<span class="rqx-n">الجاية: <b>${rqEsc(rqStepName(it, RQ_STEP_KEYS[k]))}</b></span>`;
+  return `<div class="rqx${h ? ' held' : ''}" data-id="${rqEsc(it.id)}"><div class="rqx-dots">${RQ_STEP_KEYS.map(dot).join('<i></i>')}</div>${line}`
+    + `<div class="rqx-hb"><button type="button" class="rqx-h${h==='cancel' ? ' on' : ''}" data-h="cancel"${ed ? '' : ' disabled'} title="${h==='cancel' ? 'الطلب ملغي — دوس عشان ترجّعه' : 'علّم الطلب ده ملغي'}">ملغي</button><button type="button" class="rqx-h${h==='wait' ? ' on' : ''}" data-h="wait"${ed ? '' : ' disabled'} title="${h==='wait' ? 'الطلب مؤجل — دوس عشان ترجّعه' : 'علّم الطلب ده مؤجل'}">مؤجل</button></div></div>`;
+}
+async function rqxApply(kind, id, fn){
+  if(!rqCanEdit()) return;
+  await rqLoad();
+  const it = RQ.items.find(x=>x.id===id); if(!it) return;
+  if(fn(it)===false) return;
+  it.upd = new Date().toISOString(); it.updBy = rqMe();
+  it.status = rqAutoStatus(it); it.statusAuto = true;
+  const ok = await rqSave();
+  if(ok===false){ eqStatus('rqStatus-'+kind, 'الحفظ فشل — متسجلش حاجة.', 'err'); await rqLoad(); rqRender(kind); return; }
+  if(!rqgRowSwap(kind, it)) rqRender(kind);
+  setTimeout(rqHomeRefresh, 0);
+}
+function rqxPopClose(){ const o = document.getElementById('rqxPop'); if(o) o.remove(); document.removeEventListener('mousedown', rqxOut, true); }
+function rqxOut(e){ const o = document.getElementById('rqxPop'); if(o && !o.contains(e.target) && !(e.target.closest && e.target.closest('.rqx-d'))) rqxPopClose(); }
+function rqxPop(kind, id, s, anchor){
+  const it = RQ && RQ.items.find(x=>x.id===id); if(!it) return;
+  const was = document.getElementById('rqxPop'); if(was && was.dataset.k===id+s){ rqxPopClose(); return; } rqxPopClose();
+  const i = RQ_STEP_KEYS.indexOf(s), S = it.steps || {}, st = S[s], k = rqStepK(it);
+  const before = RQ_STEP_KEYS.slice(0, i).filter(x=>!S[x]), after = RQ_STEP_KEYS.slice(i+1).filter(x=>S[x]);
+  const nm = x=>RQ_STEP_NO[RQ_STEP_KEYS.indexOf(x)]+' '+rqStepName(it, x);
+  const pop = document.createElement('div'); pop.id = 'rqxPop'; pop.className = 'rqx-pop no-print'; pop.dataset.k = id+s;
+  pop.innerHTML = `<h4>${rqEsc(nm(s))}${s==='s5' ? ' <span class="hint">(اختياري)</span>' : ''}</h4>
+    <div class="hint">${rqEsc(it.pr || '')} ${rqEsc((it.desc||'').slice(0, 60))}</div>
+    ${st ? `<div>✓ خلصت${st.by ? ` — علّم عليها <b>${rqEsc(st.by)}</b>` : ''}${st.auto ? ' <span class="hint">(اتعلّمت لوحدها)</span>' : ''}</div>` : ''}
+    <label class="field"><span class="hint">${st ? 'تاريخها' : 'خلصت يوم'}</span><input type="date" class="rqx-dt" value="${rqEsc(st ? (st.d||'') : rqToday())}" dir="ltr"></label>
+    ${!st && before.length ? `<div class="hint">هيتعلّم معاها اللي قبلها: ${before.map(x=>rqEsc(nm(x))).join('، ')}${before.some(x=>x!=='s1') ? ' (من غير تاريخ)' : ''}</div>` : ''}
+    ${st && after.length ? `<div class="hint">لو شيلت العلامة هتتشال كمان: ${after.map(x=>rqEsc(nm(x))).join('، ')}</div>` : ''}
+    <div class="rqx-pb">${st ? `<button type="button" class="btn rqx-sv">💾 احفظ التاريخ</button><button type="button" class="btn ghost danger-text rqx-un">✕ شيل العلامة</button>` : `<button type="button" class="btn rqx-ok">✓ علّم</button>`}<button type="button" class="btn ghost rqx-x">إلغاء</button></div>`;
+  try{ anchor.scrollIntoView({block:'nearest', inline:'nearest'}); }catch(e){}
+  document.body.appendChild(pop);
+  const R = anchor.getBoundingClientRect(), W = pop.offsetWidth, H = pop.offsetHeight;
+  pop.style.top = Math.max(8, Math.min(R.bottom + 6, innerHeight - H - 8)) + 'px';
+  pop.style.left = Math.max(8, Math.min(R.left + R.width/2 - W/2, innerWidth - W - 8)) + 'px';
+  setTimeout(()=>document.addEventListener('mousedown', rqxOut, true), 0);
+  const dt = pop.querySelector('.rqx-dt');
+  pop.querySelector('.rqx-x').onclick = rqxPopClose;
+  const ok = pop.querySelector('.rqx-ok'); if(ok) ok.onclick = ()=>{ const d = dt.value; rqxPopClose(); rqxApply(kind, id, x=>{ rqTick(x, i+1, d, rqMe()); const t = x.steps[s]; if(t){ t.d = d; t.by = rqMe(); delete t.auto; } }); };
+  const sv = pop.querySelector('.rqx-sv'); if(sv) sv.onclick = ()=>{ const d = dt.value; rqxPopClose(); rqxApply(kind, id, x=>{ const t = (x.steps||{})[s]; if(!t) return false; t.d = d; }); };
+  const un = pop.querySelector('.rqx-un'); if(un) un.onclick = ()=>{ if(after.length && !confirm(`تشيل العلامة من «${nm(s)}»؟\nهيتشال معاها: ${after.map(nm).join('، ')}`)) return; rqxPopClose(); rqxApply(kind, id, x=>{ rqUntick(x, i); }); };
+  dt.addEventListener('keydown', e=>{ if(e.key==='Enter'){ (pop.querySelector('.rqx-ok') || pop.querySelector('.rqx-sv')).click(); } if(e.key==='Escape') rqxPopClose(); });
+}
+function rqxHold(kind, id, h){
+  const it = RQ && RQ.items.find(x=>x.id===id); if(!it) return;
+  const name = h==='cancel' ? 'ملغي' : 'مؤجل';
+  if(it.hold===h){ if(!confirm(`ترجّع الطلب ${it.pr || ''} من «${name}»؟\nهيرجع لخطواته زي ما كانت.`)) return; rqxApply(kind, id, x=>{ x.hold = ''; delete x.holdD; delete x.holdBy; }); return; }
+  if(!confirm(`تعلّم الطلب ${it.pr || ''} «${name}»؟${it.hold ? `\n(هيتشال «${it.hold==='cancel' ? 'ملغي' : 'مؤجل'}»)` : ''}\nالخطوات اللي اتعلّمت بتفضل زي ما هي.`)) return;
+  rqxApply(kind, id, x=>{ x.hold = h; x.holdD = rqToday(); x.holdBy = rqMe(); });
+}
+document.addEventListener('click', e=>{
+  const b = e.target.closest && e.target.closest('.rqx-d, .rqx-h'); if(!b || b.disabled) return;
+  const box = b.closest('.rqx'), P = b.closest('.panel'); if(!box || !P) return;
+  const kind = ['mat', 'eq'].find(k=>rqPanel(k)===P); if(!kind) return;
+  e.preventDefault(); e.stopPropagation();
+  if(b.classList.contains('rqx-h')) rqxHold(kind, box.dataset.id, b.dataset.h);
+  else rqxPop(kind, box.dataset.id, b.dataset.s, b);
+});
+</script>
+<style id="dcib169css">
+.dc-ib-saved{margin:6px 0;padding:7px 10px;border-radius:8px;background:#E6F4EA;border:1px solid #9FD3AE;color:#1E5E38;font-size:13px;line-height:1.7;}
+.dc-ib-saved .btn{margin-inline-start:6px;}
+.dc-ib:has(.dc-ib-saved){border-color:#9FD3AE;}
+body.theme-dark .dc-ib-saved{background:#1F3326;border-color:#3D6B4B;color:#BFE3CB;}
+</style>
+<style id="scan170css">
+html.scn-open, html.scn-open body{overflow:hidden !important}
+.scn{position:fixed;inset:0;z-index:2147483000;background:#000;color:#fff;display:flex;flex-direction:column;font-family:inherit;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.scn-top{display:flex;align-items:center;gap:8px;padding:8px 10px;padding-top:max(8px,env(safe-area-inset-top));background:rgba(0,0,0,.6)}
+.scn-t{flex:1;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scn-b{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:999px;min-width:42px;height:42px;padding:0 12px;font-size:16px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.scn-b.on{background:#16a34a}
+.scn-stage{position:relative;flex:1;min-height:0;overflow:hidden}
+.scn-stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.scn-ol{position:absolute;inset:0;pointer-events:none}
+.scn-hint{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.65);padding:7px 14px;border-radius:999px;font-size:14px;font-weight:700;white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis}
+.scn-stage.nocam .scn-hint{white-space:normal;text-align:center;top:30%}
+.scn-nocam{position:absolute;top:calc(30% + 70px);left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:10px;padding:0 16px;text-align:center}
+.scn-nocam .hint{color:#ddd}
+.scn-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.scn-flash.on{animation:scnFl .35s ease-out}
+@keyframes scnFl{0%{opacity:.85}100%{opacity:0}}
+.scn-modes{display:flex;gap:6px;justify-content:center;padding:6px 8px;flex-wrap:wrap;background:rgba(0,0,0,.6)}
+.scn-modes button{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700;cursor:pointer}
+.scn-modes button.on{background:#facc15;color:#111;border-color:#facc15}
+.scn-bot{display:flex;align-items:center;justify-content:space-between;padding:8px 18px;background:rgba(0,0,0,.6)}
+.scn-shot{width:70px;height:70px;border-radius:50%;border:4px solid #fff;background:transparent;padding:4px;cursor:pointer}
+.scn-shot span{display:block;width:100%;height:100%;border-radius:50%;background:#fff}
+.scn-shot:active span{background:#ddd}
+.scn-done{background:#16a34a;color:#fff;border:0;border-radius:999px;height:44px;padding:0 16px;font-size:15px;font-weight:800;cursor:pointer}
+.scn-done:disabled{background:rgba(255,255,255,.15);color:#aaa}
+.scn-strip{display:flex;gap:6px;overflow-x:auto;padding:6px 10px;padding-bottom:max(8px,env(safe-area-inset-bottom));background:#000;min-height:8px}
+.scn-pg{position:relative;flex:0 0 auto;width:54px;height:72px;border-radius:6px;overflow:hidden;background:#222;border:2px solid #444;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.scn-pg.warn{border-color:#f59e0b}
+.scn-pg img{width:100%;height:100%;object-fit:cover}
+.scn-pg span{position:absolute;bottom:2px;right:3px;background:rgba(0,0,0,.7);font-size:11px;padding:0 4px;border-radius:4px}
+.scn-ed{position:absolute;inset:0;background:#111;display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 8px;padding-top:max(10px,env(safe-area-inset-top));overflow:auto}
+.scn-ed[hidden]{display:none}
+.scn-ed-h{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;justify-content:center}
+.scn-ed-h span{color:#bbb;font-size:13px}
+.scn-ed-st{position:relative;flex:0 0 auto}
+.scn-ed-st canvas,.scn-ed-st svg{position:absolute;inset:0}
+.scn-ed-st svg{touch-action:none}
+.scn-ed-st polygon{fill:rgba(250,204,21,.15);stroke:#facc15;stroke-width:2.5}
+.scn-ed-st circle{fill:rgba(250,204,21,.9);stroke:#111;stroke-width:2;cursor:grab}
+.scn-ed .scn-modes{background:transparent}
+.scn-ed-acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.scn-ed-acts button{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:10px;padding:9px 13px;font-size:14px;font-weight:700;cursor:pointer}
+.scn-ed-acts button.ok{background:#16a34a}
+</style>
+<script id="scan170js">
+/* =====================================================================
+   1.6.16 — ماسح المستندات جوه البرنامج (زي CamScanner)
+   - every «📷 صوّر» button (an <input type=file capture>) opens a live camera:
+     the paper's edges are drawn on the picture while you aim, and when the phone is held still
+     the page is taken by itself (or with the 📸 button), cut to the paper's corners, straightened and cleaned
+   - page after page → one file; any page can be opened to move its corners / change its look / turn it
+   - no camera here (no permission, an old phone…) → the phone's own camera, as before
+   ===================================================================== */
+const SCAN_MODES = [['color', 'ألوان واضحة'], ['gray', 'رمادي'], ['bw', 'أبيض وأسود'], ['orig', 'زي ما هي']];
+const scanCan = ()=>!!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && window.isSecureContext!==false;
+function scanModeGet(){ try{ const m = localStorage.getItem('scan-mode'); if(SCAN_MODES.some(x=>x[0]===m)) return m; }catch(e){} return 'color'; }
+function scanModeSet(m){ try{ localStorage.setItem('scan-mode', m); }catch(e){} }
+
+// the paper in a picture: tried two ways (brighter than around it / a different colour from the edges of the picture),
+// the one that looks most like a sheet (four corners, filled) wins. {quad (TL TR BR BL), found}
+function scanDetect(cv, size){
+  const W = cv.width, H = cv.height, k = Math.min(1, (size||320)/Math.max(W, H)), w = Math.max(8, Math.round(W*k)), h = Math.max(8, Math.round(H*k)), n = w*h;
+  const s = scanDetect._c || (scanDetect._c = document.createElement('canvas')); s.width = w; s.height = h;
+  const g = s.getContext('2d', {willReadFrequently:true}); g.drawImage(cv, 0, 0, w, h);
+  const D = g.getImageData(0, 0, w, h).data;
+  // a little blur: the letters inside the paper and the grain of the desk go
+  const ch = [new Uint8Array(n), new Uint8Array(n), new Uint8Array(n)];
+  for(let i=0;i<n;i++){ ch[0][i] = D[i*4]; ch[1][i] = D[i*4+1]; ch[2][i] = D[i*4+2]; }
+  const blur = a=>{ const t = new Uint8Array(n), o = new Uint8Array(n), r = 2;
+    for(let y=0;y<h;y++){ let acc = 0, c = 0; for(let x=-r;x<w+r;x++){ if(x+r<w){ acc += a[y*w+x+r]; c++; } if(x-r-1>=0){ acc -= a[y*w+x-r-1]; c--; } if(x>=0 && x<w) t[y*w+x] = acc/c; } }
+    for(let x=0;x<w;x++){ let acc = 0, c = 0; for(let y=-r;y<h+r;y++){ if(y+r<h){ acc += t[(y+r)*w+x]; c++; } if(y-r-1>=0){ acc -= t[(y-r-1)*w+x]; c--; } if(y>=0 && y<h) o[y*w+x] = acc/c; } }
+    return o; };
+  const [R, G, B] = ch.map(blur), gray = new Uint8Array(n);
+  for(let i=0;i<n;i++) gray[i] = (R[i]*299 + G[i]*587 + B[i]*114)/1000;
+  const otsu = a=>{ const hist = new Array(256).fill(0); for(let i=0;i<n;i++) hist[a[i]]++;
+    let sum = 0; for(let i=0;i<256;i++) sum += i*hist[i];
+    let sB = 0, wB = 0, best = 0, t = 128;
+    for(let i=0;i<256;i++){ wB += hist[i]; if(!wB) continue; const wF = n-wB; if(!wF) break; sB += i*hist[i]; const mB = sB/wB, mF = (sum-sB)/wF, v = wB*wF*(mB-mF)*(mB-mF); if(v>best){ best = v; t = i; } }
+    return t; };
+  const masks = [];
+  { const t = otsu(gray), m = new Uint8Array(n); for(let i=0;i<n;i++) m[i] = gray[i] > t ? 1 : 0; masks.push(m); }
+  { // the colour of the picture's edges = the desk; the paper is what differs from it
+    const med = a=>{ const v = []; for(let x=0;x<w;x+=2){ v.push(a[x], a[(h-1)*w+x]); } for(let y=0;y<h;y+=2){ v.push(a[y*w], a[y*w+w-1]); } v.sort((p, q)=>p-q); return v[v.length>>1]; };
+    const mr = med(R), mg = med(G), mb = med(B), dist = new Uint8Array(n);
+    for(let i=0;i<n;i++) dist[i] = Math.min(255, Math.abs(R[i]-mr) + Math.abs(G[i]-mg) + Math.abs(B[i]-mb));
+    const t = Math.max(28, otsu(dist)), m = new Uint8Array(n); for(let i=0;i<n;i++) m[i] = dist[i] > t ? 1 : 0; masks.push(m);
+  }
+  let best = null;
+  for(const m of masks){ const c = scanBlobQuad(m, w, h); if(c && (!best || c.score > best.score)) best = c; }
+  if(!best) return {quad:dcFullQuad(cv), found:false};
+  return {quad:best.q.map(p=>[Math.max(0, Math.min(W, (p[0]+.5)/k)), Math.max(0, Math.min(H, (p[1]+.5)/k))]), found:true, score:best.score};
+}
+function scanBlobQuad(mask, w, h){
+  const n = w*h, lab = new Int32Array(n), stack = new Int32Array(n), areas = [0];
+  let L = 0;
+  for(let i=0;i<n;i++){
+    if(!mask[i] || lab[i]) continue; L++; let sp = 0, a = 0; stack[sp++] = i; lab[i] = L;
+    while(sp){ const p = stack[--sp]; a++; const x = p % w, y = (p / w) | 0;
+      if(x>0 && mask[p-1] && !lab[p-1]){ lab[p-1] = L; stack[sp++] = p-1; } if(x<w-1 && mask[p+1] && !lab[p+1]){ lab[p+1] = L; stack[sp++] = p+1; }
+      if(y>0 && mask[p-w] && !lab[p-w]){ lab[p-w] = L; stack[sp++] = p-w; } if(y<h-1 && mask[p+w] && !lab[p+w]){ lab[p+w] = L; stack[sp++] = p+w; } }
+    areas.push(a);
+  }
+  const order = areas.map((a, i)=>[a, i]).slice(1).sort((p, q)=>q[0]-p[0]).slice(0, 3);
+  let best = null;
+  for(const [a, id] of order){
+    if(a < n*0.08) break;
+    let tl = [0, 0, 1e9], tr = [0, 0, -1e9], br = [0, 0, -1e9], bl = [0, 0, 1e9];
+    const rowMin = new Int32Array(h).fill(w), rowMax = new Int32Array(h).fill(-1);
+    let eT = 0, eB = 0, eL = 0, eR = 0;
+    for(let i=0;i<n;i++){ if(lab[i]!==id) continue; const x = i % w, y = (i / w) | 0;
+      if(x+y < tl[2]) tl = [x, y, x+y]; if(x+y > br[2]) br = [x, y, x+y]; if(x-y > tr[2]) tr = [x, y, x-y]; if(x-y < bl[2]) bl = [x, y, x-y];
+      if(x<rowMin[y]) rowMin[y] = x; if(x>rowMax[y]) rowMax[y] = x;
+      if(y===0) eT++; if(y===h-1) eB++; if(x===0) eL++; if(x===w-1) eR++; }
+    // touching three edges of the picture or more = that's the desk, not a sheet
+    if([eT/w, eB/w, eL/h, eR/h].filter(f=>f>0.5).length >= 3) continue;
+    const q = [tl, tr, br, bl].map(p=>[p[0], p[1]]);
+    const qa = Math.abs(q.reduce((s, p, i)=>{ const r = q[(i+1)%4]; return s + p[0]*r[1] - r[0]*p[1]; }, 0))/2;
+    if(qa < n*0.08 || qa > n*0.985) continue;
+    const side = (p, r)=>Math.hypot(p[0]-r[0], p[1]-r[1]), sides = [side(q[0], q[1]), side(q[1], q[2]), side(q[2], q[3]), side(q[3], q[0])];
+    if(sides.some(x=>x < Math.min(w, h)*0.2)) continue;
+    let conv = 0; for(let i=0;i<4;i++){ const p0 = q[i], p1 = q[(i+1)%4], p2 = q[(i+2)%4]; const z = (p1[0]-p0[0])*(p2[1]-p1[1]) - (p1[1]-p0[1])*(p2[0]-p1[0]); conv += z>0 ? 1 : z<0 ? -1 : 0; }
+    if(Math.abs(conv)!==4) continue;
+    let span = 0; for(let y=0;y<h;y++) if(rowMax[y]>=0) span += rowMax[y]-rowMin[y]+1;   // the holes (the writing) count as paper
+    const fill = Math.min(span, qa)/Math.max(span, qa);
+    if(fill < 0.8) continue;
+    const score = fill*fill*Math.pow(qa/n, 0.25);
+    if(!best || score > best.score) best = {q, score};
+  }
+  return best;
+}
+// the corners after the picture is turned a quarter to the right
+function scanRotQuad(q, H){ return [q[3], q[0], q[1], q[2]].map(p=>[H - p[1], p[0]]); }
+const scanCvJpeg = (cv, ql)=>new Promise(r=>cv.toBlob(r, 'image/jpeg', ql||.86));
+
+// opens the scanner → Promise of the pages [{src, rot, quad, found, mode, out}] (null = closed)
+function scanOpen(opts){
+  opts = opts||{};
+  return new Promise(resolve=>{
+    const old = document.getElementById('scn'); if(old) old.remove();
+    const ov = document.createElement('div'); ov.id = 'scn'; ov.className = 'scn no-print'; ov.dir = 'rtl';
+    ov.innerHTML = `<div class="scn-top"><button type="button" class="scn-b" data-a="x">✖</button><b class="scn-t">${escapeHtml(opts.title||'📷 صوّر الورق')}</b>
+        <button type="button" class="scn-b" data-a="torch" hidden>🔦</button><button type="button" class="scn-b scn-auto on" data-a="auto">⚡ تلقائي</button></div>
+      <div class="scn-stage"><video playsinline muted autoplay></video><canvas class="scn-ol"></canvas><div class="scn-hint">⏳ بفتح الكاميرا…</div><div class="scn-flash"></div></div>
+      <div class="scn-modes">${SCAN_MODES.map(([m, l])=>`<button type="button" data-m="${m}">${l}</button>`).join('')}</div>
+      <div class="scn-bot"><label class="scn-b scn-gal" title="صور من الجهاز">🖼<input type="file" accept="image/*" multiple hidden></label>
+        <button type="button" class="scn-shot" data-a="shot" title="صوّر"><span></span></button>
+        <button type="button" class="scn-done" data-a="done" disabled>✓ خلصت</button></div>
+      <div class="scn-strip"></div>
+      <div class="scn-ed" hidden></div>`;
+    document.body.appendChild(ov); document.documentElement.classList.add('scn-open');
+    const $ = s=>ov.querySelector(s), video = $('video'), ol = $('.scn-ol'), hint = $('.scn-hint');
+    const S = {pages:[], mode:scanModeGet(), auto:true, armed:true, t0:0, prev:null, disp:null, last:null, busy:false, paused:false, stream:null, track:null, q:Promise.resolve(), live:null, timer:0, dead:false};
+    const say = t=>{ hint.textContent = t; hint.hidden = !t; };
+    const modeBtns = ()=>ov.querySelectorAll(':scope > .scn-modes button').forEach(b=>b.classList.toggle('on', b.dataset.m===S.mode));
+    modeBtns();
+    ov.querySelectorAll(':scope > .scn-modes button').forEach(b=>b.onclick = ()=>{ S.mode = b.dataset.m; scanModeSet(S.mode); modeBtns(); });
+    const stop = ()=>{ S.dead = true; clearTimeout(S.timer); try{ S.stream && S.stream.getTracks().forEach(t=>t.stop()); }catch(e){} };
+    const close = async(out)=>{
+      if(out){ $('.scn-done').disabled = true; say('⏳ بجهّز الصفحات…'); await S.q; }
+      stop(); ov.remove(); document.documentElement.classList.remove('scn-open');
+      resolve(out ? S.pages : null);
+    };
+    const strip = ()=>{
+      const box = $('.scn-strip');
+      box.innerHTML = S.pages.map((p, i)=>`<div class="scn-pg${p.found?'':' warn'}" data-i="${i}">${p.thumb ? `<img src="${p.thumb}" alt="">` : '<i>⏳</i>'}<span>${i+1}</span></div>`).join('');
+      box.querySelectorAll('.scn-pg').forEach(d=>d.onclick = ()=>edit(+d.dataset.i));
+      const b = $('.scn-done'); b.disabled = !S.pages.length; b.textContent = S.pages.length ? `✓ خلصت (${S.pages.length})` : '✓ خلصت';
+    };
+    // a page is cut + cleaned in the background, one after the other (the camera keeps going)
+    const process = p=>{ S.q = S.q.then(async()=>{ await new Promise(r=>setTimeout(r, 30)); if(!S.pages.includes(p)) return;
+      p.out = dcProcessPage(p); p.thumb = await dcThumb(p.out, 120); strip(); }).catch(()=>{}); return S.q; };
+    const addPage = (cv, det, edNow)=>{
+      const p = {src:cv, rot:0, quad:det.quad, found:det.found, mode:S.mode, out:null, thumb:null};
+      S.pages.push(p); strip(); process(p);
+      if(edNow) edit(S.pages.length-1);
+      return p;
+    };
+    /* ---- the camera ---- */
+    const fit = ()=>{ const r = $('.scn-stage').getBoundingClientRect(), dpr = window.devicePixelRatio||1; ol.width = Math.round(r.width*dpr); ol.height = Math.round(r.height*dpr); ol.style.width = r.width+'px'; ol.style.height = r.height+'px'; return {r, dpr}; };
+    const vrect = ()=>{ const {r, dpr} = fit(), vw = video.videoWidth||1, vh = video.videoHeight||1, k = Math.min(r.width/vw, r.height/vh);
+      return {x:(r.width - vw*k)/2*dpr, y:(r.height - vh*k)/2*dpr, w:vw*k*dpr, h:vh*k*dpr, dpr}; };
+    const small = document.createElement('canvas');
+    const drawOl = (q, stable)=>{
+      const g = ol.getContext('2d'), v = vrect(); g.clearRect(0, 0, ol.width, ol.height);
+      if(!q) return;
+      g.beginPath(); q.forEach((p, i)=>{ const X = v.x + p[0]*v.w, Y = v.y + p[1]*v.h; i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.closePath();
+      g.fillStyle = `rgba(34,197,94,${0.12 + 0.3*stable})`; g.fill();
+      g.lineWidth = 3*v.dpr; g.strokeStyle = stable>=1 ? '#22c55e' : '#facc15'; g.stroke();
+      g.fillStyle = '#fff'; q.forEach(p=>{ g.beginPath(); g.arc(v.x + p[0]*v.w, v.y + p[1]*v.h, 5*v.dpr, 0, Math.PI*2); g.fill(); });
+    };
+    const md = (a, b)=>Math.max(...a.map((p, i)=>Math.hypot(p[0]-b[i][0], p[1]-b[i][1])));
+    const tick = ()=>{
+      if(S.dead) return;
+      S.timer = setTimeout(tick, 130);
+      if(S.paused || S.busy || !video.videoWidth) return;
+      const vw = video.videoWidth, vh = video.videoHeight, k = 320/Math.max(vw, vh);
+      small.width = Math.round(vw*k); small.height = Math.round(vh*k);
+      small.getContext('2d', {willReadFrequently:true}).drawImage(video, 0, 0, small.width, small.height);
+      const d = scanDetect(small, 320), now = performance.now();
+      if(!d.found){ S.prev = null; S.t0 = 0; S.disp = null; S.live = null; S.armed = true; drawOl(null); say(S.pages.length ? '✓ اتصورت — حط الصفحة الجاية' : 'وجّه الكاميرا على الورقة كلها'); return; }
+      const qn = d.quad.map(p=>[p[0]/small.width, p[1]/small.height]);
+      if(S.prev && md(qn, S.prev) < 0.022){ if(!S.t0) S.t0 = now; } else S.t0 = now;
+      S.prev = qn; S.live = qn;
+      S.disp = S.disp ? S.disp.map((p, i)=>[p[0]*.45 + qn[i][0]*.55, p[1]*.45 + qn[i][1]*.55]) : qn;
+      if(!S.armed && S.last && md(qn, S.last) > 0.12) S.armed = true;      // another page was put there
+      const held = now - S.t0, need = 1100, stable = S.auto && S.armed ? Math.min(1, held/need) : 0;
+      drawOl(S.disp, stable);
+      if(!S.armed) say('✓ اتصورت — حط الصفحة الجاية');
+      else say(S.auto ? (stable>=1 ? '📸' : 'ثبّت الموبايل… بيصوّر لوحده') : 'دوس 📸 عشان تصوّر');
+      if(S.auto && S.armed && held >= need) shoot(true);
+    };
+    const grab = async()=>{
+      const vw = video.videoWidth, vh = video.videoHeight;
+      // a real photo when the camera gives a sharper one than the video
+      if(S.ic && S.icW > vw*1.3 && !S.torch){
+        try{ const b = await Promise.race([S.ic.takePhoto(), new Promise(r=>setTimeout(()=>r(null), 3500))]);
+          if(b && b.size){ const im = await eqLoadImage(b); return {cv:dcCanvasOf(im, 3200), photo:true}; } }catch(e){ S.icW = 0; }
+      }
+      const k = Math.min(1, 3200/Math.max(vw, vh)), cv = document.createElement('canvas'); cv.width = Math.round(vw*k); cv.height = Math.round(vh*k);
+      cv.getContext('2d', {willReadFrequently:true}).drawImage(video, 0, 0, cv.width, cv.height);
+      return {cv, photo:false};
+    };
+    const shoot = async(auto)=>{
+      if(S.busy || !video.videoWidth) return; S.busy = true;
+      const live = S.live;
+      try{
+        const fl = $('.scn-flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on');
+        try{ navigator.vibrate && navigator.vibrate(30); }catch(e){}
+        const {cv} = await grab();
+        let d = scanDetect(cv, 800);
+        if(!d.found && live){ d = {quad:live.map(p=>[p[0]*cv.width, p[1]*cv.height]), found:true}; }
+        addPage(cv, d, !d.found && !auto);
+        S.last = live; S.armed = false; S.t0 = 0;
+      }catch(e){ say('⚠️ الصورة مااتاخدتش — جرّب تاني'); }
+      finally{ S.busy = false; }
+    };
+    const fallback = why=>{
+      stop(); $('.scn-stage').classList.add('nocam'); $('.scn-shot').hidden = true; $('.scn-auto').hidden = true;
+      say(why);
+      const st = $('.scn-stage'), box = document.createElement('div'); box.className = 'scn-nocam';
+      box.innerHTML = `${opts.native ? '<button type="button" class="btn viewer-ok" data-a="native">📷 افتح كاميرا الموبايل العادية</button>' : ''}<span class="hint">أو اختار صور من الجهاز بزرار 🖼 تحت.</span>`;
+      st.appendChild(box);
+      const nb = box.querySelector('[data-a="native"]'); if(nb) nb.onclick = ()=>{ stop(); ov.remove(); document.documentElement.classList.remove('scn-open'); resolve(null); opts.native(); };
+    };
+    (async()=>{
+      if(!scanCan()){ fallback('الكاميرا المباشرة مش متاحة هنا.'); return; }
+      let st = null;
+      try{ st = await navigator.mediaDevices.getUserMedia({audio:false, video:{facingMode:{ideal:'environment'}, width:{ideal:3840}, height:{ideal:2160}}}); }
+      catch(e){
+        if(e && (e.name==='NotAllowedError' || e.name==='SecurityError')){ fallback('⚠️ البرنامج مش واخد إذن الكاميرا — اسمح بيها من إعدادات المتصفح، أو استعمل الكاميرا العادية.'); return; }
+        try{ st = await navigator.mediaDevices.getUserMedia({audio:false, video:true}); }catch(e2){ fallback('⚠️ الكاميرا مافتحتش ('+((e2 && e2.name)||'')+').'); return; }
+      }
+      if(S.dead){ st.getTracks().forEach(t=>t.stop()); return; }
+      S.stream = st; S.track = st.getVideoTracks()[0];
+      video.srcObject = st; try{ await video.play(); }catch(e){}
+      try{ const c = S.track.getCapabilities ? S.track.getCapabilities() : {}; if(c.torch) $('[data-a="torch"]').hidden = false;
+        if(c.focusMode && c.focusMode.includes('continuous')) S.track.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{}); }catch(e){}
+      try{ if('ImageCapture' in window){ S.ic = new ImageCapture(S.track); const pc = await S.ic.getPhotoCapabilities(); S.icW = (pc && pc.imageWidth && pc.imageWidth.max) || 0; } }catch(e){ S.icW = 0; }
+      say(''); tick();
+    })();
+    window.addEventListener('resize', ()=>{ if(!S.dead) fit(); });
+    /* ---- the buttons ---- */
+    ov.querySelector('[data-a="x"]').onclick = ()=>{ if(S.pages.length && !confirm(`تقفل وترمي الـ ${S.pages.length} صفحة اللي صوّرتهم؟`)) return; close(false); };
+    ov.querySelector('[data-a="done"]').onclick = ()=>close(true);
+    ov.querySelector('[data-a="shot"]').onclick = ()=>shoot(false);
+    ov.querySelector('[data-a="auto"]').onclick = e=>{ S.auto = !S.auto; e.currentTarget.classList.toggle('on', S.auto); e.currentTarget.textContent = S.auto ? '⚡ تلقائي' : '✋ يدوي'; S.t0 = 0; };
+    ov.querySelector('[data-a="torch"]').onclick = async e=>{ S.torch = !S.torch; try{ await S.track.applyConstraints({advanced:[{torch:S.torch}]}); e.currentTarget.classList.toggle('on', S.torch); }catch(x){ S.torch = false; } };
+    $('.scn-gal input').onchange = async e=>{
+      const fs = [...e.target.files]; e.target.value = '';
+      for(const f of fs){ try{ say('⏳ بجهّز الصورة…'); const im = await eqLoadImage(f), cv = dcCanvasOf(im, 3200); addPage(cv, scanDetect(cv, 800), false); }catch(x){ say('⚠️ صورة مااتفتحتش'); } }
+      say('');
+    };
+    /* ---- one page: its corners, its look, turn it, throw it ---- */
+    function edit(i){
+      const p = S.pages[i]; if(!p) return;
+      S.paused = true;
+      const ed = $('.scn-ed'); ed.hidden = false;
+      const render = ()=>{
+        let cv = p.src; for(let r=0;r<(p.rot||0);r++) cv = dcRotate(cv);
+        const sw = Math.min(window.innerWidth - 16, 900), sh = window.innerHeight - 210, k = Math.min(sw/cv.width, sh/cv.height), W = Math.round(cv.width*k), H = Math.round(cv.height*k);
+        ed.innerHTML = `<div class="scn-ed-h"><b>صفحة ${i+1}</b><span>اسحب النقط على أركان الورقة</span></div>
+          <div class="scn-ed-st" style="width:${W}px;height:${H}px"><canvas width="${W}" height="${H}"></canvas><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><polygon/>${[0, 1, 2, 3].map(j=>`<circle data-j="${j}" r="15"/>`).join('')}</svg></div>
+          <div class="scn-modes">${SCAN_MODES.map(([m, l])=>`<button type="button" data-m="${m}" class="${p.mode===m?'on':''}">${l}</button>`).join('')}</div>
+          <div class="scn-ed-acts"><button type="button" data-e="rot">↻ لف</button><button type="button" data-e="full">⛶ كلها</button><button type="button" data-e="autoq">🎯 تلقائي</button><button type="button" data-e="del">🗑 شيلها</button><button type="button" class="ok" data-e="ok">✓ تمام</button></div>`;
+        ed.querySelector('canvas').getContext('2d').drawImage(cv, 0, 0, W, H);
+        const svg = ed.querySelector('svg'), poly = svg.querySelector('polygon'), cs = [...svg.querySelectorAll('circle')];
+        const draw = ()=>{ poly.setAttribute('points', p.quad.map(q=>`${q[0]*k},${q[1]*k}`).join(' ')); cs.forEach((c, j)=>{ c.setAttribute('cx', p.quad[j][0]*k); c.setAttribute('cy', p.quad[j][1]*k); }); };
+        draw();
+        let drag = -1;
+        svg.addEventListener('pointerdown', e=>{ const r = svg.getBoundingClientRect(), x = e.clientX-r.left, y = e.clientY-r.top; let bj = -1, bd = 1e9;
+          p.quad.forEach((q, j)=>{ const dd = Math.hypot(q[0]*k-x, q[1]*k-y); if(dd<bd){ bd = dd; bj = j; } }); if(bd < 60){ drag = bj; svg.setPointerCapture(e.pointerId); e.preventDefault(); } });
+        svg.addEventListener('pointermove', e=>{ if(drag<0) return; const r = svg.getBoundingClientRect(); p.quad[drag] = [Math.max(0, Math.min(cv.width, (e.clientX-r.left)/k)), Math.max(0, Math.min(cv.height, (e.clientY-r.top)/k))]; draw(); e.preventDefault(); });
+        const end = ()=>{ drag = -1; }; svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
+        ed.querySelectorAll('.scn-modes button').forEach(b=>b.onclick = ()=>{ p.mode = b.dataset.m; ed.querySelectorAll('.scn-modes button').forEach(x=>x.classList.toggle('on', x===b)); });
+        ed.querySelector('[data-e="rot"]').onclick = ()=>{ p.quad = scanRotQuad(p.quad, cv.height); p.rot = ((p.rot||0)+1)%4; render(); };
+        ed.querySelector('[data-e="full"]').onclick = ()=>{ p.quad = dcFullQuad(cv); draw(); };
+        ed.querySelector('[data-e="autoq"]').onclick = ()=>{ const d = scanDetect(cv, 800); p.quad = d.quad; if(d.found) p.found = true; draw(); };
+        ed.querySelector('[data-e="del"]').onclick = ()=>{ S.pages.splice(i, 1); back(); };
+        ed.querySelector('[data-e="ok"]').onclick = ()=>{ p.found = true; p.thumb = null; p.out = null; back(); process(p); };
+      };
+      const back = ()=>{ ed.hidden = true; ed.innerHTML = ''; S.paused = false; S.t0 = 0; strip(); };
+      render();
+    }
+  });
+}
+// the pages of the scanner → one picture file each (cut + cleaned)
+async function scanPagesFiles(pages, title){
+  const out = [], stamp = Date.now();
+  for(let i=0;i<pages.length;i++){ const p = pages[i]; if(!p.out) p.out = dcProcessPage(p); const b = await scanCvJpeg(p.out, .86); out.push(new File([b], `${title||'scan'}-${stamp}-${i+1}.jpg`, {type:'image/jpeg'})); }
+  return out;
+}
+// the archive (letters / invoices): the pages go in as pages already cut — ✏️ on any of them opens the corners again
+async function scanToDc(pages){
+  if(!pages || !pages.length) return;
+  if(dcNew.savedId) dcNewReset(dcNew.mode);
+  if(dcNew.pdf){ alert(dcNoun()+' ده ملف PDF — شيله الأول لو عايز تصوّره بالكاميرا.'); return; }
+  dcNew.msg = '';
+  for(const p of pages){
+    if(!p.out) p.out = dcProcessPage(p);
+    dcNew.pages.push({uid:uid(), ver:0, src:p.src, rot:p.rot||0, quad:p.quad, found:true, mode:p.mode, done:true, out:p.out, thumb:await dcThumb(p.out, 180)});
+  }
+  dcNew.editing = dcNew.pages.findIndex(p=>!p.done);
+  dcRenderPages(); dcRenderEditor(); dcRenderReview(); dcStartRead();
+}
+// every «📷» input in the program: a tap opens the scanner instead of the phone's plain camera
+document.addEventListener('click', e=>{
+  const inp = e.target && e.target.closest && e.target.closest('input[type="file"][capture]');
+  if(!inp) return;
+  if(inp.dataset.scanNative){ delete inp.dataset.scanNative; return; }      // «كاميرا الموبايل العادية»
+  if(!scanCan()) return;
+  e.preventDefault();
+  const native = ()=>{ inp.dataset.scanNative = '1'; inp.click(); };
+  const title = inp.id==='dcCam' ? '📷 '+(typeof dcNoun==='function' ? 'صوّر '+dcNoun() : 'صوّر الورق') : '📷 صوّر الورق';
+  scanOpen({title, native}).then(async pages=>{
+    if(!pages || !pages.length) return;
+    if(inp.id==='dcCam') return scanToDc(pages);
+    const files = await scanPagesFiles(pages, 'scan');
+    try{ const dt = new DataTransfer(); files.forEach(f=>dt.items.add(f)); inp.files = dt.files; inp.dispatchEvent(new Event('change', {bubbles:true})); }
+    catch(x){ if(typeof inp.onchange==='function') inp.onchange({target:{files, value:''}, currentTarget:inp}); }
+  });
+}, true);
+// the photos from the gallery and «🎯 تلقائي» in the archive use the same finder (it also finds a sheet on a light desk);
+// what it doesn't take as a sheet goes to the old way, as before
+if(typeof dcDetectQuad==='function'){ const dcDetectQuadOld = dcDetectQuad; dcDetectQuad = function(cv){ try{ const a = scanDetect(cv, 800); if(a.found) return {quad:a.quad, found:true}; }catch(e){} return dcDetectQuadOld(cv); }; }
+if(typeof module!=='undefined') module.exports = Object.assign(module.exports||{}, {scanDetect, scanBlobQuad, scanRotQuad});
 </script>
 </body>
 </html>
