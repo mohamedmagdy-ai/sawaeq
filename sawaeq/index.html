@@ -23479,7 +23479,7 @@ function dcInvRow(x){
     <td class="mono dc-nw dc-ids"><span title="رقم الساب">${escapeHtml(x.sap||'—')}</span><span title="رقم الفاتورة">${escapeHtml(x.invoice||'—')}</span></td>
     <td class="mono dc-nw">${escapeHtml(dcDMY(x.date))}</td>
     <td class="mono dc-nw dc-dlv${dcCanEdit() ? ' ed' : ''}"${dcCanEdit() ? ' title="دوس عشان تغيّر تاريخ التسليم"' : ''}>${escapeHtml(dcDMY(dcInvDeliv(x)))}</td>
-    <td class="dc-acts"><button type="button" class="btn ghost viewer-ok dc-iopen" title="افتح">👁</button>${x.deliv ? '<button type="button" class="btn ghost viewer-ok dc-ideliv has" title="افتح ورقة التسليم">📎</button>' : (dcCanEdit() ? '<button type="button" class="btn ghost dc-ideliv" title="ارفع ورقة التسليم">📎</button>' : '')}<button type="button" class="btn ghost viewer-ok dc-ipr" title="اطبع المستخلص">🖨</button>${dcCanEdit() ? '<button type="button" class="btn ghost dc-ied" title="تعديل">✏️</button><button type="button" class="btn danger dc-idel" title="مسح">🗑</button>' : ''}</td></tr>`;
+    <td class="dc-acts"><button type="button" class="btn ghost viewer-ok dc-iopen" title="افتح">👁</button>${x.deliv ? '<button type="button" class="btn ghost viewer-ok dc-ideliv has" title="افتح ورقة التسليم">📎</button>' : (dcPhoneSend() ? '<button type="button" class="btn ghost viewer-ok dc-ideliv dc-ideliv-cam" title="صوّر ورقة التسليم وابعتها للمكتب">📷</button>' : dcCanEdit() ? '<button type="button" class="btn ghost dc-ideliv" title="ارفع ورقة التسليم">📎</button>' : '')}<button type="button" class="btn ghost viewer-ok dc-ipr" title="اطبع المستخلص">🖨</button>${dcCanEdit() ? '<button type="button" class="btn ghost dc-ied" title="تعديل">✏️</button><button type="button" class="btn danger dc-idel" title="مسح">🗑</button>' : ''}</td></tr>`;
 }
 // 📎 ورقة التسليم لمستخلص متحفظ: موجودة → تفتح؛ مش موجودة → ترفع واحدة وتتحفظ معاه (نفس فولدره، باسمه + «تسليم»)
 async function dcInvAttachDeliv(id){
@@ -24377,6 +24377,7 @@ async function dcCloudServe(){
       let blob = null, name = m.name || 'ملف.pdf';
       if(m.kind==='doc'){ const f = await dcFileGet(m.key); blob = f && f.blob || null; }
       else if(m.kind==='inv'){ await dcInvLoad(); const x = dcInvs.find(y=>y.id===m.key); blob = x ? await dcInvBlob(x) : null; if(x && x.file) name = x.file.name || name; }
+      else if(m.kind==='invd'){ await dcInvLoad(); const x = dcInvs.find(y=>y.id===m.key); blob = x && x.deliv ? await dcDelivBlob(x) : null; if(x && x.deliv) name = x.deliv.name || name; }
       else if(m.kind==='eqf' && /^f_/.test(String(m.key||''))){ const f = await eqFileGet(m.key); blob = f && f.blob || null; if(f && f.name) name = f.name; }
       if(blob) await dcCloudPut('out', d.id, blob, {name, for:m.by||'', at:Date.now()});
       else await fbTimeout(dcCloudRef('out', d.id).set({err:'الملف ده مش موجود على الجهاز الرئيسي (اتسجل قبل ما البرنامج يتثبت؟ — انقله بنسخة المستندات الاحتياطية).', at:Date.now()}), 20000, 'out');
@@ -26470,9 +26471,9 @@ renderAccountsList = function(){
         <div class="field"><label>كلمة السر</label><input type="password" class="pu-pass" placeholder="${isNew?'كلمة السر':(r==='view'?'—':'سيبها فاضية عشان تفضل زي ما هي')}"${r==='view'?' disabled':''}></div>
         <div class="field"><label>النوع</label><select class="pu-kind"${lock}>${kinds.map(x=>`<option value="${x}" ${x===k?'selected':''}>${KN[x]}</option>`).join('')}</select></div>
       </div>
-      <div class="pu-caps"${k==='sup'?'':' style="display:none"'}>
-        <div class="pu-caps-h">صلاحيات المدير اللي المشرف ده ياخدها:</div>
-        ${PERM_CAPS.map(([c, t, d])=>`<label class="pu-opt"><input type="checkbox" class="pu-cap" value="${c}" ${caps[c]?'checked':''}${lock}> ${t} <span class="hint">(${d})</span></label>`).join('')}
+      <div class="pu-caps"${k==='sup'||k==='user'?'':' style="display:none"'}>
+        <div class="pu-caps-h">صلاحيات المدير اللي ياخدها:</div>
+        ${PERM_CAPS.map(([c, t, d, u])=>`<label class="pu-opt" data-u="${u?1:0}"${k==='user' && !u ? ' style="display:none"' : ''}><input type="checkbox" class="pu-cap" value="${c}" data-u="${u?1:0}" ${caps[c]?'checked':''}${lock}> ${t} <span class="hint">(${d})</span></label>`).join('')}
       </div>
       <div class="pu-perms"${showPerms?'':' style="display:none"'}>
         <div class="pu-lvl-h">كل قسم لوحده: <b>🚫 مقفول</b> (مش بيظهر له) · <b>👁 عرض بس</b> (يتصفح ويدوّر ويطبع) · <b>✏️ إضافة وتعديل</b> — وتحت كل قسم الصفحات اللي تظهر له. «🗑 حذف»: بيتعلم لوحده مع «إضافة وتعديل» — شيل العلامة لو مش عاوزه يمسح حاجة من القسم ده. «مسح الكل» للمدير بس.</div>
@@ -26492,7 +26493,8 @@ renderAccountsList = function(){
     el.querySelector('.pu-kind').addEventListener('change', e=>{
       const v = e.target.value;
       perms.style.display = (v==='sup' || v==='user') ? '' : 'none';
-      capsBox.style.display = v==='sup' ? '' : 'none';
+      capsBox.style.display = v==='sup' || v==='user' ? '' : 'none';
+      capsBox.querySelectorAll('.pu-opt').forEach(o=>{ o.style.display = v==='user' && o.dataset.u!=='1' ? 'none' : ''; });
       el.querySelector('.pu-badge').textContent = {mgr:'👑 مدير', sup:'🛡 مشرف', user:'👤 مستخدم'}[v] || '';
     });
     // a section closed: its pages off; opened again: all its pages
@@ -26532,11 +26534,11 @@ renderAccountsList = function(){
         delete t.owner;   // never given here
         if(kind==='mgr'){ t.manager = true; t.role = 'admin'; delete t.sup; delete t.caps; delete t.pages; delete t.systems; delete t.edit; delete t.del; }
         else{
-          t.manager = false; t.role = edit ? 'admin' : 'viewer'; t.pages = pg; t.pagesEq51 = true; t.pagesCases = true; t.pagesStk = true; t.pagesRq = true; t.pagesTd = true; t.systems = [...new Set(pages.filter(p=>pg.includes(p.id)).map(p=>p.sys))];
+          t.manager = false; t.role = edit ? 'admin' : 'viewer'; t.pages = pg; t.pagesEq51 = true; t.pagesCases = true; t.pagesStk = true; t.pagesRq = true; t.pagesTd = true; t.pagesIt = true; t.systems = [...new Set(pages.filter(p=>pg.includes(p.id)).map(p=>p.sys))];
           t.edit = {}; Object.keys(lv).forEach(s=>{ t.edit[s] = lv[s]==='edit'; });
           t.del = {}; el.querySelectorAll('.pu-delc').forEach(c=>{ if(lv[c.dataset.sys]==='edit') t.del[c.dataset.sys] = !!c.checked; });
           if(kind==='sup'){ t.sup = true; t.caps = {}; el.querySelectorAll('.pu-cap').forEach(c=>{ if(c.checked) t.caps[c.value] = true; }); }
-          else{ delete t.sup; delete t.caps; }
+          else{ delete t.sup; const uc = {}; el.querySelectorAll('.pu-cap[data-u="1"]').forEach(c=>{ if(c.checked) uc[c.value] = true; }); if(Object.keys(uc).length) t.caps = uc; else delete t.caps; }
         }
       }
       // 'self': name + login + password only (the kind and the permissions stay)
@@ -33977,6 +33979,7 @@ async function svServeRest(W){
       let blob = null, name = m.name || 'ملف.pdf';
       if(m.kind==='doc'){ const f = await dcFileGet(m.key); blob = f && f.blob || null; }
       else if(m.kind==='inv'){ await dcInvLoad(); const x = dcInvs.find(y=>y.id===m.key); blob = x ? await dcInvBlob(x) : null; if(x && x.file) name = x.file.name || name; }
+      else if(m.kind==='invd'){ await dcInvLoad(); const x = dcInvs.find(y=>y.id===m.key); blob = x && x.deliv ? await dcDelivBlob(x) : null; if(x && x.deliv) name = x.deliv.name || name; }
       else if(m.kind==='eqf' && /^f_/.test(String(m.key||''))){ const f = await eqFileGet(m.key); blob = f && f.blob || null; if(f && f.name) name = f.name; }
       if(blob) await svWithin(dcCloudPut('out', d.id, blob, {name, for:m.by||'', at:Date.now()}), 180000, 'send');
       else await fbTimeout(dcCloudRef('out', d.id).set({err:'الملف ده مش موجود على الجهاز الرئيسي (اتسجل قبل ما البرنامج يتثبت؟ — انقله بنسخة المستندات الاحتياطية).', at:Date.now()}), 30000, 'out');
@@ -37450,6 +37453,903 @@ document.addEventListener('click', e=>{
 .dc-ib:has(.dc-ib-saved){border-color:#9FD3AE;}
 body.theme-dark .dc-ib-saved{background:#1F3326;border-color:#3D6B4B;color:#BFE3CB;}
 </style>
+<style id="it170css">
+.it-card .it-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.it-card .it-top h2,.it-card .it-top h3{margin:0}
+.it-tools .btn.on{background:var(--sys,#1D6FA3);color:#fff}
+.it-who{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0}
+.it-who-h{font-weight:700;font-size:13px;color:var(--muted,#667)}
+.it-who-c{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line,#dde3ea);background:var(--paper,#fff);border-radius:10px;padding:5px 10px;cursor:pointer;font:inherit;font-size:13px;color:inherit}
+.it-who-c b{background:#FAEEDA;color:#854F0B;border-radius:9px;padding:0 7px}
+.it-who-c small{color:var(--muted,#667);font-size:11.5px}
+.it-who-c.on{border-color:#BA7517;background:#FFF7E8}
+.it-filt{gap:8px;flex-wrap:wrap;margin:8px 0}
+.it-filt input[type=search]{flex:1;min-width:220px}
+.it-bulk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#EEF5FB;border:1px solid #CFE0EF;border-radius:10px;padding:8px 10px;margin:6px 0}
+.it-pend{background:#E9F6EC;border:1px solid #BFE3C6;border-radius:10px;padding:8px 10px;margin:8px 0;display:flex;flex-direction:column;gap:6px}
+.it-pend-r{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.it-pend-r span{flex:1;min-width:200px}
+.it-tblw{overflow-x:auto}
+.it-tbl{width:100%;border-collapse:collapse}
+.it-tbl th,.it-tbl td{border:1px solid var(--line,#dde3ea);padding:6px 8px;vertical-align:top;font-size:13px}
+.it-tbl thead th{background:#EEF3F8;position:sticky;top:0;z-index:1;white-space:nowrap}
+.it-tbl tbody tr:nth-child(even) td{background:rgba(0,0,0,.015)}
+.it-tbl tr.it-done td{background:#F3FAF4}
+.it-tbl tr.it-flash td{animation:itFl 2.4s ease-out}
+@keyframes itFl{0%,40%{background:#FFF3C4}100%{background:transparent}}
+.it-h .dc-ihw{display:flex;align-items:center;gap:4px;justify-content:space-between}
+.it-hs{cursor:pointer}.it-hs i{font-style:normal;opacity:.45;margin-inline-start:3px;font-size:11px}
+.it-h.sorted .it-hs i{opacity:1}
+.it-ck{width:26px;text-align:center}
+.it-nw{white-space:nowrap}
+.it-w{font-size:11.5px;max-width:260px}
+.it-st{display:flex;align-items:center;direction:rtl}
+.it-d{width:21px;height:21px;border-radius:50%;border:1.6px solid #B8C2CC;background:#fff;color:#667;font-size:10.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;padding:0;cursor:pointer;flex:0 0 auto;font-family:inherit}
+.it-d.ok{background:#3B8E3F;border-color:#3B8E3F;color:#fff}
+.it-d.cur{border-color:#BA7517;background:#FAEEDA;color:#854F0B}
+.it-d.end{border-radius:6px}
+.it-d[data-ro]{cursor:default}
+.it-ln{height:2px;width:8px;background:#CDD5DD;flex:0 0 auto}.it-ln.ok{background:#3B8E3F}
+.it-nx{font-size:12px;color:var(--muted,#667);margin-top:4px}.it-nx b{color:#854F0B}
+.it-lock{color:#1F6B2A;font-weight:700}
+.it-ret{display:inline-block;background:#FDECEC;color:#A32D2D;border-radius:8px;padding:0 6px;font-weight:700}
+.it-acts{white-space:nowrap}.it-acts .btn{padding:3px 7px;min-width:0;font-size:13px}
+.it-pop{position:absolute;z-index:3000;background:var(--paper,#fff);border:1px solid var(--line,#cfd8e2);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:10px 12px;display:flex;flex-direction:column;gap:6px;min-width:210px;max-width:280px;font-size:13px}
+.it-pop input{width:100%}.it-pop .row{gap:6px}
+.it-pop input.bad{border-color:#C0392B}
+.it-box{max-width:620px;width:96vw}
+.it-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}.it-full{grid-column:1/-1}
+.it-logbox{max-width:760px}
+.it-lg td,.it-lg th{font-size:13px}.it-lg-no td{color:#99A}
+.it-lg-l{max-height:34vh;overflow:auto;font-size:12.5px;display:flex;flex-direction:column;gap:3px}
+.it-rep td{font-size:13px}.it-bar{width:40%}.it-bar span{display:block;height:10px;border-radius:5px;background:#BA7517;min-width:2px}
+body.theme-dark .it-tbl thead th{background:#26323d}
+body.theme-dark .it-d{background:#1f2933;color:#cbd5e1}
+body.theme-dark .it-d.ok{background:#3B8E3F;color:#fff}
+body.theme-dark .it-d.cur{background:#4a3410;color:#FAC775}
+body.theme-dark .it-tbl tr.it-done td{background:#18291c}
+body.theme-dark .it-who-c b{background:#4a3410;color:#FAC775}
+body.theme-dark .it-pend{background:#18291c;border-color:#2c5a35}
+body.theme-dark .it-bulk{background:#1b2a38;border-color:#2c4357}
+@media (max-width:700px){.it-grid{grid-template-columns:1fr}.it-d{width:22px;height:22px}.it-ln{width:6px}
+.it-tbl thead{display:none}.it-tbl,.it-tbl tbody,.it-tbl tfoot,.it-tbl tr,.it-tbl td{display:block;width:100%;box-sizing:border-box}
+.it-tbl tbody tr{border:1px solid var(--line,#dde3ea);border-radius:12px;margin-bottom:10px;padding:8px;position:relative;background:var(--paper,#fff)}
+.it-tbl tbody tr td{border:0;padding:3px 2px;background:transparent !important}
+.it-tbl td.it-ck{position:absolute;top:8px;left:8px;width:auto}
+.it-tbl td[data-l]{display:flex;gap:8px;justify-content:space-between}.it-tbl td[data-l]::before{content:attr(data-l);color:var(--muted,#667);font-family:inherit;font-size:12px}
+.it-tbl td[data-l] br{display:none}
+.it-tbl td.it-stc{padding-top:8px}.it-tbl td.it-acts{text-align:left}
+.it-tbl tfoot tr{display:flex;gap:10px;border:0}.it-tbl tfoot td{border:0;width:auto}.it-tbl tfoot td:empty{display:none}}
+</style>
+<script id="it170js">
+/* =====================================================================
+   1.6.16 — متابعة المستخلصات (السواقين + المعدات)
+   المستخدم (27 Dec): «عاوز اطبق نفس النظام دا (خطوات الطلبات) فى السواقين والمعدات ويبقى اسمها المستخلصات …
+   فى المعدات تاب المستخلصات يبقى اسمه تايم شيت … حالات المستخلص: فاتورة المقاول، ختم المقاول، توقيع الإدارية،
+   توقيع مدير التصنيع، توقيع مدير المشروع، الأمن الصناعى، توقيع مدير المكاتب الفنية، توقيع مدير عام اليارد،
+   تسليم المستخلص يبقى دى اخر خطوة ويتقفل بعدها». ثم:
+   • المستخلص بيتعمل في مكانه (التايم شيت في المعدات / حافظة التسليم في السواقين) و«📮 أضف للمتابعة» من هناك
+   • علامة على خطوة = اللي قبلها يتعلموا بنفس التاريخ
+   • مفيش عدد أيام «متأخر» — بيتعرض عدد الأيام بس
+   • التسليم = صورة المستخلص الممضي في أرشيف المستخلصات: الربط برقم الـPO + جاري/ختامي + رقمه؛ لما يلاقيه في
+     الأرشيف بيسأل («زيادة تأكيد») ويعلّمه اتسلّم في اليوم اللي نزل فيه الأرشيف — وبعدها بيتقفل
+   • فتح المستخلص المقفول = صلاحية («🔓 فتح المستخلص المقفول») المدير يديها أو يقفلها لأي حد
+   • الفترة حرة (شهر أو 3 شهور … حسب التقفيلة)
+   + «عند مين دلوقتي»، تعليم كذا مستخلص مرة واحدة، ↩ مرتجع بسبب، سجل لكل مستخلص، الأيام عند كل إمضا،
+     كشف المتابعة للطباعة، الإكسل، كارت في الرئيسية — والموبايل بيشوف كل ده
+   ===================================================================== */
+const IT_STEPS = [
+  ['s1', 'فاتورة المقاول', 'الفاتورة'], ['s2', 'ختم المقاول', 'الختم'], ['s3', 'توقيع الإدارية', 'الإدارية'],
+  ['s4', 'توقيع مدير التصنيع', 'مدير التصنيع'], ['s5', 'توقيع مدير المشروع', 'مدير المشروع'], ['s6', 'الأمن الصناعي', 'الأمن الصناعي'],
+  ['s7', 'توقيع مدير المكاتب الفنية', 'مدير المكاتب الفنية'], ['s8', 'توقيع مدير عام اليارد', 'مدير عام اليارد'], ['s9', 'تسليم المستخلص', 'التسليم']
+];
+const IT_SYS = {
+  drv:{key:'drv-invtrack', panel:'drv-invtrack', name:'السواقين', src:'حافظة التسليم'},
+  eq:{key:'eq-invtrack', panel:'eq-invtrack', name:'المعدات', src:'التايم شيت'}
+};
+const IT = {drv:null, eq:null};
+const IT_UI = {drv:{q:'', st:'open', at:'', sort:null, cf:{}, sel:new Set()}, eq:{q:'', st:'open', at:'', sort:null, cf:{}, sel:new Set()}};
+try{ Object.values(IT_SYS).forEach(S=>{ if(typeof ALL_STORAGE_KEYS!=='undefined' && !ALL_STORAGE_KEYS.includes(S.key)) ALL_STORAGE_KEYS.push(S.key); }); }catch(e){}
+try{ if(typeof FB_KEY_NAMES!=='undefined'){ FB_KEY_NAMES['drv-invtrack'] = 'متابعة مستخلصات السواقين'; FB_KEY_NAMES['eq-invtrack'] = 'متابعة مستخلصات المعدات'; } }catch(e){}
+try{ if(typeof EXT_KEY_VERB!=='undefined'){ EXT_KEY_VERB['drv-invtrack'] = 'عدّل متابعة مستخلصات السواقين'; EXT_KEY_VERB['eq-invtrack'] = 'عدّل متابعة مستخلصات المعدات'; } }catch(e){}
+try{ if(typeof PERM_KEY_SYS!=='undefined'){ PERM_KEY_SYS.drv.push('drv-invtrack'); PERM_KEY_SYS.eq.push('eq-invtrack'); } }catch(e){}
+try{ if(typeof UI_PANEL_NAMES!=='undefined'){ UI_PANEL_NAMES['drv-invtrack'] = 'المستخلصات'; UI_PANEL_NAMES['eq-invtrack'] = 'المستخلصات'; UI_PANEL_NAMES['eq-invoices'] = 'التايم شيت'; } }catch(e){}
+// the right to open a delivered (locked) one — the manager gives it to anyone (a user or a supervisor)
+try{ if(typeof PERM_CAPS!=='undefined' && !PERM_CAPS.some(c=>c[0]==='invopen')) PERM_CAPS.push(['invopen', '🔓 فتح المستخلص المقفول', 'يفتح مستخلص اتسلّم واتقفل في «المستخلصات» (السواقين والمعدات) عشان يتعدّل', true]); }catch(e){}
+
+const itEsc = s=>escapeHtml(String(s==null ? '' : s));
+const itToday = ()=>dcToday();
+const itDays = (a, b)=>{ if(!a || !b) return null; const d = Math.round((Date.parse(b+'T00:00:00Z') - Date.parse(a+'T00:00:00Z'))/864e5); return isFinite(d) ? d : null; };
+const itDM = iso=>iso ? iso.slice(8, 10)+'/'+iso.slice(5, 7) : '';
+const itNum = s=>String(s==null ? '' : s).replace(/[٠-٩]/g, d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+const itDigits = s=>itNum(s).replace(/\D/g, '');
+function itParseLabel(t){
+  t = itNum(t);
+  const kind = /ختامي|ختامى|نهائي|نهائى/.test(t) ? 'ختامي' : 'جاري';
+  const m = t.match(/(\d+)/);
+  return {kind, no: m ? String(+m[1]) : (kind==='ختامي' ? '1' : '')};
+}
+const itMoney = s=>{ const n = parseFloat(itNum(s).replace(/[٬,\s]/g, '').replace(/٫/g, '.')); return isFinite(n) ? n : null; };
+const itDmyIso = s=>{ const v = String(s||'').trim(); if(!v) return ''; if(/^\d{4}-\d{2}-\d{2}$/.test(v)) return v; return parseDMY(itNum(v)) || ''; };
+function itWho(){ return currentUser ? (currentUser.name || currentUser.username || '') : ''; }
+function itMe(){ try{ return permMe(); }catch(e){ return null; } }
+function itCanEdit(sys){
+  if(typeof dcPhoneSend==='function' && dcPhoneSend()) return false;
+  if(currentUser && currentUser.role==='viewer') return false;
+  try{ return permCanEditSys(sys); }catch(e){ return true; }
+}
+function itCanDel(sys){ try{ return itCanEdit(sys) && permCanDelSys(sys); }catch(e){ return itCanEdit(sys); } }
+function itCanOpen(){ const a = itMe(); if(!a) return !currentUser; return permIsMgr(a) || !!(a.caps && a.caps.invopen); }
+
+/* ---------- saving ---------- */
+async function itLoad(sys){
+  let v = null; try{ v = await storageGet(IT_SYS[sys].key, null); }catch(e){}
+  IT[sys] = Array.isArray(v) ? v : [];
+  IT[sys].forEach(itFix);
+  return IT[sys];
+}
+function itFix(t){
+  t.steps = t.steps && typeof t.steps==='object' ? t.steps : {};
+  t.log = Array.isArray(t.log) ? t.log : [];
+  t.noMatch = Array.isArray(t.noMatch) ? t.noMatch : [];
+  t.locked = !!(t.steps.s9 && t.steps.s9.d);
+  return t;
+}
+const itSave = sys=>storageSet(IT_SYS[sys].key, IT[sys]);
+function itLog(t, txt){ t.log.push({at:Date.now(), by:itWho(), t:txt}); if(t.log.length > 200) t.log = t.log.slice(-200); }
+const itKey = t=>[t.po ? 'p'+itDigits(t.po) : 'o'+(typeof dcOrderKey==='function' ? dcOrderKey(t.order||'') : String(t.order||'')), t.kind, String(+itDigits(t.no)||'')].join('|');
+const itTitle = t=>`مستخلص ${t.kind||''}${t.no ? ' رقم '+t.no : ''}`.replace(/\s+/g, ' ').trim();
+// where it is: the first step not done (9 = waiting for the delivery); null = delivered
+function itCur(t){ for(let i=0;i<IT_STEPS.length;i++){ const s = t.steps[IT_STEPS[i][0]]; if(!(s && s.d)) return i; } return null; }
+// since when it waits there: the last step done before it (or the day it was added)
+function itSince(t, i){
+  for(let k=i-1;k>=0;k--){ const s = t.steps[IT_STEPS[k][0]]; if(s && s.d) return s.d; }
+  return t.addDay || (t.createdAt ? dcIsoDay(t.createdAt) : '');
+}
+
+/* ---------- the archive: the signed copy (PO + جاري/ختامي + its number) ---------- */
+function itArchiveMatch(t, list){
+  const L = list || (typeof dcInvs!=='undefined' ? dcInvs : []) || [];
+  const po = itDigits(t.po), ok = typeof dcOrderKey==='function' ? dcOrderKey(t.order||'') : '', no = String(+itDigits(t.no)||'');
+  const hit = L.filter(x=>x && x.kind===t.kind && String(+itDigits(x.no)||'')===no && (
+    (po && itDigits(x.sap)===po) || (!po && ok && (x.orderKey===ok || (typeof dcOrderKey==='function' && dcOrderKey(x.order||'')===ok)))));
+  hit.sort((a, b)=>(!!b.file - !!a.file) || (b.addedAt||0)-(a.addedAt||0));
+  return hit[0] || null;
+}
+const itArchDay = x=>x ? dcIsoDay(x.addedAt || Date.now()) : '';
+// the open ones of a system that are found in the archive and not answered «لأ»
+async function itPending(sys){
+  if(!IT[sys]) await itLoad(sys);
+  try{ await dcInvLoad(); }catch(e){}
+  return IT[sys].filter(t=>!t.locked).map(t=>({t, x:itArchiveMatch(t)})).filter(p=>p.x && p.x.file && !t_noMatch(p));
+}
+const t_noMatch = p=>p.t.noMatch.includes(p.x.id);
+async function itDeliverFrom(sys, t, x, silent){
+  const day = itArchDay(x);
+  if(!silent && !confirm(`«${itTitle(t)}» — ${t.ctr||''}\nلقيته في أرشيف المستخلصات (اتسجل هناك يوم ${dcDMY(day)}).\n\nأعلّمه «اتسلّم» يوم ${dcDMY(day)} ويتقفل؟`)) return false;
+  IT_STEPS.forEach(([k])=>{ if(!(t.steps[k] && t.steps[k].d)) t.steps[k] = {d:day, by:itWho(), at:Date.now(), auto:k!=='s9'}; });
+  t.steps.s9 = {d:day, by:itWho(), at:Date.now()};
+  t.dcId = x.id; t.locked = true;
+  itLog(t, `اتسلّم ${dcDMY(day)} — اتربط بـ«${dcInvLabel ? dcInvLabel(x) : itTitle(t)}» في أرشيف المستخلصات، واتقفل`);
+  return true;
+}
+
+/* ---------- «📮 أضف للمتابعة» ---------- */
+function itFromHz(sys, H, extra){
+  const lb = String(H.B12||'').trim() || (extra && extra.label) || '';
+  const p = itParseLabel(lb);
+  return Object.assign({id:uid(), sys, ctr:String(H.B2||'').trim(), vendor:String(H.B3||'').trim(), po:String(H.B4||'').trim(), order:String(H.B5||'').trim(),
+    value:itMoney(H.B6), sapInv:String(H.B7||'').trim(), label:lb, kind:p.kind, no:p.no, works:String(H.B13||'').trim(),
+    from:itDmyIso(H.B15), to:itDmyIso(H.B16), steps:{}, log:[], noMatch:[], createdAt:Date.now(), addDay:itToday(), by:itWho()}, extra||{});
+}
+async function itAdd(sys, rec){
+  if(!itCanEdit(sys)){ alert('مش معاك صلاحية الإضافة في «'+IT_SYS[sys].name+'».'); return; }
+  await itLoad(sys);
+  const miss = [!rec.ctr && 'اسم المقاول', !(rec.po || rec.order) && 'الـPO أو أمر الإسناد', !rec.label && 'رقم المستخلص (جاري / ختامي ورقمه)'].filter(Boolean);
+  if(miss.length){ alert('ناقص في بيانات المستخلص: '+miss.join('، ')+' — اكتبهم الأول.'); return; }
+  const same = IT[sys].find(t=>(rec.srcId && t.srcId===rec.srcId) || itKey(t)===itKey(rec));
+  if(same){
+    if(confirm(`«${itTitle(same)}» — ${same.ctr} موجود في المتابعة خلاص${same.locked ? ' (اتسلّم واتقفل)' : ''}.\n\nتفتح صفحة المستخلصات؟`)) itGo(sys, same.id);
+    return;
+  }
+  const lines = [`المقاول: ${rec.ctr}`, `المستخلص: ${itTitle(rec)}`, `أمر الإسناد: ${rec.order||'—'} · PO: ${rec.po||'—'}`, `القيمة: ${rec.value!=null ? eqMoney(rec.value) : '—'}`, `الفترة: ${rec.from ? dcDMY(rec.from) : '—'} ← ${rec.to ? dcDMY(rec.to) : '—'}`];
+  if(!confirm('📮 أضيف المستخلص ده لمتابعة الإمضاءات؟\n\n'+lines.join('\n'))) return;
+  itLog(rec, 'اتضاف للمتابعة من «'+IT_SYS[sys].src+'»');
+  IT[sys].push(rec);
+  if(await itSave(sys)===false){ await itLoad(sys); return; }
+  try{ uiToast('📮 اتضاف لـ«المستخلصات» — من هناك تعلّم الإمضاءات', 'ok'); }catch(e){}
+  try{ itAddBtns(); }catch(e){}
+}
+function itGo(sys, id){ IT_UI[sys].st = 'all'; IT_UI[sys].q = ''; IT_UI[sys].at = ''; IT_UI[sys].cf = {}; IT_UI[sys].flash = id; try{ hmGo(IT_SYS[sys].panel); }catch(e){ switchTab(IT_SYS[sys].panel); } }
+// the buttons: the equipment's invoice (its head) and the drivers' «حافظة التسليم»
+function itAddBtns(){
+  // equipment
+  const row = document.querySelector('#eqInvWork .eq-inv-head .row .row');
+  if(row && !document.getElementById('itAddEq')){
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.id = 'itAddEq';
+    b.onclick = ()=>{ if(!eqInvCur) return; const H = eqHzSource(); itAdd('eq', itFromHz('eq', H, {srcId:eqInvCur.id, label:String(H.B12||'').trim() || eqInvCur.label || '', kind:eqInvCur.kind || itParseLabel(H.B12||eqInvCur.label||'').kind})); };
+    const back = document.getElementById('eqInvBack'); row.insertBefore(b, back || null);
+  }
+  const be = document.getElementById('itAddEq');
+  if(be){ const inn = eqInvCur && (IT.eq||[]).find(t=>t.srcId===eqInvCur.id); be.textContent = inn ? (inn.locked ? '📮 اتسلّم ✓' : '📮 في المتابعة ✓') : '📮 أضف للمتابعة';
+    be.title = inn ? 'المستخلص ده في «المستخلصات» — دوس تفتحه' : 'المستخلص خلص؟ ضيفه لـ«المستخلصات» عشان تتابع إمضاءاته لحد التسليم';
+    if(inn) be.onclick = ()=>itGo('eq', inn.id); else be.onclick = ()=>{ if(!eqInvCur) return; const H = eqHzSource(); itAdd('eq', itFromHz('eq', H, {srcId:eqInvCur.id, label:String(H.B12||'').trim() || eqInvCur.label || '', kind:eqInvCur.kind || itParseLabel(H.B12||eqInvCur.label||'').kind})); }; }
+  // drivers
+  const hz = document.getElementById('hzNewClosingBtn');
+  if(hz && !document.getElementById('itAddDrv')){
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.id = 'itAddDrv'; b.textContent = '📮 أضف للمتابعة';
+    b.title = 'المستخلص خلص؟ ضيفه لـ«المستخلصات» عشان تتابع إمضاءاته لحد التسليم';
+    b.onclick = ()=>itAdd('drv', itFromHz('drv', deliveryDraft||{}));
+    hz.parentElement.insertBefore(b, hz);
+  }
+}
+
+/* ---------- ticking a step ---------- */
+async function itTick(sys, id, i, iso){
+  await itLoad(sys);
+  const t = IT[sys].find(x=>x.id===id); if(!t) return false;
+  if(t.locked){ alert('المستخلص ده اتسلّم واتقفل.'); return false; }
+  const [k, name] = IT_STEPS[i];
+  if(k==='s9') return itDeliverAsk(sys, t);
+  const before = [];
+  for(let j=0;j<i;j++){ const kk = IT_STEPS[j][0]; if(!(t.steps[kk] && t.steps[kk].d)){ t.steps[kk] = {d:iso, by:itWho(), at:Date.now(), auto:true}; before.push(IT_STEPS[j][2]); } }
+  // a later step already ticked with an earlier date — the user decides
+  const later = IT_STEPS.slice(i+1).map(s=>t.steps[s[0]]).find(s=>s && s.d && s.d < iso);
+  if(later && !confirm(`في خطوة بعد «${name}» متعلّمة بتاريخ قبل ${dcDMY(iso)} — تكمل؟`)){ await itLoad(sys); return false; }
+  t.steps[k] = {d:iso, by:itWho(), at:Date.now()};
+  itLog(t, `✓ ${name} — ${dcDMY(iso)}${before.length ? ` (واتعلّم معاها: ${before.join('، ')})` : ''}`);
+  return itSave(sys);
+}
+async function itUntick(sys, id, i){
+  await itLoad(sys);
+  const t = IT[sys].find(x=>x.id===id); if(!t) return false;
+  if(t.locked){ alert('المستخلص ده اتسلّم واتقفل.'); return false; }
+  const after = IT_STEPS.slice(i+1).filter(s=>t.steps[s[0]] && t.steps[s[0]].d);
+  if(after.length && !confirm(`لو شلت «${IT_STEPS[i][1]}» هيتشال كمان: ${after.map(s=>s[2]).join('، ')}. تكمل؟`)) return false;
+  IT_STEPS.slice(i).forEach(s=>{ delete t.steps[s[0]]; });
+  itLog(t, `✗ اتشالت علامة «${IT_STEPS[i][1]}»${after.length ? ' واللي بعدها' : ''}`);
+  return itSave(sys);
+}
+// the delivery: only from the archive's signed copy
+async function itDeliverAsk(sys, t){
+  try{ await dcInvLoad(); }catch(e){}
+  const x = itArchiveMatch(t);
+  if(x && x.file){
+    t.noMatch = t.noMatch.filter(id=>id!==x.id);
+    if(!(await itDeliverFrom(sys, t, x))){ await itLoad(sys); return false; }
+    return itSave(sys);
+  }
+  const why = x ? `«${dcInvLabel(x)}» موجود في أرشيف المستخلصات بس من غير ملف` : 'لسه مالقيتوش في أرشيف المستخلصات';
+  if(confirm(`🧾 التسليم بيتعلّم من صورة المستخلص الممضي في «أرشيف المستندات ← المستخلصات».\n\n${why} (بالـPO ${t.po||'—'} + ${itTitle(t)}).\n\nتروح تسجّله في الأرشيف دلوقتي؟ أول ما يتحفظ هناك البرنامج هيسألك ويعلّمه اتسلّم.`)){
+    try{ DC_INV.tab = 'add'; }catch(e){}
+    try{ hmGo('dc-inv'); }catch(e){ switchTab('dc-inv'); }
+  }
+  return false;
+}
+// ↩ مرتجع: back to a step, with the reason
+function itReturn(sys, id){
+  const t = (IT[sys]||[]).find(x=>x.id===id); if(!t || t.locked) return;
+  const cur = itCur(t); if(!cur){ alert('لسه مفيش خطوات متعلّمة.'); return; }
+  const old = document.getElementById('itRet'); if(old) old.remove();
+  const ov = document.createElement('div'); ov.className = 'mg-modal no-print'; ov.id = 'itRet';
+  ov.innerHTML = `<div class="mg-box it-box"><h3>↩ مرتجع — ${itEsc(itTitle(t))} · ${itEsc(t.ctr)}</h3>
+    <div class="field"><label>رجع لحد فين؟ (الخطوة دي واللي بعدها هيتشالوا)</label><select id="itRetTo">${IT_STEPS.slice(0, cur).map(([k, n], j)=>`<option value="${j}"${j===cur-1?' selected':''}>${j+1}. ${n}</option>`).join('')}</select></div>
+    <div class="field"><label>السبب</label><input type="text" id="itRetWhy" placeholder="مثال: مدير المشروع رجّعه — تعديل أيام الغياب"></div>
+    <div class="status-line" id="itRetSt"></div>
+    <div class="mg-acts"><button type="button" class="btn" id="itRetOk">↩ رجّعه</button><button type="button" class="btn ghost" id="itRetNo">إلغاء</button></div></div>`;
+  document.body.appendChild(ov);
+  ov.querySelector('#itRetNo').onclick = ()=>ov.remove();
+  ov.querySelector('#itRetOk').onclick = async ()=>{
+    const j = +ov.querySelector('#itRetTo').value, why = ov.querySelector('#itRetWhy').value.trim();
+    if(!why){ eqStatus('itRetSt', 'اكتب السبب.', 'err'); return; }
+    await itLoad(sys); const y = IT[sys].find(x=>x.id===id); if(!y || y.locked){ ov.remove(); return; }
+    IT_STEPS.slice(j).forEach(s=>{ delete y.steps[s[0]]; });
+    y.returns = (y.returns||[]).concat([{at:Date.now(), by:itWho(), to:j, why}]);
+    itLog(y, `↩ مرتجع لـ«${IT_STEPS[j][1]}» — ${why}`);
+    if(await itSave(sys)!==false){ ov.remove(); itRender(sys); }
+  };
+}
+async function itUnlock(sys, id){
+  if(!itCanOpen()){ alert('🔒 فتح المستخلص المقفول محتاج صلاحية «🔓 فتح المستخلص المقفول» — المدير بيديها من «المستخدمين والصلاحيات».'); return; }
+  await itLoad(sys); const t = IT[sys].find(x=>x.id===id); if(!t) return;
+  const why = prompt(`🔓 تفتح «${itTitle(t)}» — ${t.ctr}؟ علامة التسليم هتتشال.\n\nاكتب السبب:`); if(why==null) return;
+  if(!why.trim()){ alert('لازم سبب.'); return; }
+  delete t.steps.s9; t.locked = false; t.noMatch = t.dcId ? t.noMatch.concat([t.dcId]) : t.noMatch; delete t.dcId;
+  itLog(t, `🔓 اتفتح بعد التسليم — ${why.trim()}`);
+  if(await itSave(sys)!==false) itRender(sys);
+}
+function itEdit(sys, id){
+  const t = (IT[sys]||[]).find(x=>x.id===id); if(!t) return;
+  if(t.locked){ alert('المستخلص ده اتسلّم واتقفل.'); return; }
+  const F = [['ctr', 'المقاول'], ['label', 'رقم المستخلص (مثال: مستخلص رقم 2 جاري)'], ['order', 'أمر الإسناد'], ['po', 'الـPO (رقم الساب)'], ['value', 'القيمة'], ['from', 'الفترة من (يوم/شهر/سنة)'], ['to', 'إلى'], ['works', 'الأعمال'], ['note', 'ملاحظات']];
+  const val = k=>k==='from' || k==='to' ? (t[k] ? dcDMY(t[k]) : '') : k==='value' ? (t.value!=null ? t.value : '') : (t[k]||'');
+  const old = document.getElementById('itEd'); if(old) old.remove();
+  const ov = document.createElement('div'); ov.className = 'mg-modal no-print'; ov.id = 'itEd';
+  ov.innerHTML = `<div class="mg-box it-box"><h3>✏️ بيانات المستخلص</h3><div class="it-grid">${F.map(([k, l])=>`<div class="field${k==='works'||k==='note'?' it-full':''}"><label>${l}</label><input type="text" data-k="${k}" value="${itEsc(val(k))}"${/order|po|value|from|to/.test(k)?' dir="ltr"':''}></div>`).join('')}</div>
+    <div class="status-line" id="itEdSt"></div><div class="mg-acts"><button type="button" class="btn" id="itEdOk">💾 حفظ</button><button type="button" class="btn ghost" id="itEdNo">إلغاء</button></div></div>`;
+  document.body.appendChild(ov);
+  ov.querySelector('#itEdNo').onclick = ()=>ov.remove();
+  ov.querySelector('#itEdOk').onclick = async ()=>{
+    const v = {}; ov.querySelectorAll('input[data-k]').forEach(i=>{ v[i.dataset.k] = i.value.trim(); });
+    for(const k of ['from', 'to']) if(v[k] && !itDmyIso(v[k])){ eqStatus('itEdSt', 'التاريخ مش مفهوم — اكتبه يوم/شهر/سنة.', 'err'); return; }
+    if(!v.ctr || !(v.po || v.order) || !v.label){ eqStatus('itEdSt', 'المقاول والـPO أو الأمر ورقم المستخلص لازم.', 'err'); return; }
+    await itLoad(sys); const y = IT[sys].find(x=>x.id===id); if(!y){ ov.remove(); return; }
+    const p = itParseLabel(v.label);
+    Object.assign(y, {ctr:v.ctr, label:v.label, kind:p.kind, no:p.no, order:v.order, po:v.po, value:itMoney(v.value), from:itDmyIso(v.from), to:itDmyIso(v.to), works:v.works, note:v.note});
+    itLog(y, '✏️ اتعدّلت البيانات');
+    if(await itSave(sys)!==false){ ov.remove(); itRender(sys); }
+  };
+}
+async function itDel(sys, id){
+  if(!itCanDel(sys)) return;
+  await itLoad(sys); const t = IT[sys].find(x=>x.id===id); if(!t) return;
+  if(!confirm(`تشيل «${itTitle(t)}» — ${t.ctr} من المتابعة؟ (المستخلص نفسه في «${IT_SYS[sys].src}» مش هيتمسح)`)) return;
+  IT[sys] = IT[sys].filter(x=>x.id!==id);
+  if(await itSave(sys)!==false) itRender(sys); else await itLoad(sys);
+}
+function itShowLog(sys, id){
+  const t = (IT[sys]||[]).find(x=>x.id===id); if(!t) return;
+  const old = document.getElementById('itLogV'); if(old) old.remove();
+  const ov = document.createElement('div'); ov.className = 'mg-modal no-print'; ov.id = 'itLogV';
+  let prev = t.addDay || dcIsoDay(t.createdAt||Date.now());
+  const rows = IT_STEPS.map(([k, n], i)=>{ const s = t.steps[k]; if(!(s && s.d)) return `<tr class="it-lg-no"><td>${i+1}. ${n}</td><td>—</td><td></td><td></td></tr>`;
+    const d = itDays(prev, s.d); prev = s.d; return `<tr><td>${i+1}. ${n}</td><td class="mono">${dcDMY(s.d)}</td><td class="mono">${d!=null ? d+' يوم' : ''}</td><td>${itEsc(s.by||'')}${s.auto?' <span class="hint">(مع اللي بعدها)</span>':''}</td></tr>`; }).join('');
+  const x = t.dcId && typeof dcInvs!=='undefined' ? dcInvs.find(y=>y.id===t.dcId) : null;
+  ov.innerHTML = `<div class="mg-box it-box it-logbox"><div class="dc-view-h"><b>📜 ${itEsc(itTitle(t))} — ${itEsc(t.ctr)}</b><button type="button" class="btn ghost viewer-ok" id="itLogX">✖ اقفل</button></div>
+    <div class="hint">أمر ${itEsc(t.order||'—')} · PO ${itEsc(t.po||'—')} · ${t.value!=null ? eqMoney(t.value) : '—'} · الفترة ${t.from ? dcDMY(t.from) : '—'} ← ${t.to ? dcDMY(t.to) : '—'} · اتضاف ${dcDMY(t.addDay||dcIsoDay(t.createdAt||Date.now()))}</div>
+    <table class="list it-lg"><thead><tr><th>الخطوة</th><th>التاريخ</th><th>قعد عندها</th><th>علّمها</th></tr></thead><tbody>${rows}</tbody></table>
+    ${x ? `<p><button type="button" class="btn ghost viewer-ok" id="itLogArch">🧾 افتح المستخلص الممضي من الأرشيف</button></p>` : ''}
+    <h4>السجل</h4><div class="it-lg-l">${t.log.slice().reverse().map(l=>`<div><span class="mono">${new Date(l.at).toLocaleString('en-GB', {day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'})}</span> <b>${itEsc(l.by||'')}</b> — ${itEsc(l.t)}</div>`).join('') || '<div class="hint">—</div>'}</div></div>`;
+  document.body.appendChild(ov);
+  ov.addEventListener('click', e=>{ if(e.target===ov) ov.remove(); });
+  ov.querySelector('#itLogX').onclick = ()=>ov.remove();
+  const ab = ov.querySelector('#itLogArch'); if(ab) ab.onclick = ()=>{ ov.remove(); dcOpenInv(x.id); };
+}
+
+/* ---------- the page ---------- */
+const IT_COLS = [
+  {k:'ctr', t:'المقاول / المستخلص', v:t=>t.ctr||'', f:true},
+  {k:'order', t:'أمر الإسناد', v:t=>t.order||'', f:true},
+  {k:'po', t:'الـPO', v:t=>t.po||''},
+  {k:'from', t:'الفترة', v:t=>t.from||''},
+  {k:'value', t:'القيمة', v:t=>t.value==null ? -1 : +t.value},
+  {k:'at', t:'الحالة', v:t=>{ const c = itCur(t); return c==null ? 99 : c; }, f:true, lab:v=>v==99 ? 'اتسلّم' : IT_STEPS[v] ? 'عند: '+IT_STEPS[v][2] : v},
+  {k:'wait', t:'من كام يوم', v:t=>{ const c = itCur(t); return c==null ? -1 : (itDays(itSince(t, c), itToday())||0); }}
+];
+const itCol = k=>IT_COLS.find(c=>c.k===k);
+function itRows(sys, skip){
+  const U = IT_UI[sys], q = U.q.trim().toLowerCase();
+  let L = (IT[sys]||[]).filter(t=>{
+    if(U.st==='open' && t.locked) return false;
+    if(U.st==='done' && !t.locked) return false;
+    if(U.at!=='' && String(itCur(t)==null ? 99 : itCur(t))!==String(U.at)) return false;
+    if(q && ![t.ctr, t.order, t.po, t.label, itTitle(t), t.works, t.sapInv, t.note].join(' ').toLowerCase().includes(q)) return false;
+    for(const k in U.cf){ if(k===skip || !Array.isArray(U.cf[k])) continue; if(!U.cf[k].includes(String(itCol(k).v(t)))) return false; }
+    return true;
+  });
+  const S = U.sort;
+  if(S){ const c = itCol(S.k); L = L.slice().sort((a, b)=>{ const x = c.v(a), y = c.v(b); return (typeof x==='number' && typeof y==='number' ? x-y : String(x).localeCompare(String(y), 'ar'))*S.dir; }); }
+  else L = L.slice().sort((a, b)=>(a.locked - b.locked) || (b.createdAt||0)-(a.createdAt||0));
+  return L;
+}
+function itStepper(sys, t, ed){
+  const cur = itCur(t);
+  const dots = IT_STEPS.map(([k, n], i)=>{ const s = t.steps[k], on = s && s.d, c = on ? 'ok' : i===cur ? 'cur' : '';
+    return `${i ? `<span class="it-ln${on?' ok':''}"></span>` : ''}<button type="button" class="it-d ${c}${i===8?' end':''}" data-s="${i}" title="${itEsc(n)}${on ? ' — '+dcDMY(s.d) : ''}"${ed && !t.locked ? '' : ' data-ro="1"'}>${on ? '✓' : i+1}</button>`; }).join('');
+  let sub;
+  if(cur==null){ const x = t.dcId && typeof dcInvs!=='undefined' ? dcInvs.find(y=>y.id===t.dcId) : null;
+    sub = `<span class="it-lock">🔒 اتسلّم ${dcDMY(t.steps.s9.d)}</span>${x ? ' · <a href="#" class="it-arch">🧾 الممضي</a>' : ''} · خد ${itDays(t.addDay||dcIsoDay(t.createdAt||Date.now()), t.steps.s9.d)||0} يوم`; }
+  else{ const since = itSince(t, cur), d = itDays(since, itToday());
+    sub = `عند: <b>${itEsc(IT_STEPS[cur][2])}</b>${since ? ` من ${itDM(since)} · ${d||0} يوم` : ''}`; }
+  const rt = (t.returns||[]).length ? ` <span class="it-ret" title="${itEsc(t.returns.map(r=>r.why).join(' / '))}">↩ ${t.returns.length}</span>` : '';
+  return `<div class="it-st">${dots}</div><div class="it-nx">${sub}${rt}</div>`;
+}
+function itRow(sys, t, ed){
+  const U = IT_UI[sys], del = itCanDel(sys);
+  return `<tr data-id="${t.id}" class="${t.locked?'it-done':''}${U.flash===t.id?' it-flash':''}">
+    <td class="it-ck">${ed && !t.locked ? `<input type="checkbox" class="it-sel" ${U.sel.has(t.id)?'checked':''}>` : ''}</td>
+    <td><b>${itEsc(t.ctr||'—')}</b><div><span class="dc-kind ${t.kind==='ختامي'?'fin':''}">${itEsc(itTitle(t))}</span></div>${t.works ? `<div class="hint it-w">${itEsc(t.works)}</div>` : ''}</td>
+    <td class="mono" data-l="أمر الإسناد">${itEsc(t.order||'—')}</td><td class="mono" data-l="الـPO">${itEsc(t.po||'—')}</td>
+    <td class="mono it-nw" data-l="الفترة">${t.from ? dcDMY(t.from) : '—'}<br>${t.to ? dcDMY(t.to) : ''}</td>
+    <td class="mono it-nw" data-l="القيمة">${t.value!=null ? eqMoney(t.value) : '—'}</td>
+    <td class="it-stc">${itStepper(sys, t, ed)}</td>
+    <td class="it-acts"><button type="button" class="btn ghost viewer-ok" data-a="log" title="السجل والأيام عند كل خطوة">📜</button>${ed && !t.locked ? `<button type="button" class="btn ghost" data-a="edit" title="عدّل البيانات">✏️</button><button type="button" class="btn ghost" data-a="ret" title="مرتجع — رجّعه لخطوة">↩</button>` : ''}${t.locked && itCanOpen() && ed ? `<button type="button" class="btn ghost" data-a="open" title="افتح المستخلص المقفول">🔓</button>` : ''}${del && ed ? `<button type="button" class="btn ghost danger it-del" data-a="del" title="شيله من المتابعة">🗑</button>` : ''}</td></tr>`;
+}
+async function itRender(sys){
+  const P = document.getElementById('panel-'+IT_SYS[sys].panel); if(!P) return;
+  if(!IT[sys]) await itLoad(sys);
+  try{ await dcInvLoad(); }catch(e){}
+  const U = IT_UI[sys], ed = itCanEdit(sys), all = IT[sys], open = all.filter(t=>!t.locked);
+  const L = itRows(sys), S = U.sort, CF = U.cf;
+  // «عند مين دلوقتي»
+  const who = IT_STEPS.map(([k, n, s], i)=>{ const at = open.filter(t=>itCur(t)===i); if(!at.length) return '';
+    const old = at.reduce((m, t)=>Math.max(m, itDays(itSince(t, i), itToday())||0), 0);
+    return `<button type="button" class="it-who-c${String(U.at)===String(i)?' on':''}" data-at="${i}"><span>${itEsc(s)}</span><b>${at.length}</b><small>أقدم واحد ${old} يوم</small></button>`; }).join('');
+  const pend = all.filter(t=>!t.locked).map(t=>({t, x:itArchiveMatch(t)})).filter(p=>p.x && p.x.file && !t_noMatch(p));
+  const head = c=>`<th class="it-h${S && S.k===c.k ? ' sorted' : ''}"><div class="dc-ihw"><span class="it-hs" data-k="${c.k}">${c.t}<i>${S && S.k===c.k ? (S.dir>0 ? '▲' : '▼') : '⇅'}</i></span>${c.f ? `<button type="button" class="dc-ihf it-hf viewer-ok${Array.isArray(CF[c.k]) ? ' on' : ''}" data-k="${c.k}" title="فلتر">▾</button>` : ''}</div></th>`;
+  const keepQ = document.activeElement && document.activeElement.id==='itQ-'+sys;
+  P.innerHTML = `<div class="card it-card">
+    <div class="it-top"><h2>📮 المستخلصات — ${itEsc(IT_SYS[sys].name)} <span class="ext-count">${open.length}</span></h2>
+      <div class="row it-tools"><button type="button" class="btn ghost viewer-ok" data-t="print">🖨 كشف المتابعة</button><button type="button" class="btn ghost viewer-ok" data-t="xl">⬇ إكسل</button><button type="button" class="btn ghost viewer-ok${U.rep?' on':''}" data-t="rep">📊 الأيام عند كل إمضا</button></div></div>
+    <p class="hint">المستخلص بيتعمل في مكانه (${itEsc(IT_SYS[sys].src)})، ولما يخلص «📮 أضف للمتابعة» من هناك. دوس على أي دايرة تعلّمها بتاريخ (اللي قبلها بيتعلموا معاها). <b>التسليم</b> بيتعلّم لوحده من صورة المستخلص الممضي في «أرشيف المستندات ← المستخلصات» (بالـPO + جاري/ختامي + رقمه) — بعد سؤالك — وبعدها بيتقفل.</p>
+    ${pend.length ? `<div class="it-pend"><b>🧾 ${pend.length === 1 ? 'مستخلص لقيته' : pend.length+' مستخلصات لقيتهم'} في أرشيف المستخلصات (ممضي):</b>${pend.map(p=>`<div class="it-pend-r" data-id="${p.t.id}" data-x="${p.x.id}"><span>${itEsc(itTitle(p.t))} — ${itEsc(p.t.ctr)} · نزل الأرشيف ${dcDMY(itArchDay(p.x))}</span>${ed ? `<button type="button" class="btn" data-p="yes">✓ أيوه، اتسلّم ${itDM(itArchDay(p.x))}</button><button type="button" class="btn ghost" data-p="no">لأ مش هو</button>` : ''}<button type="button" class="btn ghost viewer-ok" data-p="see">👁</button></div>`).join('')}</div>` : ''}
+    ${who ? `<div class="it-who"><span class="it-who-h">عند مين دلوقتي:</span>${who}${U.at!=='' ? '<button type="button" class="btn ghost dc-sm viewer-ok" id="itAtClr-'+sys+'">✖ الكل</button>' : ''}</div>` : ''}
+    <div class="row it-filt"><input type="search" id="itQ-${sys}" class="viewer-ok" placeholder="🔎 المقاول، أمر الإسناد، الـPO، رقم المستخلص…" value="${itEsc(U.q)}">
+      <select id="itSt-${sys}" class="viewer-ok"><option value="open"${U.st==='open'?' selected':''}>اللي لسه ماتسلّمش (${open.length})</option><option value="done"${U.st==='done'?' selected':''}>اللي اتسلّم (${all.length-open.length})</option><option value="all"${U.st==='all'?' selected':''}>الكل (${all.length})</option></select>
+      ${Object.keys(CF).length || S ? `<button type="button" class="btn ghost viewer-ok" id="itClr-${sys}">✖ شيل الترتيب والفلتر</button>` : ''}</div>
+    ${ed && U.sel.size ? `<div class="it-bulk"><b>${U.sel.size} متحدد:</b> علّم <select id="itBS-${sys}">${IT_STEPS.slice(0, 8).map(([k, n], i)=>`<option value="${i}">${i+1}. ${n}</option>`).join('')}</select> بتاريخ <input type="text" id="itBD-${sys}" dir="ltr" value="${dcDMY(itToday())}" style="width:110px"> <button type="button" class="btn" id="itBGo-${sys}">✓ علّمهم</button><button type="button" class="btn ghost" id="itBNo-${sys}">إلغاء التحديد</button></div>` : ''}
+    <div class="it-tblw">${L.length ? `<table class="list it-tbl"><thead><tr><th class="it-ck">${ed ? '<input type="checkbox" class="it-all" title="حدد الكل">' : ''}</th>${IT_COLS.filter(c=>c.k!=='wait').map(head).join('')}<th></th></tr></thead>
+      <tbody>${L.map(t=>itRow(sys, t, ed)).join('')}</tbody>
+      <tfoot><tr><td></td><td><b>${L.length} مستخلص</b></td><td></td><td></td><td></td><td class="mono it-nw"><b>${eqMoney(L.reduce((s, t)=>s+(+t.value||0), 0))}</b></td><td colspan="2"></td></tr></tfoot></table>`
+      : `<div class="dc-empty">${all.length ? 'مفيش مستخلصات بالبحث ده.' : `لسه مفيش مستخلصات في المتابعة — من «${itEsc(IT_SYS[sys].src)}» دوس «📮 أضف للمتابعة».`}</div>`}</div>
+  </div>${U.rep ? `<div class="card it-card" id="itRep-${sys}"></div>` : ''}`;
+  if(keepQ){ const q = document.getElementById('itQ-'+sys); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+  if(U.flash){ const tr = P.querySelector(`tr[data-id="${U.flash}"]`); if(tr) setTimeout(()=>tr.scrollIntoView({block:'center', behavior:'smooth'}), 60); setTimeout(()=>{ U.flash = null; }, 2500); }
+  itWire(sys, P);
+  if(U.rep) itReport(sys);
+}
+function itWire(sys, P){
+  const U = IT_UI[sys], again = ()=>itRender(sys);
+  P.querySelector(`#itQ-${sys}`).addEventListener('input', e=>{ U.q = e.target.value; clearTimeout(U._qt); U._qt = setTimeout(again, 220); });
+  P.querySelector(`#itSt-${sys}`).onchange = e=>{ U.st = e.target.value; again(); };
+  const clr = P.querySelector(`#itClr-${sys}`); if(clr) clr.onclick = ()=>{ U.sort = null; U.cf = {}; again(); };
+  const ac = P.querySelector(`#itAtClr-${sys}`); if(ac) ac.onclick = ()=>{ U.at = ''; again(); };
+  P.querySelectorAll('.it-who-c').forEach(b=>b.onclick = ()=>{ U.at = String(U.at)===b.dataset.at ? '' : b.dataset.at; if(U.at!=='') U.st = 'open'; again(); });
+  P.querySelectorAll('.it-tools [data-t]').forEach(b=>b.onclick = ()=>{ const k = b.dataset.t; if(k==='print') itPrint(sys); else if(k==='xl') itExcel(sys); else { U.rep = !U.rep; again(); } });
+  P.querySelectorAll('.it-hs').forEach(s=>s.onclick = ()=>{ const k = s.dataset.k; U.sort = U.sort && U.sort.k===k ? (U.sort.dir>0 ? {k, dir:-1} : null) : {k, dir:1}; again(); });
+  P.querySelectorAll('.it-hf').forEach(b=>b.onclick = e=>{ e.stopPropagation(); itFilterPop(sys, b.dataset.k, b); });
+  P.querySelectorAll('.it-pend-r').forEach(r=>r.querySelectorAll('[data-p]').forEach(b=>b.onclick = async ()=>{
+    const p = b.dataset.p, x = dcInvs.find(y=>y.id===r.dataset.x);
+    if(p==='see'){ if(x) dcOpenInv(x.id); return; }
+    await itLoad(sys); const t = IT[sys].find(y=>y.id===r.dataset.id); if(!t || !x) return again();
+    if(p==='no'){ t.noMatch.push(x.id); itLog(t, `«لأ مش هو» على «${dcInvLabel(x)}» اللي في الأرشيف`); }
+    else if(!(await itDeliverFrom(sys, t, x, true))) return;
+    if(await itSave(sys)!==false){ if(p==='yes') try{ uiToast(`🔒 «${itTitle(t)}» اتسلّم واتقفل`, 'ok'); }catch(e){} }
+    again(); itHomeRefresh();
+  }));
+  const all = P.querySelector('.it-all');
+  if(all){ const boxes = [...P.querySelectorAll('.it-sel')]; all.checked = boxes.length && boxes.every(b=>b.checked);
+    all.onchange = ()=>{ P.querySelectorAll('tr[data-id]').forEach(tr=>{ if(tr.querySelector('.it-sel')){ if(all.checked) U.sel.add(tr.dataset.id); else U.sel.delete(tr.dataset.id); } }); again(); }; }
+  P.querySelectorAll('.it-sel').forEach(c=>c.onchange = ()=>{ const id = c.closest('tr').dataset.id; if(c.checked) U.sel.add(id); else U.sel.delete(id); again(); });
+  const bg = P.querySelector(`#itBGo-${sys}`);
+  if(bg){
+    P.querySelector(`#itBNo-${sys}`).onclick = ()=>{ U.sel.clear(); again(); };
+    bg.onclick = async ()=>{
+      const i = +P.querySelector(`#itBS-${sys}`).value, iso = itDmyIso(P.querySelector(`#itBD-${sys}`).value);
+      if(!iso){ alert('التاريخ مش مفهوم — يوم/شهر/سنة.'); return; }
+      await itLoad(sys); let n = 0, skip = 0;
+      for(const id of U.sel){ const t = IT[sys].find(x=>x.id===id); if(!t || t.locked){ skip++; continue; }
+        const k = IT_STEPS[i][0]; if(t.steps[k] && t.steps[k].d){ skip++; continue; }
+        for(let j=0;j<i;j++){ const kk = IT_STEPS[j][0]; if(!(t.steps[kk] && t.steps[kk].d)) t.steps[kk] = {d:iso, by:itWho(), at:Date.now(), auto:true}; }
+        t.steps[k] = {d:iso, by:itWho(), at:Date.now()}; itLog(t, `✓ ${IT_STEPS[i][1]} — ${dcDMY(iso)} (مع ${U.sel.size-1} مستخلص تاني)`); n++; }
+      if(await itSave(sys)!==false){ U.sel.clear(); try{ uiToast(`✓ اتعلّم «${IT_STEPS[i][1]}» لـ ${n} مستخلص${skip ? ` (${skip} كانوا متعلّمين أو مقفولين)` : ''}`, 'ok'); }catch(e){} }
+      again(); itHomeRefresh();
+    };
+  }
+  P.querySelectorAll('tr[data-id]').forEach(tr=>{
+    const id = tr.dataset.id;
+    tr.querySelectorAll('.it-d').forEach(d=>d.onclick = e=>{ e.stopPropagation(); itPop(sys, id, +d.dataset.s, d); });
+    tr.querySelectorAll('[data-a]').forEach(b=>b.onclick = ()=>{ const a = b.dataset.a;
+      if(a==='log') itShowLog(sys, id); else if(a==='edit') itEdit(sys, id); else if(a==='ret') itReturn(sys, id); else if(a==='open') itUnlock(sys, id); else if(a==='del') itDel(sys, id); });
+    const ar = tr.querySelector('.it-arch'); if(ar) ar.onclick = e=>{ e.preventDefault(); const t = IT[sys].find(x=>x.id===id); if(t && t.dcId) dcOpenInv(t.dcId); };
+  });
+}
+// a step's little window: its date, tick / untick
+function itPop(sys, id, i, anchor){
+  const t = (IT[sys]||[]).find(x=>x.id===id); if(!t) return;
+  const old = document.getElementById('itPop'); if(old){ const same = old.dataset.k===id+':'+i; old.remove(); if(same) return; }
+  const [k, name] = IT_STEPS[i], s = t.steps[k], on = s && s.d, ed = itCanEdit(sys) && !t.locked;
+  const p = document.createElement('div'); p.id = 'itPop'; p.className = 'it-pop no-print'; p.dataset.k = id+':'+i;
+  let body;
+  if(k==='s9') body = on ? `<div>🔒 اتسلّم ${dcDMY(s.d)}${t.dcId ? ' — من أرشيف المستخلصات' : ''}</div>${t.dcId ? '<button type="button" class="btn ghost viewer-ok" data-q="arch">🧾 افتح الممضي</button>' : ''}`
+    : `<div class="hint">التسليم بيتعلّم من صورة المستخلص الممضي في أرشيف المستخلصات.</div>${ed ? '<button type="button" class="btn" data-q="deliv">🧾 دوّر في الأرشيف</button>' : ''}`;
+  else if(on) body = `<div>✓ ${dcDMY(s.d)}${s.by ? ` <span class="hint">— ${itEsc(s.by)}</span>` : ''}</div>${ed ? `<input type="text" dir="ltr" class="it-pd" value="${dcDMY(s.d)}"><div class="row"><button type="button" class="btn" data-q="tick">💾 غيّر التاريخ</button><button type="button" class="btn ghost danger" data-q="un">✗ شيل العلامة</button></div>` : ''}`;
+  else body = ed ? `<input type="text" dir="ltr" class="it-pd" value="${dcDMY(itToday())}"><div class="row"><button type="button" class="btn" data-q="tick">✓ علّمها</button></div>${i ? '<div class="hint">اللي قبلها هيتعلموا بنفس التاريخ.</div>' : ''}` : '<div class="hint">لسه.</div>';
+  p.innerHTML = `<b>${i+1}. ${itEsc(name)}</b>${body}${t.locked && itCanOpen() && itCanEdit(sys) ? '<div class="hint">🔒 مقفول — 🔓 من آخر السطر يفتحه.</div>' : t.locked ? '<div class="hint">🔒 مقفول.</div>' : ''}`;
+  document.body.appendChild(p);
+  const r = anchor.getBoundingClientRect(), w = p.offsetWidth;
+  p.style.top = (window.scrollY + r.bottom + 6)+'px'; p.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, window.scrollX + r.left + r.width/2 - w/2))+'px';
+  const close = ()=>{ p.remove(); document.removeEventListener('mousedown', out, true); };
+  const out = e=>{ if(!p.contains(e.target) && e.target!==anchor) close(); };
+  setTimeout(()=>document.addEventListener('mousedown', out, true), 0);
+  const inp = p.querySelector('.it-pd'); if(inp){ inp.focus(); inp.select(); }
+  const go = async q=>{
+    if(q==='arch'){ close(); dcOpenInv(t.dcId); return; }
+    if(q==='deliv'){ close(); const r2 = await itDeliverAsk(sys, t); if(r2!==false){ itRender(sys); itHomeRefresh(); } return; }
+    if(q==='un'){ close(); if(await itUntick(sys, id, i)!==false) itRender(sys); return; }
+    const iso = itDmyIso(inp.value); if(!iso){ inp.classList.add('bad'); return; }
+    close(); if(await itTick(sys, id, i, iso)!==false){ itRender(sys); itHomeRefresh(); }
+  };
+  p.querySelectorAll('[data-q]').forEach(b=>b.onclick = ()=>go(b.dataset.q));
+  if(inp) inp.addEventListener('keydown', e=>{ if(e.key==='Enter') go('tick'); if(e.key==='Escape') close(); });
+}
+function itFilterPop(sys, k, anchor){
+  const U = IT_UI[sys], c = itCol(k), old = document.getElementById('itFP'); if(old) old.remove();
+  const vals = [...new Set(itRows(sys, k).map(t=>String(c.v(t))))].sort((a, b)=>a.localeCompare(b, 'ar'));
+  const cur = Array.isArray(U.cf[k]) ? new Set(U.cf[k]) : null;
+  const lab = v=>c.lab ? c.lab(v) : (v || '(فاضي)');
+  const p = document.createElement('div'); p.id = 'itFP'; p.className = 'dc-ifp no-print';
+  p.innerHTML = `<input type="search" placeholder="🔎 دوّر…" class="dc-ifp-q"><label class="dc-ifp-all"><input type="checkbox" checked> (الكل)</label>
+    <div class="dc-ifp-l">${vals.map(v=>`<label><input type="checkbox" value="${itEsc(v)}" ${!cur || cur.has(v) ? 'checked' : ''}> ${itEsc(lab(v))}</label>`).join('')}</div>
+    <div class="dc-ifp-b"><button type="button" class="btn viewer-ok" data-f="ok">تمام</button><button type="button" class="btn ghost viewer-ok" data-f="clr">شيل الفلتر</button><button type="button" class="btn ghost viewer-ok" data-f="no">إلغاء</button></div>`;
+  document.body.appendChild(p);
+  const r = anchor.getBoundingClientRect();
+  p.style.position = 'absolute'; p.style.top = (window.scrollY + r.bottom + 4)+'px'; p.style.left = Math.max(8, Math.min(window.innerWidth - p.offsetWidth - 8, window.scrollX + r.left - p.offsetWidth + r.width))+'px';
+  const boxes = [...p.querySelectorAll('.dc-ifp-l input')], allB = p.querySelector('.dc-ifp-all input');
+  allB.checked = boxes.every(b=>b.checked);
+  allB.onchange = ()=>boxes.forEach(b=>{ if(b.parentElement.style.display!=='none') b.checked = allB.checked; });
+  p.querySelector('.dc-ifp-q').oninput = e=>{ const s = e.target.value.trim().toLowerCase(); boxes.forEach(b=>{ b.parentElement.style.display = !s || b.parentElement.textContent.toLowerCase().includes(s) ? '' : 'none'; }); };
+  const close = ()=>{ p.remove(); document.removeEventListener('mousedown', out, true); };
+  const out = e=>{ if(!p.contains(e.target)) close(); };
+  setTimeout(()=>document.addEventListener('mousedown', out, true), 0);
+  p.querySelector('[data-f="no"]').onclick = close;
+  p.querySelector('[data-f="clr"]').onclick = ()=>{ delete U.cf[k]; close(); itRender(sys); };
+  p.querySelector('[data-f="ok"]').onclick = ()=>{ const on = boxes.filter(b=>b.checked).map(b=>b.value); if(on.length===boxes.length) delete U.cf[k]; else U.cf[k] = on; close(); itRender(sys); };
+}
+
+/* ---------- «📊 الأيام عند كل إمضا» ---------- */
+function itReport(sys){
+  const box = document.getElementById('itRep-'+sys); if(!box) return;
+  const U = IT_UI[sys];
+  if(!U.repFrom){ const d = new Date(); U.repFrom = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2, '0')}-01`; U.repTo = itToday(); }
+  const R = IT_STEPS.map(([k, n, s], i)=>{
+    const D = [];
+    (IT[sys]||[]).forEach(t=>{ const st = t.steps[k]; if(!(st && st.d) || st.auto || st.d < U.repFrom || st.d > U.repTo) return;
+      let prev = t.addDay || dcIsoDay(t.createdAt||Date.now()); for(let j=i-1;j>=0;j--){ const p = t.steps[IT_STEPS[j][0]]; if(p && p.d){ prev = p.d; break; } }
+      const d = itDays(prev, st.d); if(d!=null && d>=0) D.push(d); });
+    return {n, s, c:D.length, avg:D.length ? D.reduce((a, b)=>a+b, 0)/D.length : null, max:D.length ? Math.max(...D) : null};
+  });
+  const top = Math.max(1, ...R.map(r=>r.avg||0));
+  box.innerHTML = `<div class="it-top"><h3>📊 الأيام عند كل إمضا</h3><div class="row"><label>من <input type="text" id="itRF-${sys}" dir="ltr" value="${dcDMY(U.repFrom)}" style="width:110px"></label><label>إلى <input type="text" id="itRT-${sys}" dir="ltr" value="${dcDMY(U.repTo)}" style="width:110px"></label></div></div>
+    <p class="hint">لكل خطوة اتعلّمت في الفترة دي: كام يوم عدّى من الخطوة اللي قبلها (أو من يوم ما اتضاف للمتابعة). الخطوات اللي اتعلّمت مع اللي بعدها مش محسوبة.</p>
+    <table class="list it-rep"><thead><tr><th>الخطوة</th><th>عدد</th><th>المتوسط</th><th>أطول مدة</th><th></th></tr></thead><tbody>
+    ${R.map((r, i)=>`<tr><td>${i+1}. ${itEsc(r.n)}</td><td class="mono">${r.c||'—'}</td><td class="mono">${r.avg!=null ? r.avg.toFixed(1)+' يوم' : '—'}</td><td class="mono">${r.max!=null ? r.max+' يوم' : '—'}</td><td class="it-bar"><span style="width:${r.avg!=null ? Math.round(r.avg/top*100) : 0}%"></span></td></tr>`).join('')}</tbody></table>`;
+  const set = ()=>{ const a = itDmyIso(document.getElementById('itRF-'+sys).value), b = itDmyIso(document.getElementById('itRT-'+sys).value); if(a && b){ U.repFrom = a; U.repTo = b; itReport(sys); } };
+  ['itRF-', 'itRT-'].forEach(p=>document.getElementById(p+sys).addEventListener('change', set));
+}
+
+/* ---------- كشف المتابعة + الإكسل ---------- */
+function itSay(sys){ const U = IT_UI[sys]; return dcFiltersSay([['كلمة', U.q], ['الحالة', {open:'اللي لسه ماتسلّمش', done:'اللي اتسلّم', all:''}[U.st]], ['عند', U.at!=='' ? (U.at==='99' ? 'اتسلّم' : (IT_STEPS[+U.at]||[])[2]) : ''],
+  ...Object.keys(U.cf).map(k=>{ const c = itCol(k); return [c.t, U.cf[k].map(v=>c.lab ? c.lab(v) : v).join('، ')]; })]); }
+function itPrint(sys){
+  const L = itRows(sys);
+  const body = `<h1>متابعة المستخلصات — ${itEsc(IT_SYS[sys].name)}</h1><div class="s">${L.length} مستخلص · ${dcDMY(itToday())}</div>${itSay(sys)}
+    <table class="itp"><thead><tr><th>م</th><th>المقاول</th><th>المستخلص</th><th>أمر الإسناد</th><th>الـPO</th><th>القيمة</th>${IT_STEPS.map(([k, n, s])=>`<th class="st">${itEsc(s)}</th>`).join('')}<th>عند</th></tr></thead><tbody>
+    ${L.map((t, i)=>{ const c = itCur(t); return `<tr><td class="m">${i+1}</td><td>${itEsc(t.ctr)}</td><td>${itEsc(itTitle(t))}</td><td class="m">${itEsc(t.order||'')}</td><td class="m">${itEsc(t.po||'')}</td><td class="m">${t.value!=null ? eqMoney(t.value) : ''}</td>
+      ${IT_STEPS.map(([k])=>{ const s = t.steps[k]; return `<td class="m st">${s && s.d ? '✓ '+itDM(s.d) : ''}</td>`; }).join('')}<td>${c==null ? '🔒 اتسلّم' : itEsc(IT_STEPS[c][2])+` (${itDays(itSince(t, c), itToday())||0} يوم)`}</td></tr>`; }).join('')}
+    </tbody></table><style>.itp th.st,.itp td.st{font-size:9.5px;white-space:nowrap;text-align:center}</style>`;
+  return dcPrintHtml(dcPrintPage('متابعة المستخلصات', body, true));
+}
+async function itExcel(sys){
+  try{ await eqEnsureXlsx(); }catch(e){ alert(e.message||e); return; }
+  const L = itRows(sys);
+  const A = [['م', 'المقاول', 'المستخلص', 'أمر الإسناد', 'الـPO', 'القيمة', 'من', 'إلى', 'الأعمال', ...IT_STEPS.map(s=>s[1]), 'عند', 'من كام يوم', 'مرتجع', 'ملاحظات']];
+  L.forEach((t, i)=>{ const c = itCur(t); A.push([i+1, t.ctr||'', itTitle(t), t.order||'', t.po||'', t.value!=null ? +t.value : '', t.from ? dcDMY(t.from) : '', t.to ? dcDMY(t.to) : '', t.works||'',
+    ...IT_STEPS.map(([k])=>t.steps[k] && t.steps[k].d ? dcDMY(t.steps[k].d) : ''), c==null ? 'اتسلّم' : IT_STEPS[c][2], c==null ? '' : (itDays(itSince(t, c), itToday())||0), (t.returns||[]).map(r=>r.why).join(' / '), t.note||'']); });
+  dcXlWrite([['المستخلصات', A, [5, 30, 18, 14, 14, 14, 11, 11, 30, ...IT_STEPS.map(()=>12), 16, 9, 30, 30]]], `متابعة-مستخلصات-${IT_SYS[sys].name}-${itToday()}.xlsx`);
+}
+
+/* ---------- the archive: a new signed invoice → «اتسلّم؟» ---------- */
+async function itAfterArchive(dcId){
+  try{
+    await dcInvLoad(); const x = dcInvs.find(y=>y.id===dcId); if(!x || !x.file) return;
+    for(const sys of ['drv', 'eq']){
+      if(typeof navAllowed==='function' && !navAllowed(IT_SYS[sys].panel)) continue;
+      if(!itCanEdit(sys)) continue;
+      await itLoad(sys);
+      const t = IT[sys].find(y=>!y.locked && !y.noMatch.includes(x.id) && itArchiveMatch(y, [x]));
+      if(!t) continue;
+      if(await itDeliverFrom(sys, t, x)){ if(await itSave(sys)!==false) try{ uiToast(`🔒 «${itTitle(t)}» — ${t.ctr}: اتسلّم واتقفل في «المستخلصات» (${IT_SYS[sys].name})`, 'ok'); }catch(e){} }
+      else { t.noMatch.push(x.id); itLog(t, `«لأ مش هو» على «${dcInvLabel(x)}» اللي اتسجل في الأرشيف`); await itSave(sys); }
+      itHomeRefresh();
+    }
+  }catch(e){ console.warn('it archive', e); }
+}
+{
+  const _si = dcSaveInv;
+  dcSaveInv = async function(){
+    const J = dcNew, r = await _si.apply(this, arguments);
+    try{ if(J && J.savedId && !(typeof dcPhoneSend==='function' && dcPhoneSend())) setTimeout(()=>itAfterArchive(J.savedId), 400); }catch(e){}
+    return r;
+  };
+}
+
+/* ---------- the menu, the page opening, الرئيسية, other computers' saves, the users' pages ---------- */
+const itSysOfPanel = p=>p==='drv-invtrack' ? 'drv' : p==='eq-invtrack' ? 'eq' : null;
+function itHomeRefresh(){ try{ if(typeof hmRender==='function' && document.getElementById('hmRoot')) hmRender(); }catch(e){} }
+(function(){
+  // the equipment's «المستخلصات» (the timesheets' work) → «التايم شيت»
+  const b = document.querySelector('nav.tabs .tab-btn[data-panel="eq-invoices"] span'); if(b) b.textContent = 'التايم شيت';
+  const h = document.querySelector('#eqInvListCard > h2'); if(h) h.textContent = 'التايم شيت';
+  const bk = document.getElementById('eqInvBack'); if(bk) bk.textContent = '↩ كل التايم شيت';
+  const add = (after, sys, icon)=>{ const a = document.querySelector(`nav.tabs .tab-btn[data-panel="${after}"]`); if(!a || document.querySelector(`nav.tabs .tab-btn[data-panel="${IT_SYS[sys].panel}"]`)) return;
+    const n = document.createElement('button'); n.className = 'tab-btn'; n.dataset.panel = IT_SYS[sys].panel; n.dataset.sys = sys; n.innerHTML = `<i>${icon}</i><span>المستخلصات</span>`;
+    a.after(n);
+    if(!document.getElementById('panel-'+IT_SYS[sys].panel)){ const s = document.createElement('section'); s.className = 'panel'; s.id = 'panel-'+IT_SYS[sys].panel; const ref = document.getElementById('panel-'+after); (ref ? ref.parentElement : document.querySelector('main') || document.body).insertBefore(s, ref ? ref.nextSibling : null); } };
+  add('dletters', 'drv', '📮'); add('eq-invoices', 'eq', '📮');
+  try{ if(typeof uiIcon==='function') ['drv-invtrack', 'eq-invtrack'].forEach(p=>{ const svg = uiIcon('eq-invoices'); const i = document.querySelector(`nav.tabs .tab-btn[data-panel="${p}"] i`); if(i && svg && /<svg|<path/.test(svg)) i.innerHTML = svg; }); }catch(e){}
+})();
+{
+  const _sw = switchTab;
+  switchTab = function(name){
+    const r = _sw.apply(this, arguments);
+    try{ const s = itSysOfPanel(name); if(s) setTimeout(async()=>{ await itLoad(s); itRender(s); }, 0); }catch(e){ console.warn(e); }
+    try{ if(name==='hafza' || name==='eq-invoices') setTimeout(async()=>{ try{ await itLoad(name==='hafza' ? 'drv' : 'eq'); }catch(e){} itAddBtns(); }, 0); }catch(e){}
+    return r;
+  };
+}
+if(typeof eqOpenInvoice==='function'){
+  const _oi = eqOpenInvoice;
+  eqOpenInvoice = function(){ const r = _oi.apply(this, arguments); setTimeout(async()=>{ try{ await itLoad('eq'); }catch(e){} itAddBtns(); }, 0); return r; };
+}
+{
+  const _la = loadAll;
+  loadAll = async function(){ const r = await _la.apply(this, arguments); try{ await itLoad('drv'); await itLoad('eq'); }catch(e){} try{ itAddBtns(); }catch(e){} return r; };
+  const _fr = fbRefreshScreens;
+  fbRefreshScreens = async function(){
+    const r = await _fr.apply(this, arguments);
+    try{
+      const a = document.querySelector('nav.tabs .tab-btn.active'), s = a && itSysOfPanel(a.dataset.panel);
+      if(s && !document.getElementById('itPop') && !document.getElementById('itEd') && !document.getElementById('itRet') && !document.getElementById('itFP')){
+        const P = document.getElementById('panel-'+IT_SYS[s].panel);
+        if(!(document.activeElement && P.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))){ await itLoad(s); itRender(s); } }
+    }catch(e){}
+    return r;
+  };
+}
+{
+  // users whose pages were ticked one by one before: whoever has «حافظة التسليم» / «التايم شيت» gets «المستخلصات» of that system
+  const _pp = permPages;
+  permPages = function(a){
+    const r = _pp.apply(this, arguments);
+    try{ if(a && !a.pagesIt && !(typeof permIsMgr==='function' && permIsMgr(a))){
+      if(!r.includes('drv-invtrack') && r.some(p=>['hafza', 'dletters', 'finalform'].includes(p))) r.push('drv-invtrack');
+      if(!r.includes('eq-invtrack') && r.includes('eq-invoices')) r.push('eq-invtrack'); } }catch(e){}
+    return r;
+  };
+}
+{
+  const _hm = hmRender;
+  hmRender = async function(){
+    const o = await _hm.apply(this, arguments);
+    try{
+      const att = document.querySelector('#hmRoot .hm-att'); if(!att || att.querySelector('.hm-a[data-it]')) return o;
+      const A = [];
+      for(const sys of ['drv', 'eq']){
+        if(!navAllowed(IT_SYS[sys].panel)) continue;
+        if(!IT[sys]) await itLoad(sys);
+        const open = IT[sys].filter(t=>!t.locked); if(!open.length) continue;
+        const m = itToday().slice(0, 7), done = IT[sys].filter(t=>t.locked && (t.steps.s9.d||'').slice(0, 7)===m).length;
+        const by = {}; open.forEach(t=>{ const c = itCur(t); by[c] = (by[c]||0)+1; });
+        const topI = Object.keys(by).sort((a, b)=>by[b]-by[a])[0];
+        A.push({sys, t:`${open.length} مستخلص ${IT_SYS[sys].name} لسه ماتسلّمش — أكتر واحد عنده: ${IT_STEPS[topI][2]} (${by[topI]})${done ? ` · اتسلّم الشهر ده ${done}` : ''}`});
+      }
+      if(!A.length) return o;
+      let g = att.querySelector('.hm-as'); if(!g){ g = document.createElement('div'); g.className = 'hm-as'; att.appendChild(g); }
+      const ok = att.querySelector('.hm-allok'); if(ok) ok.remove();
+      A.forEach(a=>{ const el = document.createElement('div'); el.className = 'hm-a info'; el.dataset.it = a.sys;
+        el.innerHTML = `<span class="hm-a-ic"></span><span class="hm-a-sys ${a.sys}">المستخلصات</span><span class="hm-a-t">${escapeHtml(a.t)}</span><button type="button" class="btn ghost viewer-ok">افتحها</button>`;
+        el.querySelector('button').addEventListener('click', ()=>{ IT_UI[a.sys].st = 'open'; hmGo(IT_SYS[a.sys].panel); }); g.appendChild(el); });
+      const n = g.querySelectorAll(':scope > .hm-a').length, h = att.querySelector('h2'), cnt = att.querySelector('h2 .ext-count');
+      if(cnt) cnt.textContent = n; else if(h) h.insertAdjacentHTML('beforeend', `<span class="ext-count">${n}</span>`);
+    }catch(e){ console.warn(e); }
+    return o;
+  };
+}
+// «المستخدمين والصلاحيات»: the extra rights a plain user can be given too («🔓 فتح المستخلص المقفول»)
+if(typeof permAccountsRender==='function'){ /* (wired in the card itself — see pu-caps) */ }
+if(typeof module!=='undefined') module.exports = Object.assign(module.exports||{}, {itParseLabel, itArchiveMatch, itKey, itCur, IT_STEPS});
+</script>
+<script id="ivd170js">
+/* =====================================================================
+   1.6.16 — ورقة تسليم المستخلص من الموبايل (نفس نظام استلام الجوابات)
+   المستخدم: «تطبيق نفس نظام التسليمات بتاع ارشيف الخطابات على المستخلصات كمان بحيث اقدر ارفع ورقة التسليم
+   من الموبيل وارفقها معاه».
+   • الموبايل: «📷» جنب كل مستخلص (اللي مالوش ورقة تسليم) → يصوّر الورقة (بالماسح) → تاريخ التسليم + المستلم
+     → بتتبعت للمكتب؛ الجهاز الرئيسي بيحطها على المستخلص على طول لحساب عنده «إضافة وتعديل» في الأرشيف
+     (وتاريخ التسليم بتاع المستخلص = التاريخ ده)، وأي حاجة تانية بتروح «📥 الوارد» يتراجع (دوسة بتحطها عليه)
+   • اللي عليه ورقة تسليم: 📎 على الموبايل بتجيب الورقة من المكتب
+   • «📥 الوارد» ← «↪ تبعته فين؟» ← «🧾 ورقة تسليم لمستخلص…»
+   ===================================================================== */
+const IVD_SENT = 'ivd-sent';
+function ivdSentAll(){ try{ return JSON.parse(localStorage.getItem(IVD_SENT)||'{}')||{}; }catch(e){ return {}; } }
+function ivdSentFor(id){ const t = ivdSentAll()[id]; return t && Date.now()-t < 3*864e5; }
+function ivdSentMark(id){ try{ const o = ivdSentAll(); o[id] = Date.now(); Object.keys(o).forEach(k=>{ if(Date.now()-o[k] > 7*864e5) delete o[k]; }); localStorage.setItem(IVD_SENT, JSON.stringify(o)); }catch(e){} }
+async function ivdPdf(blob){
+  if(/pdf/i.test(blob.type||'') || /\.pdf$/i.test(blob.name||'')) return blob;
+  const im = await eqLoadImage(blob), k = Math.min(1, 2400/Math.max(im.width, im.height));
+  const cv = document.createElement('canvas'); cv.width = Math.round(im.width*k); cv.height = Math.round(im.height*k);
+  const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(im, 0, 0, cv.width, cv.height);
+  const j = await new Promise(r=>cv.toBlob(r, 'image/jpeg', .85));
+  return new Blob([dcJpegPdf([{bytes:new Uint8Array(await j.arrayBuffer()), w:cv.width, h:cv.height}])], {type:'application/pdf'});
+}
+// the sheet → on the invoice (next to its file), its delivery date = the sheet's date
+async function dcInvPutDeliv(id, blob, iso, who, opt){
+  await dcInvLoad();
+  const y = dcInvs.find(z=>z.id===id); if(!y) throw new Error('المستخلص ده اتمسح');
+  const pdf = await ivdPdf(blob);
+  const dstem = ((y.file && y.file.name) || dcInvFileName(y)).replace(/\.pdf$/i, '') + ' - تسليم.pdf';
+  const old = y.deliv;
+  if(y.file && y.file.loc==='dir'){
+    if(await dcDirPerm(true)!=='granted') throw new Error('محتاج إذن فولدر المستخلصات');
+    const dpath = await dcDirWrite([...y.file.path.slice(0, -1), dstem], pdf);
+    y.deliv = {loc:'dir', path:dpath, name:dpath[dpath.length-1], size:pdf.size};
+  } else {
+    const did = 'dcf_'+uid(); await dcFilePut({id:did, blob:pdf, name:dstem, type:'application/pdf', size:pdf.size, at:Date.now()});
+    y.deliv = {loc:'idb', id:did, name:dstem, size:pdf.size};
+  }
+  Object.assign(y.deliv, {date:iso||'', who:who||'', at:Date.now(), by:(opt && opt.by) || (currentUser && (currentUser.name || currentUser.username)) || ''});
+  if(opt && opt.mid) y.deliv.mid = opt.mid;
+  if(iso) y.delivDate = iso;
+  if(await dcInvSave()===false) return false;
+  try{ if(old && old.loc==='idb' && old.id) await dcFileDel(old.id); else if(old && old.loc==='dir' && Array.isArray(old.path) && old.path.join('/')!==y.deliv.path.join('/')) await dcDirRemove(old.path); }catch(e){}
+  return true;
+}
+// the date + who received it
+function ivdAsk(x, fileName, done, init){
+  const old = document.getElementById('ivdAsk'); if(old) old.remove();
+  const ov = document.createElement('div'); ov.className = 'mg-modal no-print'; ov.id = 'ivdAsk';
+  const r = Object.assign({}, init || {});
+  ov.innerHTML = `<div class="mg-box dc-rc-ask"><h3>📎 ورقة تسليم المستخلص</h3>
+    <p><b>${escapeHtml(dcInvLabel(x))}</b> — ${escapeHtml(x.contractor||'')} <span class="hint">(أمر ${escapeHtml(x.order||'—')})</span></p>
+    ${fileName ? `<p class="hint">الملف: <bdi>${escapeHtml(fileName)}</bdi></p>` : ''}
+    ${x.deliv ? '<p class="dc-warn warn">⚠️ المستخلص ده عليه ورقة تسليم — الجديدة هتتحط مكانها.</p>' : ''}
+    <div class="row" style="gap:12px;flex-wrap:wrap;">
+      <div class="field"><label>تاريخ التسليم</label><input type="text" id="ivdD" class="viewer-ok" dir="ltr" value="${escapeHtml(dcDMY(r.date || dcToday()))}" placeholder="يوم/شهر/سنة"></div>
+      <div class="field" style="flex:1;min-width:200px;"><label>المستلم <span class="hint">(مش لازم)</span></label><input type="text" id="ivdW" class="viewer-ok" value="${escapeHtml(r.who||'')}" placeholder="اسم اللي استلم"></div>
+    </div>
+    <div class="status-line" id="ivdSt"></div>
+    <div class="mg-acts"><button type="button" class="btn viewer-ok" id="ivdOk">${dcPhoneSend() ? '📤 ابعت للمكتب' : '✓ احفظ ورقة التسليم'}</button><button type="button" class="btn ghost viewer-ok" id="ivdNo">إلغاء</button></div></div>`;
+  document.body.appendChild(ov);
+  const close = ()=>ov.remove();
+  ov.querySelector('#ivdNo').onclick = close;
+  const dIn = ov.querySelector('#ivdD'); dIn.focus(); dIn.select();
+  const go = async ()=>{
+    const iso = parseDMY(dIn.value.trim());
+    if(!iso){ eqStatus('ivdSt', 'تاريخ التسليم مش مفهوم — اكتبه يوم/شهر/سنة.', 'err'); return; }
+    const b = ov.querySelector('#ivdOk'); b.disabled = true; eqStatus('ivdSt', '⏳ ثانية…');
+    try{ const ok = await done(iso, ov.querySelector('#ivdW').value.trim()); if(ok!==false) close(); else b.disabled = false; }
+    catch(e){ eqStatus('ivdSt', 'مااتحفظش: '+((e && e.message)||e), 'err'); b.disabled = false; }
+  };
+  ov.querySelector('#ivdOk').onclick = go;
+  ov.querySelectorAll('input').forEach(i=>i.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); go(); } if(e.key==='Escape') close(); }));
+}
+// the phone: 📷 → the office / 📎 → fetch the sheet from the office
+function ivdViewPhone(x){
+  const old = document.getElementById('dcRcV'); if(old) old.remove();
+  const ov = document.createElement('div'); ov.className = 'mg-modal no-print'; ov.id = 'dcRcV';
+  ov.innerHTML = `<div class="mg-box dc-view"><div class="dc-view-h"><div><b>📎 ورقة تسليم: ${escapeHtml(dcInvLabel(x))} — ${escapeHtml(x.contractor||'')}</b>${x.deliv.date ? ` <span class="hint">اتسلّم ${escapeHtml(dcDMY(x.deliv.date))}${x.deliv.who ? ' — '+escapeHtml(x.deliv.who) : ''}</span>` : ''}</div>
+    <button type="button" class="btn ghost viewer-ok" id="dcRcX">✖ اقفل</button></div>
+    <div class="dc-view-acts"></div><div id="dcRcHold"></div><div class="dc-view-pages" id="dcRcPages"></div></div>`;
+  document.body.appendChild(ov);
+  ov.addEventListener('click', e=>{ if(e.target===ov) ov.remove(); });
+  ov.querySelector('#dcRcX').onclick = ()=>ov.remove();
+  dcRemoteBtn(ov.querySelector('#dcRcHold'), 'invd', x.id, x.deliv.name || 'تسليم.pdf', 'تسليم '+dcInvLabel(x), ov, ov.querySelector('#dcRcPages'));
+}
+function ivdPhone(x){
+  if(typeof mobCapture!=='function' || typeof mobSend!=='function'){ alert('التصوير مش متاح هنا.'); return; }
+  if(ivdSentFor(x.id) && !confirm('بعت ورقة التسليم دي للمكتب قبل كده ولسه مااتحطتش. تبعت تاني؟')) return;
+  mobCapture(`تسليم: ${dcInvLabel(x)} — ${x.contractor||''}`, file=>{
+    ivdAsk(x, '', async (iso, who)=>{
+      await mobSend('dc-inv-deliv', file, file.name || 'تسليم.pdf', {invId:x.id, date:iso, who, __id:uid(), label:dcInvLabel(x), contractor:x.contractor||'', order:x.order||''});
+      ivdSentMark(x.id);
+      try{ uiToast('📤 اتبعتت ورقة التسليم للمكتب — بتتحط على المستخلص أول ما الجهاز الرئيسي يستلمها', 'ok'); }catch(e){}
+      return true;
+    });
+  });
+}
+{
+  const _ad = dcInvAttachDeliv;
+  dcInvAttachDeliv = async function(id){
+    if(!(typeof dcPhoneSend==='function' && dcPhoneSend())) return _ad.apply(this, arguments);
+    await dcInvLoad(); const x = dcInvs.find(y=>y.id===id); if(!x) return;
+    if(x.deliv) return ivdViewPhone(x);
+    return ivdPhone(x);
+  };
+}
+// the main PC: a sheet from a phone
+async function ivdIngest(o){
+  const f = o.form || {}, A = typeof mobAcct==='function' ? mobAcct(f) : null;
+  await dcInvLoad();
+  const x = dcInvs.find(y=>y.id===f.invId);
+  if(x && x.deliv && x.deliv.mid && x.deliv.mid===f.__id) return {done:true};
+  const by = ((A && (A.name || A.username)) || o.by || '')+' (موبايل)';
+  let why = '';
+  if(!x) why = 'المستخلص ده مش موجود (اتمسح؟) — اختار المستخلص بإيدك';
+  else if(!/^\d{4}-\d{2}-\d{2}$/.test(f.date||'')) why = 'تاريخ التسليم مش مفهوم';
+  else if(x.deliv) why = 'المستخلص ده عليه ورقة تسليم قبل كده — راجع وقرر';
+  if(!why && A && typeof permLevel==='function' && permLevel(A, 'dc')==='edit'){
+    const run = ()=>dcInvPutDeliv(x.id, o.blob, f.date, f.who||'', {by, mid:f.__id});
+    const ok = await (typeof permAsSystem==='function' ? permAsSystem(run) : run());
+    if(ok===false) throw new Error('مااتحفظش');
+    try{ uiToast(`📎 اتحطت ورقة تسليم «${dcInvLabel(x)} — ${x.contractor||''}» من موبايل ${by.replace(' (موبايل)', '')}`); }catch(e){}
+    try{ const a = document.querySelector('nav.tabs .tab-btn.active'); if(a && a.dataset.panel==='dc-inv') dcRenderInvRes(); }catch(e){}
+    return {done:true};
+  }
+  return {review: why || (A ? 'الحساب ده مالوش «إضافة وتعديل» في الأرشيف' : 'الحساب مش معروف'), x, by};
+}
+{
+  const _ing = dcInboxIngest;
+  dcInboxIngest = async function(o){
+    if(!(o && o.kind==='dc-inv-deliv')) return _ing.apply(this, arguments);
+    let r; try{ r = await ivdIngest(o); }catch(e){ r = {review:'حصلت مشكلة: '+(e.message||e)}; }
+    if(r.done) return {id:null, done:true};
+    const f = o.form || {};
+    const it = await _ing.call(this, Object.assign({}, o, {kind:'letter'}));
+    try{
+      await dcInboxLoad(); const y = dcInbox.find(z=>z.id===(it && it.id));
+      if(y){
+        y.isInvDeliv = true; y.ivdFor = r.x ? r.x.id : ''; y.ivdForm = {date:f.date||'', who:f.who||''}; y.ivdBy = r.by || '';
+        y.sum = {title:`📎 ورقة تسليم: ${(r.x && dcInvLabel(r.x)) || f.label || 'مستخلص'} — ${(r.x && r.x.contractor) || f.contractor || ''}`,
+          sub:[f.date ? 'اتسلّم '+dcDMY(f.date) : '', f.who||''].filter(Boolean).join(' · '), dest:`ورقة تسليم المستخلص — ${r.review}`};
+        await dcInboxSave(); dcInboxBadge();
+        const a = document.querySelector('nav.tabs .tab-btn.active'); if(a && a.dataset.panel==='dc-inbox') dcRenderInbox();
+      }
+    }catch(e){}
+    return it;
+  };
+}
+// «📥 الوارد»: a scan / a phone's sheet → pick its invoice
+async function ivdFromInbox(ibId){
+  await dcInboxLoad(); await dcInvLoad();
+  const it = dcInbox.find(x=>x.id===ibId); if(!it){ alert('المستند ده مش في الوارد (اتحفظ من جهاز تاني؟)'); return; }
+  const pre = it.ivdFor && dcInvs.find(x=>x.id===it.ivdFor);
+  if(pre) return ivdInboxTo(it, pre, it.ivdForm);
+  const old = document.getElementById('dcRcPick'); if(old) old.remove();
+  const ov = document.createElement('div'); ov.className = 'mg-modal no-print'; ov.id = 'dcRcPick';
+  ov.innerHTML = `<div class="mg-box dc-rc-pick"><h3>📎 الـScan ده ورقة تسليم لأنهي مستخلص؟</h3>
+    <p class="hint">«${escapeHtml(it.name || (it.sum && it.sum.title) || '')}»</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap;"><input type="search" id="ivdQ" placeholder="🔎 المقاول، أمر الإسناد، الساب…" style="flex:1;min-width:220px;">
+      <label class="dc-chk"><input type="checkbox" id="ivdOnly" checked> اللي مالوش ورقة تسليم بس</label></div>
+    <div class="dc-rc-list" id="ivdL"></div>
+    <div class="mg-acts"><button type="button" class="btn ghost" id="ivdPx">إلغاء</button></div></div>`;
+  document.body.appendChild(ov);
+  const close = ()=>ov.remove();
+  ov.addEventListener('click', e=>{ if(e.target===ov) close(); });
+  ov.querySelector('#ivdPx').onclick = close;
+  const q = ov.querySelector('#ivdQ'), only = ov.querySelector('#ivdOnly'), box = ov.querySelector('#ivdL');
+  const draw = ()=>{
+    const s = q.value.trim().toLowerCase();
+    const L = dcInvs.filter(x=>(!only.checked || !x.deliv) && (!s || [x.contractor, x.order, x.sap, x.invoice, dcInvLabel(x)].join(' ').toLowerCase().includes(s)))
+      .sort((a, b)=>(b.addedAt||0)-(a.addedAt||0)).slice(0, 60);
+    box.innerHTML = L.length ? L.map(x=>`<button type="button" class="dc-rc-o" data-id="${escapeHtml(x.id)}"><span class="dc-kind ${x.kind==='ختامي'?'fin':''}">${escapeHtml(dcInvLabel(x))}</span> <b>${escapeHtml(x.contractor||'')}</b> <span class="mono" dir="ltr">${escapeHtml(x.order||'')}</span> <span class="mono hint" dir="ltr">${escapeHtml(x.sap||'')}</span></button>`).join('')
+      : '<div class="hint" style="padding:10px;">مفيش مستخلصات بالبحث ده.</div>';
+    box.querySelectorAll('.dc-rc-o').forEach(o=>o.onclick = ()=>{ const x = dcInvs.find(y=>y.id===o.dataset.id); if(!x) return; close(); ivdInboxTo(it, x); });
+  };
+  q.addEventListener('input', draw); only.addEventListener('change', draw); draw(); q.focus();
+}
+async function ivdInboxTo(it, x, init){
+  const ibId = it.id;
+  const blob = await dcInboxBlob(it); if(!blob){ alert('ملف الـScan مش موجود (اتمسح؟)'); return; }
+  ivdAsk(x, it.name, async (iso, who)=>{
+    if(typeof ibStillThere==='function' && !(await ibStillThere(ibId))){ alert('الـScan ده اتحفظ أو اتشال من «الوارد» من جهاز تاني.'); return true; }
+    const ok = await dcInvPutDeliv(x.id, blob, iso, who, it.ivdBy ? {by:it.ivdBy} : null);
+    if(ok){ await dcInboxDone(ibId); try{ uiToast(`📎 اتحطت ورقة التسليم على «${dcInvLabel(x)} — ${x.contractor||''}»`, 'ok'); }catch(e){} try{ if(typeof ibSync==='function') ibSync(); }catch(e){} dcRefreshPage(); }
+    return ok;
+  }, init);
+}
+{
+  const _wh = dcInboxWhere;
+  dcInboxWhere = function(id){
+    const r = _wh.apply(this, arguments);
+    try{
+      const ov = document.getElementById('dcWhere'), g = ov && ov.querySelector('.dc-where-g'); if(!g) return r;
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'dc-where-o'; b.dataset.k = 'ivd';
+      b.innerHTML = '<span>📎</span><b>المستخلصات — ورقة تسليم لمستخلص</b><small>تختار المستخلص اللي اتسلّم، والـScan ده بيتحط عليه كورقة التسليم</small>';
+      b.onclick = ()=>{ ov.remove(); ivdFromInbox(id); };
+      g.appendChild(b);
+    }catch(e){ console.warn(e); }
+    return r;
+  };
+}
+{
+  const _rv = dcInboxReview;
+  dcInboxReview = async function(id, as){
+    try{ await dcInboxLoad(); const it = dcInbox.find(x=>x.id===id); if(it && it.isInvDeliv && !as) return ivdFromInbox(id); }catch(e){}
+    return _rv.apply(this, arguments);
+  };
+}
+</script>
 <style id="scan170css">
 html.scn-open, html.scn-open body{overflow:hidden !important}
 .scn{position:fixed;inset:0;z-index:2147483000;background:#000;color:#fff;display:flex;flex-direction:column;font-family:inherit;user-select:none;-webkit-user-select:none;touch-action:manipulation}
