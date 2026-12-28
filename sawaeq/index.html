@@ -38410,6 +38410,11 @@ body.theme-dark .scn-ask-b{background:transparent}
 .scn-zoom{z-index:2;position:absolute;bottom:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.55);border-radius:999px;padding:4px 8px}
 .scn-zoom[hidden]{display:none}
 .scn-zl{min-width:38px;text-align:center;font-weight:800;font-size:14px}
+.scn-photo{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center}
+.scn-pbtn{display:flex;flex-direction:column;align-items:center;gap:6px;background:#c79a2b;color:#fff;border-radius:22px;padding:22px 36px;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.scn-pbtn span{font-size:44px;line-height:1} .scn-pbtn b{font-size:17px}
+.scn-photo p{margin:0;color:#dfe5ec;font-size:14px;max-width:320px;line-height:1.7}
+.scn-photo-mode .scn-ol{display:none}
 </style>
 <script id="scan170js">
 /* =====================================================================
@@ -38661,7 +38666,7 @@ function scanOpen(opts){
       S.prev = null; S.disp = null; S.t0 = 0;
       return true;
     };
-    (async()=>{
+    if(!opts.photo) (async()=>{
       if(!scanCan()){ fallback('الكاميرا المباشرة غير متاحة هنا.'); return; }
       let saved = null; try{ saved = localStorage.getItem(camKey); }catch(e){}
       if(!(await startCam(saved))) return;
@@ -38685,9 +38690,35 @@ function scanOpen(opts){
     ov.querySelector('[data-a="torch"]').onclick = async e=>{ S.torch = !S.torch; try{ await S.track.applyConstraints({advanced:[{torch:S.torch}]}); e.currentTarget.classList.toggle('on', S.torch); }catch(x){ S.torch = false; } };
     $('.scn-gal input').onchange = async e=>{
       const fs = [...e.target.files]; e.target.value = '';
-      for(const f of fs){ try{ say('⏳ جارٍ تجهيز الصورة…'); const im = await eqLoadImage(f), cv = dcCanvasOf(im, 3200); addPage(cv, scanDetect(cv, 800), false); }catch(x){ say('⚠️ تعذّر فتح صورة'); } }
-      say('');
+      let first = -1;
+      for(const f of fs){ try{ say('⏳ جارٍ تجهيز الصورة…'); const im = await eqLoadImage(f), cv = dcCanvasOf(im, 3200); addPage(cv, scanDetect(cv, 800), false); if(first<0) first = S.pages.length-1; }catch(x){ say('⚠️ تعذّر فتح صورة'); } }
+      say(''); if(S.updPhoto) S.updPhoto();
+      if(opts.photo && first>=0) edit(first);
     };
+    /* ---- 1.7.1: the phone's own camera, then the page's corners by hand ----
+       The user (28 Dec): «خليها تصوير عادي بكاميرا الموبايل مع إمكانية تحديد حواف الصفحة يدويًا» — in every place.
+       So the live camera is not used: the phone's camera app takes the picture, and the corners screen opens on it
+       (the corners start where the program finds the sheet; drag them to the sheet's corners). */
+    if(opts.photo){
+      ov.classList.add('scn-photo-mode');
+      $('video').remove(); $('.scn-zoom').remove(); $('.scn-shot').hidden = true; $('.scn-auto').hidden = true;
+      ['cam','torch'].forEach(a=>{ const b = ov.querySelector(`.scn-top [data-a="${a}"]`); if(b) b.remove(); });
+      const st = $('.scn-stage'), box = document.createElement('div'); box.className = 'scn-photo';
+      box.innerHTML = `<label class="scn-pbtn"><span>📷</span><b>التقاط صورة</b><input type="file" accept="image/*" capture="environment" hidden></label>
+        <p>صوّر الورقة بكاميرا الهاتف، ثم اسحب النقاط الأربع إلى أركانها.</p>`;
+      st.appendChild(box); say('');
+      const cam = box.querySelector('input');
+      const upd = ()=>{ box.querySelector('b').textContent = S.pages.length ? 'تصوير صفحة أخرى' : 'التقاط صورة'; box.querySelector('p').textContent = S.pages.length ? 'أو اضغط «✓ إنهاء» في الأسفل.' : 'صوّر الورقة بكاميرا الهاتف، ثم اسحب النقاط الأربع إلى أركانها.'; };
+      cam.onchange = async e=>{
+        const fs = [...e.target.files]; e.target.value = '';
+        let first = -1;
+        for(const f of fs){ try{ say('⏳ جارٍ تجهيز الصورة…'); const im = await eqLoadImage(f), cv = dcCanvasOf(im, 3200), d = scanDetect(cv, 800); addPage(cv, d, false); if(first<0) first = S.pages.length-1; }catch(x){ say('⚠️ تعذّر فتح الصورة'); } }
+        say(''); upd();
+        if(first>=0) edit(first);
+      };
+      S.updPhoto = upd;
+      if(opts.shootNow) cam.click();                                       // the tap that opened this opens the camera at once
+    }
     /* ---- one page: its corners, its look, turn it, throw it ---- */
     function edit(i){
       const p = S.pages[i]; if(!p) return;
@@ -38716,7 +38747,7 @@ function scanOpen(opts){
         ed.querySelector('[data-e="del"]').onclick = ()=>{ S.pages.splice(i, 1); back(); };
         ed.querySelector('[data-e="ok"]').onclick = ()=>{ p.found = true; p.thumb = null; p.out = null; back(); process(p); };
       };
-      const back = ()=>{ ed.hidden = true; ed.innerHTML = ''; S.paused = false; S.t0 = 0; strip(); };
+      const back = ()=>{ ed.hidden = true; ed.innerHTML = ''; S.paused = false; S.t0 = 0; strip(); if(S.updPhoto) S.updPhoto(); };
       render();
     }
   });
@@ -38744,12 +38775,12 @@ async function scanToDc(pages){
 document.addEventListener('click', e=>{
   const inp = e.target && e.target.closest && e.target.closest('input[type="file"][capture]');
   if(!inp) return;
+  if(inp.closest('#scn')) return;                                             // the scanner's own camera button
   if(inp.dataset.scanNative){ delete inp.dataset.scanNative; return; }      // «كاميرا الموبايل العادية»
-  if(!scanCan()) return;
   e.preventDefault();
   const native = ()=>{ inp.dataset.scanNative = '1'; inp.click(); };
   const title = inp.id==='dcCam' ? '📷 '+(typeof dcNoun==='function' ? 'تصوير '+dcNoun() : 'تصوير المستندات') : '📷 تصوير المستندات';
-  scanOpen({title, native}).then(async pages=>{
+  scanOpen({title, native, photo:true, shootNow:true}).then(async pages=>{
     if(!pages || !pages.length) return;
     if(inp.id==='dcCam') return scanToDc(pages);
     const files = await scanPagesFiles(pages, 'scan');
@@ -38768,15 +38799,15 @@ if(typeof module!=='undefined') module.exports = Object.assign(module.exports||{
    first when the device has a camera: «📷 تصوير بالماسح» (the same scanner: edges, straightening, cleaning, pages) or
    «📁 اختيار ملف». A PDF-taking input gets the pages as one PDF; an image-only one gets the pictures. */
 let SCAN_CAM = null;
-async function scanHasCam(){ try{ const d = await navigator.mediaDevices.enumerateDevices(); SCAN_CAM = d.some(x=>x.kind==='videoinput'); }catch(e){ SCAN_CAM = false; } return SCAN_CAM; }
-try{ if(scanCan()){ scanHasCam(); navigator.mediaDevices.addEventListener && navigator.mediaDevices.addEventListener('devicechange', scanHasCam); } }catch(e){}
+async function scanHasCam(){ try{ const d = await navigator.mediaDevices.enumerateDevices(); SCAN_CAM = d.some(x=>x.kind==='videoinput') || !!(window.matchMedia && matchMedia('(pointer:coarse)').matches); }catch(e){ SCAN_CAM = !!(window.matchMedia && matchMedia('(pointer:coarse)').matches); } return SCAN_CAM; }
+try{ if(navigator.mediaDevices && navigator.mediaDevices.enumerateDevices){ scanHasCam(); navigator.mediaDevices.addEventListener && navigator.mediaDevices.addEventListener('devicechange', scanHasCam); } else SCAN_CAM = !!(window.matchMedia && matchMedia('(pointer:coarse)').matches); }catch(e){}
 const SCAN_SKIP_IDS = ['dcUp', 'mobCapPick', 'logoUpload'];
 function scanWants(inp){
   if(!inp || inp.type!=='file' || inp.hasAttribute('capture') || inp.dataset.scanNative || inp.dataset.noScan) return false;
   if(SCAN_SKIP_IDS.includes(inp.id) || inp.closest('#scn')) return false;
   const a = String(inp.accept||'').toLowerCase();
   if(!/image/.test(a)) return false;
-  return SCAN_CAM===true && scanCan();
+  return SCAN_CAM===true;
 }
 const SCAN_CLICK = HTMLInputElement.prototype.click;
 async function scanPagesPdf(pages){
@@ -38788,7 +38819,7 @@ function scanAsk(inp){
   const old = document.getElementById('scnAsk'); if(old) old.remove();
   const ov = document.createElement('div'); ov.id = 'scnAsk'; ov.className = 'mg-modal no-print';
   ov.innerHTML = `<div class="mg-box scn-ask"><div class="dc-view-h"><b>إضافة ملف</b><button type="button" class="btn ghost viewer-ok" data-x>✖</button></div>
-    <button type="button" class="scn-ask-b viewer-ok" data-a="scan"><span>📷</span><b>تصوير بالماسح الضوئي</b><small>يحدد حواف الورقة، ويعدلها، وينظفها — صفحة أو أكثر</small></button>
+    <button type="button" class="scn-ask-b viewer-ok" data-a="scan"><span>📷</span><b>تصوير بالكاميرا</b><small>ثم تحديد أركان الورقة يدويًا — صفحة أو أكثر</small></button>
     <button type="button" class="scn-ask-b viewer-ok" data-a="file"><span>📁</span><b>اختيار ملف من الجهاز</b><small>PDF أو صورة</small></button></div>`;
   document.body.appendChild(ov);
   const close = ()=>ov.remove();
@@ -38798,7 +38829,7 @@ function scanAsk(inp){
   ov.querySelector('[data-a="scan"]').onclick = ()=>{
     close();
     const native = ()=>{ inp.dataset.scanNative = '1'; SCAN_CLICK.call(inp); setTimeout(()=>{ delete inp.dataset.scanNative; }, 1500); };
-    scanOpen({title:'📷 تصوير', native}).then(async pages=>{
+    scanOpen({title:'📷 تصوير', native, photo:true, shootNow:true}).then(async pages=>{
       if(!pages || !pages.length) return;
       const a = String(inp.accept||'').toLowerCase();
       const files = /pdf/.test(a) ? [await scanPagesPdf(pages)] : (await scanPagesFiles(pages, 'scan')).slice(0, inp.multiple ? 99 : 1);
