@@ -38372,6 +38372,10 @@ html.scn-open, html.scn-open body{overflow:hidden !important}
 .scn-nocam{position:absolute;top:calc(30% + 70px);left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:10px;padding:0 16px;text-align:center}
 .scn-nocam .hint{color:#ddd}
 .scn-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.scn-zoom{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.55);border-radius:999px;padding:4px 8px}
+.scn-zoom[hidden]{display:none}
+.scn-zl{min-width:38px;text-align:center;font-weight:800;font-size:14px}
+
 .scn-flash.on{animation:scnFl .35s ease-out}
 @keyframes scnFl{0%{opacity:.85}100%{opacity:0}}
 .scn-modes{display:flex;gap:6px;justify-content:center;padding:6px 8px;flex-wrap:wrap;background:rgba(0,0,0,.6)}
@@ -38499,8 +38503,8 @@ function scanOpen(opts){
     const old = document.getElementById('scn'); if(old) old.remove();
     const ov = document.createElement('div'); ov.id = 'scn'; ov.className = 'scn no-print'; ov.dir = 'rtl';
     ov.innerHTML = `<div class="scn-top"><button type="button" class="scn-b" data-a="x">✖</button><b class="scn-t">${escapeHtml(opts.title||'📷 تصوير المستندات')}</b>
-        <button type="button" class="scn-b" data-a="torch" hidden>🔦</button><button type="button" class="scn-b scn-auto on" data-a="auto">⚡ تلقائي</button></div>
-      <div class="scn-stage"><video playsinline muted autoplay></video><canvas class="scn-ol"></canvas><div class="scn-hint">⏳ جارٍ فتح الكاميرا…</div><div class="scn-flash"></div></div>
+        <button type="button" class="scn-b" data-a="cam" hidden title="كاميرا أخرى">🔄</button><button type="button" class="scn-b" data-a="torch" hidden>🔦</button><button type="button" class="scn-b scn-auto on" data-a="auto">⚡ تلقائي</button></div>
+      <div class="scn-stage"><video playsinline muted autoplay></video><canvas class="scn-ol"></canvas><div class="scn-hint">⏳ جارٍ فتح الكاميرا…</div><div class="scn-flash"></div><div class="scn-zoom" hidden><button type="button" class="scn-b" data-a="zout" title="تصغير">🔍−</button><span class="scn-zl">1×</span><button type="button" class="scn-b" data-a="zin" title="تكبير">🔍+</button></div></div>
       <div class="scn-modes">${SCAN_MODES.map(([m, l])=>`<button type="button" data-m="${m}">${l}</button>`).join('')}</div>
       <div class="scn-bot"><label class="scn-b scn-gal" title="صور من الجهاز">🖼<input type="file" accept="image/*" multiple hidden></label>
         <button type="button" class="scn-shot" data-a="shot" title="تصوير"><span></span></button>
@@ -38602,20 +38606,60 @@ function scanOpen(opts){
       st.appendChild(box);
       const nb = box.querySelector('[data-a="native"]'); if(nb) nb.onclick = ()=>{ stop(); ov.remove(); document.documentElement.classList.remove('scn-open'); resolve(null); opts.native(); };
     };
+    // 1.6.18 (28 Dec): «الكاميرا بتقرب الصورة قوي» — 16:9 / 4K on a phone is a cut of the sensor (a zoomed picture);
+    // the sheet is 4:3 like the sensor, so 4:3 is asked, the zoom goes back to 1× (no wide-angle bend), and
+    // 🔍− / 🔍+ and 🔄 (the phone's other back cameras) are there; the camera chosen is remembered on this phone
+    const camKey = 'scan-cam';
+    const openCam = async(devId)=>{
+      const base = {width:{ideal:2592}, height:{ideal:1944}, aspectRatio:{ideal:4/3}, resizeMode:{ideal:'none'}};
+      const tries = [devId ? Object.assign({deviceId:{exact:devId}}, base) : Object.assign({facingMode:{ideal:'environment'}}, base),
+        devId ? {deviceId:{exact:devId}} : {facingMode:{ideal:'environment'}}, true];
+      let err = null;
+      for(const v of tries){ try{ return await navigator.mediaDevices.getUserMedia({audio:false, video:v}); }catch(e){ err = e; if(e && (e.name==='NotAllowedError' || e.name==='SecurityError')) break; } }
+      throw err;
+    };
+    const zoomTo = async z=>{
+      const c = S.caps||{}; if(!c.zoom) return;
+      z = Math.max(c.zoom.min, Math.min(c.zoom.max, z)); S.zoom = z;
+      try{ await S.track.applyConstraints({advanced:[{zoom:z}]}); }catch(e){}
+      const zl = $('.scn-zl'); if(zl) zl.textContent = (Math.round(z*10)/10)+'×';
+    };
+    const startCam = async(devId)=>{
+      try{ S.stream && S.stream.getTracks().forEach(t=>t.stop()); }catch(e){}
+      let st;
+      try{ st = await openCam(devId); }
+      catch(e){
+        if(devId){ try{ localStorage.removeItem(camKey); }catch(x){} return startCam(null); }
+        if(e && (e.name==='NotAllowedError' || e.name==='SecurityError')) fallback('⚠️ لم يُمنح البرنامج إذن استخدام الكاميرا — اسمح به من إعدادات المتصفح، أو استخدم الكاميرا العادية.');
+        else fallback('⚠️ تعذّر فتح الكاميرا ('+((e && e.name)||'')+').');
+        return false;
+      }
+      if(S.dead){ st.getTracks().forEach(t=>t.stop()); return false; }
+      S.stream = st; S.track = st.getVideoTracks()[0]; S.torch = false;
+      video.srcObject = st; try{ await video.play(); }catch(e){}
+      S.caps = {}; try{ S.caps = S.track.getCapabilities ? S.track.getCapabilities() : {}; }catch(e){}
+      const c = S.caps;
+      $('[data-a="torch"]').hidden = !c.torch;
+      try{ if(c.focusMode && c.focusMode.includes('continuous')) S.track.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{}); }catch(e){}
+      $('.scn-zoom').hidden = !c.zoom;
+      if(c.zoom) await zoomTo(Math.max(c.zoom.min, Math.min(c.zoom.max, 1)));          // 1× = the normal lens, not cut
+      try{ S.ic = null; S.icW = 0; if('ImageCapture' in window){ S.ic = new ImageCapture(S.track); const pc = await S.ic.getPhotoCapabilities(); S.icW = (pc && pc.imageWidth && pc.imageWidth.max) || 0; } }catch(e){ S.icW = 0; }
+      // the back cameras of this phone (their names show once the camera is allowed)
+      try{
+        const all = (await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+        const back = all.filter(d=>!/front|user|selfie|أمام/i.test(d.label||''));
+        S.cams = back.length ? back : all;
+        const cur = S.track.getSettings ? S.track.getSettings().deviceId : '';
+        S.camI = Math.max(0, S.cams.findIndex(d=>d.deviceId===cur));
+        $('[data-a="cam"]').hidden = S.cams.length < 2;
+      }catch(e){}
+      S.prev = null; S.disp = null; S.t0 = 0;
+      return true;
+    };
     (async()=>{
       if(!scanCan()){ fallback('الكاميرا المباشرة غير متاحة هنا.'); return; }
-      let st = null;
-      try{ st = await navigator.mediaDevices.getUserMedia({audio:false, video:{facingMode:{ideal:'environment'}, width:{ideal:3840}, height:{ideal:2160}}}); }
-      catch(e){
-        if(e && (e.name==='NotAllowedError' || e.name==='SecurityError')){ fallback('⚠️ لم يُمنح البرنامج إذن استخدام الكاميرا — اسمح به من إعدادات المتصفح، أو استخدم الكاميرا العادية.'); return; }
-        try{ st = await navigator.mediaDevices.getUserMedia({audio:false, video:true}); }catch(e2){ fallback('⚠️ تعذّر فتح الكاميرا ('+((e2 && e2.name)||'')+').'); return; }
-      }
-      if(S.dead){ st.getTracks().forEach(t=>t.stop()); return; }
-      S.stream = st; S.track = st.getVideoTracks()[0];
-      video.srcObject = st; try{ await video.play(); }catch(e){}
-      try{ const c = S.track.getCapabilities ? S.track.getCapabilities() : {}; if(c.torch) $('[data-a="torch"]').hidden = false;
-        if(c.focusMode && c.focusMode.includes('continuous')) S.track.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{}); }catch(e){}
-      try{ if('ImageCapture' in window){ S.ic = new ImageCapture(S.track); const pc = await S.ic.getPhotoCapabilities(); S.icW = (pc && pc.imageWidth && pc.imageWidth.max) || 0; } }catch(e){ S.icW = 0; }
+      let saved = null; try{ saved = localStorage.getItem(camKey); }catch(e){}
+      if(!(await startCam(saved))) return;
       say(''); tick();
     })();
     window.addEventListener('resize', ()=>{ if(!S.dead) fit(); });
@@ -38624,6 +38668,15 @@ function scanOpen(opts){
     ov.querySelector('[data-a="done"]').onclick = ()=>close(true);
     ov.querySelector('[data-a="shot"]').onclick = ()=>shoot(false);
     ov.querySelector('[data-a="auto"]').onclick = e=>{ S.auto = !S.auto; e.currentTarget.classList.toggle('on', S.auto); e.currentTarget.textContent = S.auto ? '⚡ تلقائي' : '✋ يدوي'; S.t0 = 0; };
+    ov.querySelector('[data-a="zout"]').onclick = ()=>{ const c = S.caps.zoom; if(c) zoomTo((S.zoom||1) - Math.max(c.step||0.1, ((c.max-c.min)/20)||0.1)); };
+    ov.querySelector('[data-a="zin"]').onclick = ()=>{ const c = S.caps.zoom; if(c) zoomTo((S.zoom||1) + Math.max(c.step||0.1, ((c.max-c.min)/20)||0.1)); };
+    ov.querySelector('[data-a="cam"]').onclick = async()=>{
+      if(!S.cams || S.cams.length<2 || S.busy) return;
+      S.busy = true; say('⏳ جارٍ تبديل الكاميرا…');
+      const d = S.cams[(S.camI+1) % S.cams.length];
+      if(await startCam(d.deviceId)){ try{ localStorage.setItem(camKey, d.deviceId); }catch(e){} say(''); }
+      S.busy = false;
+    };
     ov.querySelector('[data-a="torch"]').onclick = async e=>{ S.torch = !S.torch; try{ await S.track.applyConstraints({advanced:[{torch:S.torch}]}); e.currentTarget.classList.toggle('on', S.torch); }catch(x){ S.torch = false; } };
     $('.scn-gal input').onchange = async e=>{
       const fs = [...e.target.files]; e.target.value = '';
