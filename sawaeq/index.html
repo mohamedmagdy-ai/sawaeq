@@ -23111,7 +23111,7 @@ async function dcInvRenameAll(){
   await dcRenderInvList();
   st(msg, saved===false || bad ? 'err' : 'ok');
 }
-const dcInvPath = x=>[dcSafeDir(x.contractor||'بدون مقاول'), dcSafeDir(x.order ? x.order.replace(/\//g, '-') : 'بدون أمر إسناد'), dcInvFileName(x)];
+let dcInvPath = x=>[dcSafeDir(x.contractor||'بدون مقاول'), dcSafeDir(x.order ? x.order.replace(/\//g, '-') : 'بدون أمر إسناد'), dcInvFileName(x)];
 // the file of an invoice, wherever it is (null: not on this device / no permission)
 async function dcFileRefBlob(f){
   f = f || {};
@@ -38367,15 +38367,11 @@ html.scn-open, html.scn-open body{overflow:hidden !important}
 .scn-stage{position:relative;flex:1;min-height:0;overflow:hidden}
 .scn-stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
 .scn-ol{position:absolute;inset:0;pointer-events:none}
-.scn-hint{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.65);padding:7px 14px;border-radius:999px;font-size:14px;font-weight:700;white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis}
+.scn-hint{pointer-events:none;z-index:1;position:absolute;top:12px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.65);padding:7px 14px;border-radius:999px;font-size:14px;font-weight:700;white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis}
 .scn-stage.nocam .scn-hint{white-space:normal;text-align:center;top:30%}
 .scn-nocam{position:absolute;top:calc(30% + 70px);left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:10px;padding:0 16px;text-align:center}
 .scn-nocam .hint{color:#ddd}
 .scn-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
-.scn-zoom{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.55);border-radius:999px;padding:4px 8px}
-.scn-zoom[hidden]{display:none}
-.scn-zl{min-width:38px;text-align:center;font-weight:800;font-size:14px}
-
 .scn-flash.on{animation:scnFl .35s ease-out}
 @keyframes scnFl{0%{opacity:.85}100%{opacity:0}}
 .scn-modes{display:flex;gap:6px;justify-content:center;padding:6px 8px;flex-wrap:wrap;background:rgba(0,0,0,.6)}
@@ -38405,6 +38401,15 @@ html.scn-open, html.scn-open body{overflow:hidden !important}
 .scn-ed-acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
 .scn-ed-acts button{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:10px;padding:9px 13px;font-size:14px;font-weight:700;cursor:pointer}
 .scn-ed-acts button.ok{background:#16a34a}
+.scn-ask{max-width:420px;display:flex;flex-direction:column;gap:10px}
+.scn-ask-b{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:12px;text-align:right;align-items:center;border:1px solid var(--line);border-radius:14px;padding:14px;background:#fff;cursor:pointer;font:inherit}
+.scn-ask-b span{grid-row:1/3;font-size:28px}
+.scn-ask-b b{font-size:15px} .scn-ask-b small{color:#5C6664}
+.scn-ask-b:hover{border-color:#c79a2b;background:#fdf6e3}
+body.theme-dark .scn-ask-b{background:transparent}
+.scn-zoom{z-index:2;position:absolute;bottom:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.55);border-radius:999px;padding:4px 8px}
+.scn-zoom[hidden]{display:none}
+.scn-zl{min-width:38px;text-align:center;font-weight:800;font-size:14px}
 </style>
 <script id="scan170js">
 /* =====================================================================
@@ -38756,6 +38761,1062 @@ document.addEventListener('click', e=>{
 // what it doesn't take as a sheet goes to the old way, as before
 if(typeof dcDetectQuad==='function'){ const dcDetectQuadOld = dcDetectQuad; dcDetectQuad = function(cv){ try{ const a = scanDetect(cv, 800); if(a.found) return {quad:a.quad, found:true}; }catch(e){} return dcDetectQuadOld(cv); }; }
 if(typeof module!=='undefined') module.exports = Object.assign(module.exports||{}, {scanDetect, scanBlobQuad, scanRotQuad});
+
+/* ---------- 1.7.0: the scanner for every place that takes a photo or a scan ----------
+   The user: «عملت ظبط الكاميرا في إدخال الجوابات بس… جيت أرفع scan لاستلام لاقيت الكاميرا برضه بايظة».
+   Every file input that takes pictures (the receipts, the delivery sheets, an order's file, a tender's file…) now asks
+   first when the device has a camera: «📷 تصوير بالماسح» (the same scanner: edges, straightening, cleaning, pages) or
+   «📁 اختيار ملف». A PDF-taking input gets the pages as one PDF; an image-only one gets the pictures. */
+let SCAN_CAM = null;
+async function scanHasCam(){ try{ const d = await navigator.mediaDevices.enumerateDevices(); SCAN_CAM = d.some(x=>x.kind==='videoinput'); }catch(e){ SCAN_CAM = false; } return SCAN_CAM; }
+try{ if(scanCan()){ scanHasCam(); navigator.mediaDevices.addEventListener && navigator.mediaDevices.addEventListener('devicechange', scanHasCam); } }catch(e){}
+const SCAN_SKIP_IDS = ['dcUp', 'mobCapPick', 'logoUpload'];
+function scanWants(inp){
+  if(!inp || inp.type!=='file' || inp.hasAttribute('capture') || inp.dataset.scanNative || inp.dataset.noScan) return false;
+  if(SCAN_SKIP_IDS.includes(inp.id) || inp.closest('#scn')) return false;
+  const a = String(inp.accept||'').toLowerCase();
+  if(!/image/.test(a)) return false;
+  return SCAN_CAM===true && scanCan();
+}
+const SCAN_CLICK = HTMLInputElement.prototype.click;
+async function scanPagesPdf(pages){
+  const parts = [];
+  for(const p of pages){ if(!p.out) p.out = dcProcessPage(p); const b = await scanCvJpeg(p.out, .86); parts.push({w:p.out.width, h:p.out.height, bytes:new Uint8Array(await b.arrayBuffer())}); }
+  return new File([dcJpegPdf(parts)], `scan-${Date.now()}.pdf`, {type:'application/pdf'});
+}
+function scanAsk(inp){
+  const old = document.getElementById('scnAsk'); if(old) old.remove();
+  const ov = document.createElement('div'); ov.id = 'scnAsk'; ov.className = 'mg-modal no-print';
+  ov.innerHTML = `<div class="mg-box scn-ask"><div class="dc-view-h"><b>إضافة ملف</b><button type="button" class="btn ghost viewer-ok" data-x>✖</button></div>
+    <button type="button" class="scn-ask-b viewer-ok" data-a="scan"><span>📷</span><b>تصوير بالماسح الضوئي</b><small>يحدد حواف الورقة، ويعدلها، وينظفها — صفحة أو أكثر</small></button>
+    <button type="button" class="scn-ask-b viewer-ok" data-a="file"><span>📁</span><b>اختيار ملف من الجهاز</b><small>PDF أو صورة</small></button></div>`;
+  document.body.appendChild(ov);
+  const close = ()=>ov.remove();
+  ov.querySelectorAll('[data-x]').forEach(b=>b.onclick = close);
+  ov.addEventListener('click', e=>{ if(e.target===ov) close(); });
+  ov.querySelector('[data-a="file"]').onclick = ()=>{ close(); inp.dataset.scanNative = '1'; SCAN_CLICK.call(inp); setTimeout(()=>{ delete inp.dataset.scanNative; }, 1500); };
+  ov.querySelector('[data-a="scan"]').onclick = ()=>{
+    close();
+    const native = ()=>{ inp.dataset.scanNative = '1'; SCAN_CLICK.call(inp); setTimeout(()=>{ delete inp.dataset.scanNative; }, 1500); };
+    scanOpen({title:'📷 تصوير', native}).then(async pages=>{
+      if(!pages || !pages.length) return;
+      const a = String(inp.accept||'').toLowerCase();
+      const files = /pdf/.test(a) ? [await scanPagesPdf(pages)] : (await scanPagesFiles(pages, 'scan')).slice(0, inp.multiple ? 99 : 1);
+      try{ const dt = new DataTransfer(); files.forEach(f=>dt.items.add(f)); inp.files = dt.files; }catch(x){}
+      inp.dispatchEvent(new Event('change', {bubbles:true}));
+    });
+  };
+}
+HTMLInputElement.prototype.click = function(){ if(scanWants(this)){ scanAsk(this); return; } return SCAN_CLICK.apply(this, arguments); };
+document.addEventListener('click', e=>{
+  const inp = e.target && e.target.closest && e.target.closest('input[type="file"]');
+  if(!inp || inp.hasAttribute('capture')) return;
+  if(inp.dataset.scanNative){ return; }
+  if(!scanWants(inp)) return;
+  e.preventDefault(); scanAsk(inp);
+}, true);
+</script>
+<style id="cl190css">
+.cl-bar{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 14px;background:var(--paper, #fbfaf6);display:flex;flex-direction:column;gap:8px}
+.cl-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.cl-t{color:#5C6664;font-size:13px}
+.cl-m{font-size:15px}
+.cl-st{font-size:12.5px;padding:2px 10px;border-radius:999px;font-weight:700}
+.cl-st.ok{background:#e3f1e6;color:#1f6b35}
+.cl-st.new{background:#fff4d6;color:#8a5a00}
+.cl-months{display:flex;flex-wrap:wrap;gap:6px}
+.cl-mo{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12.5px;cursor:pointer;background:#fff}
+.cl-mo.on{border-color:#1e3a5f;background:#e8eef6;font-weight:700}
+.cl-mo input{margin:0}
+.cl-warn{font-size:12.5px;color:#8a5a00}
+.cl-list{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.cl-it{position:relative;display:inline-flex;flex-direction:column;align-items:flex-start;gap:1px;border:1px solid var(--line);border-radius:10px;padding:5px 12px 5px 26px;background:#fff;cursor:pointer;font:inherit;font-size:12px;text-align:right}
+.cl-it b{font-size:12.5px}
+.cl-it span{color:#5C6664}
+.cl-it.on{border-color:#c79a2b;background:#fdf6e3}
+.cl-del{position:absolute;left:6px;top:4px;font-style:normal;color:#a33;font-weight:700;padding:0 3px;border-radius:4px}
+.cl-del:hover{background:#f6dcdc}
+.cl-final{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding:10px 12px;border:1px dashed #c79a2b;border-radius:12px;background:#fdf6e3;font-size:13px}
+body.theme-dark .cl-bar,body.theme-dark .cl-mo,body.theme-dark .cl-it{background:transparent}
+body.theme-dark .cl-final{background:rgba(199,154,43,.12)}
+@media (max-width:700px){ .cl-it{flex:1 1 100%} .cl-final .btn{width:100%} }
+</style>
+<script id="cl190js">
+/* ===================== 1.6.19 — كل مستخلص سائقين محفوظ ببياناته (cl190) =====================
+   «بيانات المستخلص» were one draft: open October and November's data was there.
+   Now every مستخلص is kept by the months chosen in «المراية والكفر» (the user's rule, 28 Dec 2026):
+   - the same months chosen again → that مستخلص comes back with all its data (الحافظة + الخطابات);
+   - months with no مستخلص → a new one: like «تقفيلة جديدة» — the contractor, vendor, works, إعداد and
+     مدير المشروع stay, the rest is empty;
+   - the draft that was there before this version goes to the months of its own work dates (B15–B16).
+   Kept inside «delivery-draft» itself (deliveryDraft._cl[key], key = the months joined by ','), so the
+   backup, the online copy and the office share carry it as before. The top-level fields are the open one. */
+const CL_KEEP_DL = ['letters','count','cars','absDays','absNote'];          // what «تقفيلة جديدة» empties in the letters
+let clLastTop = '';
+const clKeyOf = ms=>(ms||[]).slice().sort().join(',');
+const clMonthsLabel = key=>{ const ms = String(key||'').split(',').filter(Boolean); if(!ms.length) return '—';
+  const n = m=>arabicMonthName(m)+' '+m.split('-')[0];
+  return ms.length<3 ? ms.map(n).join(' و') : n(ms[0])+' — '+n(ms[ms.length-1])+' ('+ms.length+' أشهر)'; };
+function clStore(){ if(!deliveryDraft || typeof deliveryDraft!=='object') deliveryDraft = {}; if(!deliveryDraft._cl || typeof deliveryDraft._cl!=='object') deliveryDraft._cl = {}; return deliveryDraft._cl; }
+function clSnapshot(){ const o = {}; Object.keys(deliveryDraft||{}).forEach(k=>{ if(k!=='_cl' && k!=='_cur') o[k] = deliveryDraft[k]; }); return JSON.parse(JSON.stringify(o)); }
+const clHasData = d=>!!d && HZ_PER_CLOSING.some(k=>String(d[k]==null?'':d[k]).trim());
+// months of the draft's own work dates (01/11/2026 … 30/11/2026 → 2026-11)
+function clMonthsFromDates(d){
+  const a = parseDMY(String(d.B15||'').trim()), b = parseDMY(String(d.B16||'').trim()) || a;
+  if(!a) return [];
+  const ym = x=>(+x.slice(0,4))*12 + (+x.slice(5,7)) - 1, out = [];
+  for(let i = ym(a); i<=ym(b) && out.length<24; i++){ const y = Math.floor(i/12), m = i%12+1; out.push(y+'-'+String(m).padStart(2,'0')); }
+  return out;
+}
+const clCanEdit = ()=>!(currentUser && currentUser.role==='viewer');
+// the open one is written into its place before every save of «delivery-draft»
+function clSnap(){
+  const cur = deliveryDraft && deliveryDraft._cur; if(!cur) return;
+  const S = clStore(), was = S[cur], d = clSnapshot();
+  if(!was && !clHasData(d)) return;                                         // an untouched new one is not a record
+  S[cur] = {months:cur.split(','), d, at:Date.now(), by:(currentUser && (currentUser.name||currentUser.username))||'', addedAt:(was && was.addedAt)||Date.now()};
+}
+{
+  const _ss = storageSet;
+  storageSet = async function(key, value){
+    if(key==='delivery-draft' && value && value===deliveryDraft){ try{ clSnap(); }catch(e){ console.warn(e); } }
+    return _ss.apply(this, arguments);
+  };
+}
+function clApply(d){
+  Object.keys(deliveryDraft).forEach(k=>{ if(k!=='_cl' && k!=='_cur') delete deliveryDraft[k]; });
+  Object.assign(deliveryDraft, JSON.parse(JSON.stringify(d||{})));
+}
+function clNewFrom(cur){
+  const d = {};
+  HZ_KEYS.forEach(k=>{ if(!HZ_PER_CLOSING.includes(k) && cur[k]!=null) d[k] = cur[k]; });   // المقاول، الفيندور، الإعداد، الأعمال، مدير المشروع
+  if(cur._dl && typeof cur._dl==='object'){ d._dl = JSON.parse(JSON.stringify(cur._dl)); CL_KEEP_DL.forEach(k=>delete d._dl[k]); d._dl.letters = {}; }
+  return d;
+}
+function clScreens(){
+  try{ hzFillForm(); }catch(e){}
+  const co = document.getElementById('coverOrder'), cs = document.getElementById('coverSap');
+  if(co) co.value = deliveryDraft.B5||''; if(cs) cs.value = deliveryDraft.B4||'';
+  try{ if(document.getElementById('panel-hafza').classList.contains('active')){ hzDatesFromCover(false); hzShow(false); } else hzRefreshIfShown(); }catch(e){}
+  try{ refreshCoverIfShown(); }catch(e){}
+  try{ if(document.getElementById('panel-dletters').classList.contains('active')) dlRender(); }catch(e){}
+}
+// the months chosen now ↔ the open مستخلص
+async function clSync(){
+  if(typeof selectedCoverMonths!=='function') return;
+  const key = clKeyOf(selectedCoverMonths());
+  if(!key){ clRender(); return; }
+  const S = clStore();
+  let save = false;
+  if(!deliveryDraft._cur){                                                  // before 1.6.19: one draft
+    const d = clSnapshot();
+    if(clHasData(d)){ const ms = clMonthsFromDates(d), k0 = ms.length ? clKeyOf(ms) : key; if(!S[k0]) S[k0] = {months:k0.split(','), d, at:Date.now(), addedAt:Date.now(), by:'', migrated:true}; deliveryDraft._cur = k0; save = true; }
+  }
+  if(deliveryDraft._cur!==key){
+    if(deliveryDraft._cur){ const d = clSnapshot(); if(S[deliveryDraft._cur] || clHasData(d)) clSnap(); }
+    const cur = clSnapshot();
+    clApply(S[key] ? S[key].d : clNewFrom(cur));
+    deliveryDraft._cur = key;
+    clScreens();
+  }
+  if(save && clCanEdit()) await storageSet('delivery-draft', deliveryDraft);
+  clRender();
+}
+
+/* ---------- the bar on «حافظة التسليم» and «خطابات المستخلص» ---------- */
+function clEnsureBars(){
+  [['panel-hafza','clBarHz'],['panel-dletters','clBarDl']].forEach(([p, id])=>{
+    if(document.getElementById(id)) return;
+    const card = document.querySelector('#'+p+' .card'); if(!card) return;
+    const b = document.createElement('div'); b.id = id; b.className = 'cl-bar no-print';
+    card.insertBefore(b, card.firstChild);
+  });
+}
+function clRender(){
+  clEnsureBars();
+  const sel = selectedCoverMonths(), key = clKeyOf(sel), S = clStore();
+  const all = Array.from(document.querySelectorAll('.cover-month-cb')).map(cb=>cb.dataset.month).sort();
+  const saved = Object.keys(S).filter(k=>S[k] && S[k].d).sort().reverse();
+  const isSaved = !!S[key];
+  const overl = !isSaved && key ? saved.filter(k=>k.split(',').some(m=>sel.includes(m))) : [];
+  const row = (k)=>{ const r = S[k], d = (k===key ? deliveryDraft : r.d)||{};
+    const t = String(d.B12||'').trim() || 'مستخلص', v = String(d.B6||'').trim();
+    return `<button type="button" class="cl-it viewer-ok${k===key?' on':''}" data-k="${escapeHtml(k)}" title="${escapeHtml((d.B2||'')+(d.B5?' — أمر '+d.B5:''))}"><b>${escapeHtml(clMonthsLabel(k))}</b><span>${escapeHtml(t)}${v?' · '+escapeHtml(v):''}</span>${clCanEdit() && k!==key ? `<i class="cl-del" data-del="${escapeHtml(k)}" title="حذف هذا المستخلص المحفوظ">×</i>`:''}</button>`; };
+  const html = `<div class="cl-head"><span class="cl-t">📅 هذا المستخلص عن:</span> <b class="cl-m">${key ? escapeHtml(clMonthsLabel(key)) : 'لم تُختر الشهور'}</b>
+      <span class="cl-st ${isSaved?'ok':'new'}">${!key ? 'اختر الشهور من القائمة' : isSaved ? '✓ محفوظ — تظهر كل بياناته' : '🆕 مستخلص جديد — الخانات فارغة لتملأها'}</span></div>
+    <div class="cl-months">${all.length ? all.map(m=>`<label class="cl-mo${sel.includes(m)?' on':''}"><input type="checkbox" class="viewer-ok" data-m="${m}"${sel.includes(m)?' checked':''}> ${escapeHtml(arabicMonthName(m)+' '+m.split('-')[0])}</label>`).join('') : '<span class="hint">لا توجد شهور فيها بيانات بعد.</span>'}</div>
+    ${overl.length ? `<div class="cl-warn">⚠️ ${overl.map(k=>'«'+escapeHtml(clMonthsLabel(k))+'»').join('، ')} — ${overl.length>1?'مستخلصات محفوظة تضم':'مستخلص محفوظ يضم'} شهرًا من الشهور المختارة. اضغطه بالأسفل لفتحه.</div>` : ''}
+    ${saved.length ? `<div class="cl-list"><span class="cl-t">المستخلصات المحفوظة:</span>${saved.map(row).join('')}</div>` : ''}`;
+  ['clBarHz','clBarDl'].forEach(id=>{ const b = document.getElementById(id); if(b) b.innerHTML = html; });
+  document.querySelectorAll('.cl-bar .cl-mo input').forEach(inp=>inp.onchange = ()=>{
+    const cb = document.querySelector(`.cover-month-cb[data-month="${inp.dataset.m}"]`); if(!cb) return;
+    cb.checked = inp.checked; document.getElementById('coverMonthsList').dispatchEvent(new Event('change', {bubbles:true}));
+  });
+  document.querySelectorAll('.cl-bar .cl-it').forEach(b=>b.onclick = e=>{
+    const del = e.target.closest('.cl-del');
+    if(del){ e.stopPropagation(); clDelete(del.dataset.del); return; }
+    clOpen(b.dataset.k);
+  });
+  try{ clBtns(); }catch(e){}
+}
+function clOpen(k){
+  const ms = String(k).split(','), cbs = document.querySelectorAll('.cover-month-cb');
+  if(!ms.every(m=>document.querySelector(`.cover-month-cb[data-month="${m}"]`))){ alert('بعض شهور هذا المستخلص لم تعد في قائمة الشهور (لا توجد لها بيانات بصمة أو شئون إدارية).'); return; }
+  cbs.forEach(cb=>{ cb.checked = ms.includes(cb.dataset.month); });
+  document.getElementById('coverMonthsList').dispatchEvent(new Event('change', {bubbles:true}));
+}
+async function clDelete(k){
+  const S = clStore(), r = S[k]; if(!r || !clCanEdit()) return;
+  if(!confirm(`سيُحذف المستخلص المحفوظ عن «${clMonthsLabel(k)}» (${String((r.d||{}).B12||'').trim()||'مستخلص'}) ببياناته وخطاباته.\n\nلا يمكن التراجع. هل تريد المتابعة؟`)) return;
+  delete S[k];
+  await storageSet('delivery-draft', deliveryDraft);
+  clRender();
+}
+document.getElementById('coverMonthsList').addEventListener('change', ()=>{ clSync(); });
+// the month at the top: a مستخلص on that one month alone follows it (October open → October's مستخلص)
+document.getElementById('monthPicker').addEventListener('change', ()=>{
+  const top = currentMonth(), sel = selectedCoverMonths();
+  if(clLastTop && sel.length===1 && sel[0]===clLastTop && top!==clLastTop){
+    const cb = document.querySelector(`.cover-month-cb[data-month="${top}"]`);
+    if(cb){ document.querySelectorAll('.cover-month-cb').forEach(x=>{ x.checked = x===cb; }); document.getElementById('coverMonthsList').dispatchEvent(new Event('change', {bubbles:true})); }
+  }
+  clLastTop = top;
+  clSync();
+});
+['hafza','dletters'].forEach(p=>{ const b = document.querySelector(`.tab-btn[data-panel="${p}"]`); if(b) b.addEventListener('click', ()=>{ clSync(); }); });
+// the month list is drawn at start, after every online refresh and every month change → the open one follows
+{
+  const _rc = renderCoverPanel;
+  renderCoverPanel = function(){ const r = _rc.apply(this, arguments); clearTimeout(clSync._t); clSync._t = setTimeout(()=>{ try{ if(!clLastTop) clLastTop = currentMonth(); clSync(); }catch(e){ console.warn(e); } }, 0); return r; };
+}
+// «تقفيلة جديدة»: empties the open one (the months stay the same)
+document.getElementById('hzNewClosingBtn').addEventListener('click', ()=>setTimeout(clRender, 50));
+
+/* ---------- «أضف للمتابعة» — the last step: on the letters (drivers and equipment) ---------- */
+function clFinalBar(id, host){
+  let b = document.getElementById(id);
+  if(!b && host){ b = document.createElement('div'); b.id = id; b.className = 'cl-final no-print';
+    b.innerHTML = '<span>📮 <b>الخطوة الأخيرة:</b> بعد مراجعة الخطابات وطباعتها أضف المستخلص إلى «المستخلصات» لمتابعة توقيعاته حتى التسليم.</span><button type="button" class="btn"></button>';
+    host.appendChild(b); }
+  return b;
+}
+async function clBtns(){
+  // drivers: under the letters
+  const dh = document.querySelector('#panel-dletters .card:nth-of-type(2)') || document.getElementById('dlStatus')?.parentElement;
+  const bd = clFinalBar('itFinDrv', dh);
+  if(bd){
+    const btn = bd.querySelector('button'); btn.id = 'itAddDrv';
+    try{ await itLoad('drv'); }catch(e){}
+    const H = deliveryDraft||{}, key = deliveryDraft._cur || '';
+    const rec = itFromHz('drv', H, key ? {srcId:'drvcl:'+key} : {});
+    const inn = (IT.drv||[]).find(t=>(key && t.srcId==='drvcl:'+key) || ((rec.po||rec.order) && rec.label && itKey(t)===itKey(rec)));
+    btn.textContent = inn ? (inn.locked ? '📮 تم التسليم ✓' : '📮 في المتابعة ✓ — افتحه') : '📮 أضف للمتابعة';
+    btn.onclick = inn ? ()=>itGo('drv', inn.id) : ()=>itAdd('drv', itFromHz('drv', deliveryDraft||{}, deliveryDraft._cur ? {srcId:'drvcl:'+deliveryDraft._cur} : {}));
+  }
+  // equipment: under the invoice's letters
+  const eh = document.getElementById('eqLtStatus') && document.getElementById('eqLtStatus').parentElement;
+  const be = clFinalBar('itFinEq', eh);
+  if(be){
+    const btn = be.querySelector('button'); btn.id = 'itAddEq';
+    try{ await itLoad('eq'); }catch(e){}
+    const inn = eqInvCur && (IT.eq||[]).find(t=>t.srcId===eqInvCur.id);
+    btn.textContent = inn ? (inn.locked ? '📮 تم التسليم ✓' : '📮 في المتابعة ✓ — افتحه') : '📮 أضف للمتابعة';
+    btn.onclick = inn ? ()=>itGo('eq', inn.id) : ()=>{ if(!eqInvCur) return; const H = eqHzSource(); itAdd('eq', itFromHz('eq', H, {srcId:eqInvCur.id, label:String(H.B12||'').trim() || eqInvCur.label || '', kind:eqInvCur.kind || itParseLabel(H.B12||eqInvCur.label||'').kind})); };
+  }
+}
+// the old places (the حافظة and the invoice's head) are not used any more
+itAddBtns = function(){ try{ clBtns(); }catch(e){} };
+{ const b = document.querySelector('.tab-btn[data-panel="dletters"]'); if(b) b.addEventListener('click', ()=>setTimeout(clBtns, 0)); }
+document.addEventListener('click', e=>{ const s = e.target.closest && e.target.closest('.eq-st[data-st="letters"]'); if(s) setTimeout(clBtns, 0); });
+// buttons a previous build put in the old places
+['itAddDrv','itAddEq'].forEach(id=>{ document.querySelectorAll('#'+id).forEach(b=>{ if(!b.closest('.cl-final')) b.remove(); }); });
+if(document.querySelector('.cover-month-cb')) setTimeout(()=>{ try{ if(!clLastTop) clLastTop = currentMonth(); clSync(); }catch(e){} }, 0);
+</script>
+<script id="ref190js">
+/* ===================== 1.7.0 — رقم الجواب الصادر بالسريال الموحد (ref190) =====================
+   The rule (the user, kept): the outgoing letters have one fixed serial «Ref. No.: Tech./ L: <السنة>/<الرقم>» —
+   only the number changes (and the year when it ends). The reading came out as «ENO Tech LL.s 2006/5458 T».
+   So: (1) the number line is found even when «Ref. No.» is read badly (any line with «Tech»-like letters);
+   (2) it is read again alone, large and black-on-white, as one line with only the serial's own characters;
+   (3) the year must be this letter's year (a «2006» one digit away from 2026 is 2026);
+   (4) a number with one digit too many is put back near the last numbers of that year (still marked «قُرئ — راجعه»);
+   (5) it is written the one way the archive writes it. */
+const REF_TECH_RX = /T\s*[eéèc]\s*[ceo]\s*h|Tech|Tcch|Teeh|Tach/i;
+const REF_SER = 'Tech./ L';
+const refSerKey = s=>{ const k = dcSerKey(s); return /techl$|techl/.test(k) ? 'techl' : k; };
+// how the archive already writes the serial (the most used way), else «Tech./ L: »
+function refPrefix(){
+  const C = new Map();
+  (dcDocs||[]).forEach(d=>{ if(d.dir!=='out' || !d.ref || refSerKey(d.refSeries)!=='techl') return; const m = String(d.ref).match(/^(.*?)(?:19|20)\d\d\s*\/\s*\d+\s*$/); if(m && /Tech\.?\s*\/\s*L/i.test(m[1])) C.set(m[1], (C.get(m[1])||0)+1); });
+  let best = '', n = 0; C.forEach((v, k)=>{ if(v>n){ n = v; best = k; } });
+  return best || REF_SER+': ';
+}
+// the numbers already saved for that year (the serial's own)
+function refKnownNos(year, selfId){
+  return (dcDocs||[]).filter(d=>d.id!==selfId && d.dir==='out' && d.refNo && refSerKey(d.refSeries)==='techl' && String(d.refYear||(d.date||'').slice(0,4))===String(year)).map(d=>+d.refNo).filter(n=>n>0);
+}
+// the year and the number in a line read badly
+function refDigitsOf(s){
+  s = dcDigits(String(s||'')).replace(/[Oo](?=\d)|(?<=\d)[Oo]/g, '0').replace(/(?<=\d)[Il|](?=\d)/g, '1');
+  let m = s.match(/((?:19|20)\d\d)\s*[\/\\|]\s*(\d{1,5})(?!\d)/) || s.match(/((?:19|20)\d\d)\s+(\d{1,5})(?!\d)/);
+  if(m) return {y:m[1], n:m[2]};
+  m = s.match(/(\d{1,5})\s*[\/\\|]\s*((?:19|20)\d\d)(?!\d)/); if(m) return {y:m[2], n:m[1]};
+  m = s.match(/(\d{4})\s*[\/\\|]\s*(\d{1,5})(?!\d)/); if(m) return {y:m[1], n:m[2]};     // «2O26»… already fixed above; any 4 digits
+  return null;
+}
+function refFixYear(y, want){
+  if(!want) return y;
+  if(!y) return want;
+  if(y===want || +y===+want-1) return y;                                // last year's letter dated early in the new year
+  return dcLev(String(y), String(want))<=1 ? want : y;
+}
+function refFixNo(n, year, selfId){
+  const K = refKnownNos(year, selfId); if(!K.length || !n) return n;
+  const max = Math.max(...K), v = +n;
+  if(Math.abs(v-max) <= 60) return n;
+  // one digit too many / one digit read wrong: the nearest to the last numbers wins
+  const C = [];
+  for(let i=0;i<n.length;i++) C.push(n.slice(0, i)+n.slice(i+1));
+  const best = C.filter(c=>c && Math.abs(+c-max) <= 60).sort((a, b)=>Math.abs(+a-(max+1))-Math.abs(+b-(max+1)))[0];
+  return best || n;
+}
+function refUnify(out, raw, opts){
+  opts = opts || {};
+  if(!out) return out;
+  const L = dcClean(raw||'').split(/\n+/).map(l=>l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const top = L.slice(0, 14);
+  const lines = [opts.refLine, out.ref, ...top.filter(l=>REF_TECH_RX.test(l) && /\d/.test(l))].filter(Boolean);
+  const isOurs = out.dir==='out' || lines.some(l=>/Tech\.?\s*\/?\s*L\b/i.test(l));
+  if(!isOurs) return out;
+  const src = lines.find(l=>REF_TECH_RX.test(l) && refDigitsOf(l)) || lines.find(l=>refDigitsOf(l) && /Ref|No|L\s*[:：]/i.test(l));
+  if(!src) return out;
+  const g = refDigitsOf(src); if(!g) return out;
+  const want = (out.date || opts.today || '').slice(0, 4);
+  const year = refFixYear(g.y, want), no = refFixNo(g.n, year, opts.selfId);
+  return Object.assign(out, {ref:refPrefix()+year+'/'+no, refNo:String(+no), refYear:year, refSeries:REF_SER, found:Object.assign(out.found||{}, {ref:true})});
+}
+{
+  const _p = dcParseLetter;
+  dcParseLetter = function(raw, opts){ const out = _p.apply(this, arguments); try{ return refUnify(out, raw, opts); }catch(e){ console.warn('ref', e); return out; } };
+}
+// the line read again alone: found by «Ref / No» or by «Tech», made big and black on white, read as one line
+{
+  const _rp = dcRefPass;
+  dcRefPass = async function(cv, res){
+    const hit = (res.lines||[]).find(l=>/\b[RrK]?e[ft]\s*\.?\s*N[o0]\b|\bRef\b/i.test(l.t)) || (res.lines||[]).slice(0, 18).find(l=>REF_TECH_RX.test(l.t) && /\d/.test(l.t));
+    if(!hit || !hit.b) return _rp.apply(this, arguments);
+    if(!DC_OCR_EN){ const P = ocrPool('dc-en', ()=>Tesseract.createWorker('eng', 1, {logger:()=>{}})); DC_OCR_EN = P.first().then(()=>ocrFacade(P)).catch(e=>{ DC_OCR_EN = null; throw e; }); }
+    const w = await DC_OCR_EN, b = hit.b, h = Math.max(10, b.y1-b.y0);
+    const y0 = Math.max(0, Math.round(b.y0-h*.5)), y1 = Math.min(cv.height, Math.round(b.y1+h*.5));
+    const x0 = Math.max(0, Math.round(b.x0-h*3)), x1 = Math.min(cv.width, Math.round(Math.max(b.x1+h*8, cv.width*.6)));
+    const k = Math.max(1, Math.min(4, 64/h));
+    const c = document.createElement('canvas'); c.width = Math.round((x1-x0)*k); c.height = Math.round((y1-y0)*k);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(cv, x0, y0, x1-x0, y1-y0, 0, 0, c.width, c.height);
+    // black on white (Otsu)
+    const bw = document.createElement('canvas'); bw.width = c.width; bw.height = c.height;
+    try{
+      const id = g.getImageData(0, 0, c.width, c.height), D = id.data, H = new Array(256).fill(0), N = D.length/4;
+      for(let i=0;i<D.length;i+=4){ const v = (D[i]*299 + D[i+1]*587 + D[i+2]*114)/1000|0; D[i] = v; H[v]++; }
+      let sum = 0; for(let i=0;i<256;i++) sum += i*H[i];
+      let sB = 0, wB = 0, best = 0, th = 128;
+      for(let i=0;i<256;i++){ wB += H[i]; if(!wB) continue; const wF = N-wB; if(!wF) break; sB += i*H[i]; const mB = sB/wB, mF = (sum-sB)/wF, v = wB*wF*(mB-mF)*(mB-mF); if(v>best){ best = v; th = i; } }
+      for(let i=0;i<D.length;i+=4){ const v = D[i] > th ? 255 : 0; D[i] = D[i+1] = D[i+2] = v; }
+      bw.getContext('2d').putImageData(id, 0, 0);
+    }catch(e){ bw.getContext('2d').drawImage(c, 0, 0); }
+    const P1 = {tessedit_pageseg_mode:'7', tessedit_char_whitelist:'RefNoTechL.:/ 0123456789'};
+    const read = async img=>{ try{ const r = await dcWLock(w, ()=>w.pool.run(img, Object.assign({}, OCR_DEF, w.st, P1))); return (r.data.text||'').replace(/\s+/g, ' ').trim(); }catch(e){ return ''; } };
+    const t1 = await read(bw);
+    let t = t1;
+    if(!refDigitsOf(t1)){ const t2 = await read(c); if(refDigitsOf(t2)) t = t2; }
+    try{ delete w.st.tessedit_pageseg_mode; delete w.st.tessedit_char_whitelist; }catch(e){}
+    if(!refDigitsOf(t)){ const old = await _rp.apply(this, arguments).catch(()=>''); return old || t; }
+    return t;
+  };
+}
+
+/* ---------- the letters saved before in another way («No.: Tech. L: 2026/525») → the one serial ---------- */
+function refOddOnes(){
+  const P = refPrefix();
+  return (dcDocs||[]).filter(d=>d.dir==='out' && d.refNo && refSerKey(d.refSeries)==='techl' && (d.refSeries!==REF_SER || !String(d.ref||'').startsWith(P)));
+}
+async function refUnifyOld(){
+  await dcLoad();
+  const L = refOddOnes(); if(!L.length){ alert('✓ كل أرقام الصادر مكتوبة بالسريال الموحد.'); return; }
+  const P = refPrefix(), ex = L[0];
+  if(!confirm(`سيُكتب رقم ${L.length} جواب صادر بالسريال الموحد «${P}السنة/الرقم» (الرقم والسنة كما هما).\n\nمثال: ${ex.ref}  ←  ${P}${ex.refYear||(ex.date||'').slice(0,4)}/${ex.refNo}\n\nهل تريد المتابعة؟`)) return;
+  L.forEach(d=>{ const y = d.refYear || (d.date||'').slice(0, 4); d.ref = P+y+'/'+d.refNo; d.refSeries = REF_SER; d.refYear = y; });
+  if(await dcSaveDocs()===false){ await dcLoad(); return; }
+  try{ uiToast(`✓ توحّد رقم ${L.length} جواب`, 'ok'); }catch(e){}
+  try{ dcRenderLedger(); }catch(e){}
+}
+</script>
+<style id="led190css">
+.led .dc-list-h h2{margin:0}
+.led-years{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.led-y{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:8px 14px;background:#fff;cursor:pointer;font:inherit}
+.led-y b{font-size:17px} .led-y small{color:#5C6664;font-size:11.5px}
+.led-y.on{border-color:#1e3a5f;background:#1e3a5f;color:#fff} .led-y.on small{color:#dbe4ef}
+.led-fi{font-size:20px;line-height:1}
+.led-months{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.led-m{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:right;border:1px solid var(--line);border-radius:12px;padding:9px 12px;background:#fff;cursor:pointer;font:inherit;min-height:0}
+.led-m .led-fi{font-size:18px}
+.led-m > b{display:block}
+.led-m b{font-size:14px} .led-m small{color:#5C6664;font-size:11.5px}
+.led-m.led-empty{opacity:.5}
+.led-m.on{border-color:#c79a2b;background:#fdf6e3;box-shadow:0 0 0 2px rgba(199,154,43,.25)}
+.led-m.all{border-style:dashed}
+.led-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:8px}
+.led-bar h3{margin:0;font-size:17px;flex:1 1 auto}
+.led-q{flex:0 1 280px;min-width:180px}
+.led-chk{border-radius:10px;padding:8px 12px;margin:6px 0;font-size:13px;line-height:1.8}
+.led-chk.ok{background:#E3F1E7;color:#2E6B45} .led-chk.warn{background:#FFF6E0;color:#7A5300}
+.led-t tbody tr:hover{background:#f7f4ea}
+body.theme-dark .led-y,body.theme-dark .led-m{background:transparent}
+body.theme-dark .led-m.on{background:rgba(199,154,43,.15)}
+@media (max-width:700px){ .led-months{grid-template-columns:repeat(3,1fr)} .led-m{align-items:center;text-align:center;padding:8px 4px} .led-m small{font-size:10.5px} .led-q{flex:1 1 100%} }
+</style>
+<script id="led190js">
+/* ===================== 1.7.0 — دفتر الصادر والوارد: مجلد لكل سنة، وفيه الشهور الاثنا عشر (led190) =====================
+   The user: «زي نظام فولدرات بالسنة وجوه كل سنة الشهور الـ12» — and the missing-numbers warning only from 2027
+   (he starts that year with «Tech./ L: 2027/001»); before 2027 only a number written twice is shown. */
+const LED_FROM = 2027;                                                       // the missing numbers are checked from this year
+if(!('month' in DC_LED)) DC_LED.month = '';
+if(!('q' in DC_LED)) DC_LED.q = '';
+const ledYearOf = d=>(d.date||'').slice(0, 4);
+const ledMonthOf = d=>(d.date||'').slice(5, 7);
+const LED_MONTHS = ['01','02','03','04','05','06','07','08','09','10','11','12'];
+const ledMonthName = m=>{ try{ return arabicMonthName('2000-'+m); }catch(e){ return m; } };
+dcLedgerRows = function(year, dir, month){
+  const L = dcDocs.filter(d=>d.dir===dir && ledYearOf(d)===year && (!month || ledMonthOf(d)===month) && (!DC_LED.q || dcMatch([d.ref, d.inNo, d.subject, d.to, d.from, (d.cats||[]).join(' '), (d.topics||[]).join(' ')].join('\n'), DC_LED.q)));
+  if(dir==='out') return L.sort((a, b)=>refSerKey(a.refSeries).localeCompare(refSerKey(b.refSeries)) || (+a.refNo||1e9)-(+b.refNo||1e9) || (a.date||'').localeCompare(b.date||''));
+  return L.sort((a, b)=>(+a.inNo||1e9)-(+b.inNo||1e9) || (a.date||'').localeCompare(b.date||''));
+};
+dcLedgerChecks = function(year){
+  const S = new Map();
+  dcDocs.filter(d=>d.dir==='out' && d.refNo && String(d.refYear||ledYearOf(d))===year).forEach(d=>{ const k = refSerKey(d.refSeries); if(!S.has(k)) S.set(k, {name:k==='techl' ? REF_SER : (d.refSeries||''), nums:[]}); S.get(k).nums.push(+d.refNo); });
+  const out = [], checkMiss = +year >= LED_FROM;
+  S.forEach(({name, nums})=>{
+    const c = {}; nums.forEach(n=>{ c[n] = (c[n]||0)+1; });
+    const dup = Object.keys(c).filter(n=>c[n]>1).map(Number), u = [...new Set(nums)].sort((a, b)=>a-b), miss = [];
+    if(checkMiss) for(let n=1;n<(u[u.length-1]||0) && miss.length<200;n++) if(!c[n]) miss.push(n);   // from 1: the year starts at 001
+    out.push({series:name, min:u[0], max:u[u.length-1], n:nums.length, dup, miss, checkMiss});
+  });
+  return out;
+};
+dcRenderLedger = function(){
+  const root = document.getElementById('dcLedRoot'); if(!root) return;
+  const thisY = dcToday().slice(0, 4);
+  const years = [...new Set(dcDocs.map(ledYearOf).filter(Boolean).concat([thisY]))].sort().reverse();
+  if(!DC_LED.year || !years.includes(DC_LED.year)) DC_LED.year = years.includes(thisY) && dcDocs.some(d=>ledYearOf(d)===thisY) ? thisY : (years[0] || thisY);
+  const Y = DC_LED.year, inY = dcDocs.filter(d=>ledYearOf(d)===Y);
+  const cnt = (L, dir)=>L.filter(d=>d.dir===dir).length;
+  if(DC_LED.month==null || (DC_LED.month && !LED_MONTHS.includes(DC_LED.month))) DC_LED.month = '';
+  if(DC_LED._y!==Y){                                                          // a year opened: its current / last month with letters
+    DC_LED._y = Y;
+    const ms = LED_MONTHS.filter(m=>inY.some(d=>ledMonthOf(d)===m));
+    const nowM = dcToday().slice(5, 7);
+    DC_LED.month = Y===thisY && ms.includes(nowM) ? nowM : (ms[ms.length-1] || '');
+  }
+  const M = DC_LED.month, out = DC_LED.dir==='out';
+  const rows = dcLedgerRows(Y, DC_LED.dir, M), chk = out ? dcLedgerChecks(Y) : [];
+  const odd = dcCanEdit() ? refOddOnes().length : 0;
+  const yTile = y=>{ const L = dcDocs.filter(d=>ledYearOf(d)===y); return `<button type="button" class="led-y viewer-ok${y===Y?' on':''}" data-y="${y}"><span class="led-fi">📁</span><b>${y}</b><small>⬆ ${cnt(L,'out')} · ⬇ ${cnt(L,'in')}</small></button>`; };
+  const mTile = m=>{ const L = inY.filter(d=>ledMonthOf(d)===m), o = cnt(L,'out'), i = cnt(L,'in');
+    return `<button type="button" class="led-m viewer-ok${m===M?' on':''}${L.length?'':' led-empty'}" data-m="${m}"><b><span class="led-fi">${m===M ? '📂' : '📁'}</span> ${escapeHtml(ledMonthName(m))}</b><small>${L.length ? `⬆ ${o} صادر · ⬇ ${i} وارد` : 'فارغ'}</small></button>`; };
+  const where = M ? `${ledMonthName(M)} ${Y}` : `سنة ${Y} كلها`;
+  const chkHtml = chk.map(c=>{
+    const bad = c.miss.length || c.dup.length;
+    if(!c.checkMiss && !c.dup.length) return '';
+    return `<div class="led-chk ${bad?'warn':'ok'}"><b dir="ltr">${escapeHtml(c.series||'—')}</b> · من <b class="mono">${c.min}</b> إلى <b class="mono">${c.max}</b> (${c.n} جواب)
+      ${c.checkMiss ? (c.miss.length ? ` — ⚠️ أرقام غير مسجلة: <span class="mono" dir="ltr">${c.miss.slice(0, 60).join('، ')}${c.miss.length>60?' …':''}</span>` : ' — ✓ لا توجد أرقام ناقصة') : ''}
+      ${c.dup.length ? ` — ✗ أرقام متكررة: <span class="mono">${c.dup.join('، ')}</span>` : ''}</div>`; }).join('');
+  root.innerHTML = `<div class="card led">
+    <div class="dc-list-h"><h2>📒 دفتر الصادر والوارد</h2>
+      <div class="dc-led-acts">${odd ? `<button type="button" class="btn ghost" id="dcLedUni" title="جوابات صادرة محفوظة بصيغة مختلفة للرقم">🔢 توحيد صيغة الأرقام (${odd})</button>` : ''}<button type="button" class="btn ghost viewer-ok" id="dcLedPr">🖨 طباعة</button><button type="button" class="btn ghost viewer-ok" id="dcLedXl">⬇ إكسل</button></div></div>
+    <div class="led-years">${years.map(yTile).join('')}</div>
+    <div class="led-months">${LED_MONTHS.map(mTile).join('')}<button type="button" class="led-m all viewer-ok${M===''?' on':''}" data-m=""><b><span class="led-fi">🗂</span> كل السنة</b><small>⬆ ${cnt(inY,'out')} · ⬇ ${cnt(inY,'in')}</small></button></div>
+  </div>
+  <div class="card led">
+    <div class="led-bar"><h3>${out ? '⬆ الصادر' : '⬇ الوارد'} — ${escapeHtml(where)} <span class="ext-count">${rows.length}</span></h3>
+      <div class="dc-seg"><button type="button" class="viewer-ok ${out?'on':''}" data-d="out">⬆ الصادر</button><button type="button" class="viewer-ok ${!out?'on':''}" data-d="in">⬇ الوارد</button></div>
+      <input type="search" id="dcLedQ" class="led-q" placeholder="ابحث في الدفتر: رقم، موضوع، جهة…" value="${escapeHtml(DC_LED.q)}"></div>
+    ${chkHtml}
+    ${out && +Y < LED_FROM ? `<p class="hint">تنبيه الأرقام الناقصة يبدأ من سنة ${LED_FROM} (أول جواب ${escapeHtml(refPrefix())}${LED_FROM}/001).</p>` : ''}
+    ${!out ? '<p class="hint">يعطي البرنامج رقم الوارد بالترتيب لكل سنة عند تسجيل الخطاب.</p>' : ''}
+    ${rows.length ? `<div class="dc-tblw"><table class="list dc-tbl led-t" id="dcLedT"><thead><tr><th>م</th><th>${out?'رقم الصادر':'رقم الوارد'}</th>${out?'':'<th>رقم الجواب</th>'}<th>التاريخ</th><th>الموضوع</th><th>${out?'المرسل إليه':'من'}</th><th>التصنيف</th><th>صفحات</th></tr></thead>
+    <tbody>${rows.map((d, i)=>`<tr data-id="${d.id}"><td class="mono">${i+1}</td><td class="mono dc-nw" dir="ltr">${escapeHtml(out ? (d.ref||'بدون رقم') : String(d.inNo||'—'))}</td>${out?'':`<td class="mono dc-nw" dir="ltr">${escapeHtml(d.ref||'—')}</td>`}<td class="mono dc-nw">${escapeHtml(dcDMY(d.date))}</td><td><a href="#" class="dc-lnk">${dcBidi(d.subject||'—')}</a></td><td>${escapeHtml(dcWho(d)||'—')}</td><td>${escapeHtml((d.cats||[]).join('، '))}</td><td class="mono">${d.pages||''}</td></tr>`).join('')}</tbody></table></div>`
+      : `<div class="dc-empty">📭 لا توجد جوابات ${out?'صادرة':'واردة'} في ${escapeHtml(where)}${DC_LED.q ? ' مطابقة للبحث' : ''}.</div>`}
+  </div>`;
+  root.querySelectorAll('.led-y').forEach(b=>b.onclick = ()=>{ DC_LED.year = b.dataset.y; dcRenderLedger(); });
+  root.querySelectorAll('.led-m').forEach(b=>b.onclick = ()=>{ DC_LED.month = b.dataset.m; dcRenderLedger(); });
+  root.querySelectorAll('.dc-seg button').forEach(b=>b.onclick = ()=>{ DC_LED.dir = b.dataset.d; dcRenderLedger(); });
+  let tm = null; const q = document.getElementById('dcLedQ');
+  q.oninput = ()=>{ clearTimeout(tm); tm = setTimeout(()=>{ DC_LED.q = q.value; dcRenderLedger(); const z = document.getElementById('dcLedQ'); if(z){ z.focus(); z.setSelectionRange(z.value.length, z.value.length); } }, 250); };
+  root.querySelectorAll('#dcLedT tr[data-id] .dc-lnk').forEach(a=>a.onclick = e=>{ e.preventDefault(); dcOpenDoc(a.closest('tr').dataset.id); });
+  document.getElementById('dcLedPr').onclick = ()=>{ if(!rows.length){ alert('لا توجد جوابات للطباعة.'); return; } dcLedgerPrint(rows, chk); };
+  document.getElementById('dcLedXl').onclick = ()=>{ if(!rows.length){ alert('لا توجد جوابات.'); return; } dcLedgerExcel(rows); };
+  const u = document.getElementById('dcLedUni'); if(u) u.onclick = ()=>refUnifyOld();
+};
+dcLedgerPrint = function(rows, chk){
+  const out = DC_LED.dir==='out', m = DC_LED.month, where = m ? `${ledMonthName(m)} ${DC_LED.year}` : `سنة ${DC_LED.year}`;
+  const body = `<h1>دفتر ${out?'الصادر':'الوارد'} — ${escapeHtml(where)}</h1><div class="s">${rows.length} جواب</div>
+  ${(chk||[]).filter(c=>c.miss.length||c.dup.length).map(c=>`<div class="w">${escapeHtml(c.series)}: ${c.miss.length?'أرقام غير مسجلة: '+c.miss.slice(0,80).join('، '):''} ${c.dup.length?' — متكررة: '+c.dup.join('، '):''}</div>`).join('')}
+  <table><thead><tr><th>م</th><th>${out?'رقم الصادر':'رقم الوارد'}</th>${out?'':'<th>رقم الجواب</th>'}<th>التاريخ</th><th>الموضوع</th><th>${out?'المرسل إليه':'من'}</th><th>التصنيف</th><th>ص</th></tr></thead><tbody>
+  ${rows.map((d, i)=>`<tr><td class="m">${i+1}</td><td class="m">${escapeHtml(out ? (d.ref||'') : String(d.inNo||''))}</td>${out?'':`<td class="m">${escapeHtml(d.ref||'')}</td>`}<td class="m">${escapeHtml(dcDMY(d.date))}</td><td>${dcBidi(d.subject||'')}</td><td>${escapeHtml(dcWho(d))}</td><td>${escapeHtml((d.cats||[]).join('، '))}</td><td class="m">${d.pages||''}</td></tr>`).join('')}
+  </tbody></table>`;
+  return dcPrintHtml(dcPrintPage(`دفتر ${out?'الصادر':'الوارد'} ${where}`, body, true));
+};
+{
+  const _xl = dcLedgerExcel;
+  dcLedgerExcel = function(rows){ const y = DC_LED.year, m = DC_LED.month; if(m) DC_LED.year = `${y}-${m}`; try{ return _xl.call(this, rows); } finally { DC_LED.year = y; } };
+}
+</script>
+<style id="xlf190css">
+#dcIRes .xl-h{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:6px 6px 6px 4px}
+#dcIRes .xl-t{font-weight:700;white-space:nowrap}
+.xl-dd{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:1px;min-width:20px;height:20px;padding:0 2px;border:1px solid #9AA6B4;border-radius:3px;background:#fff;color:#3A4756;cursor:pointer;box-shadow:inset 0 -1px 0 #E2E6EB}
+.xl-dd:hover{border-color:#1e3a5f}
+.xl-dd.on,.xl-dd.so{color:#1E5AA8;border-color:#1E5AA8;background:#EEF4FC}
+#dcIRes th.xl-on{background:#E7EEF8 !important}
+#dcIRes .xl-n{width:34px;text-align:center;color:#5C6664;font-weight:700}
+.xl-pop{position:fixed;z-index:4000;width:270px;max-width:calc(100vw - 16px);background:#fff;border:1px solid #A8B3C0;border-radius:4px;box-shadow:0 8px 24px rgba(18,37,58,.28);padding:4px 0 8px;display:flex;flex-direction:column;font-size:13px}
+.xl-mi{display:flex;align-items:center;gap:8px;width:100%;text-align:right;border:0;background:transparent;padding:6px 10px;cursor:pointer;font:inherit;color:#1F2933}
+.xl-mi:hover:not([disabled]){background:#E6EEF8}
+.xl-mi[disabled]{color:#A0A8B2;cursor:default}
+.xl-mi b{margin-inline-start:auto;font-weight:400;color:#5C6664}
+.xl-ic{width:16px;display:inline-flex;justify-content:center;color:#1E5AA8}
+.xl-sep{height:1px;background:#E3E8EE;margin:4px 0}
+.xl-sub .xl-sbl{border-top:1px solid #E3E8EE;border-bottom:1px solid #E3E8EE;background:#F7F9FB;padding:2px 0;max-height:240px;overflow:auto}
+.xl-sub .xl-sbl .xl-mi{padding-inline-start:34px}
+.xl-sbt.on{font-weight:700}
+.xl-q{margin:6px 10px;font:inherit;padding:5px 8px;border:1px solid #A8B3C0;border-radius:3px}
+.xl-l{margin:0 10px;border:1px solid #A8B3C0;border-radius:3px;max-height:240px;overflow:auto;padding:4px 6px;background:#fff}
+.xl-l label{display:flex;align-items:center;gap:6px;padding:2px 0;cursor:pointer;white-space:nowrap}
+.xl-l label em{margin-inline-start:auto;font-style:normal;color:#8A93A0;font-size:11.5px}
+.xl-all{font-weight:700}
+.xl-tr{display:flex;align-items:center;gap:2px}
+.xl-tg{font-style:normal;width:14px;cursor:pointer;color:#5C6664;user-select:none}
+.xl-tc{padding-inline-start:16px}
+.xl-b{display:flex;gap:6px;justify-content:flex-start;margin:8px 10px 0}
+.xl-b .btn{min-width:72px}
+.xl-cbox{max-width:460px}
+.xl-crow{display:flex;gap:8px;margin:6px 0}
+.xl-crow select{flex:0 0 46%} .xl-crow input{flex:1}
+.xl-cj{display:flex;gap:18px;margin:4px 6px}
+body.theme-dark .xl-pop,body.theme-dark .xl-l,body.theme-dark .xl-dd{background:#1c2430;color:#e6e9ee;border-color:#3a4656}
+body.theme-dark .xl-mi{color:#e6e9ee} body.theme-dark .xl-sub .xl-sbl{background:#18202a}
+</style>
+<script id="xlf190js">
+/* ===================== 1.7.0 — جدول المستخلصات: فلتر زي الإكسيل بالضبط، عمود «م»، والجديد في الأول (xlf190) =====================
+   The user: «الفلتر مش معمول زي الإكسيل بالضبط، وعمود لعدّ المستخلصات في الأول على اليمين، وكل مستخلص جديد يتحفظ يكون في الأول».
+   The list of a heading's ▼ is Excel's: the two sorts, «مسح عامل التصفية من …», «عوامل تصفية النصوص / الأرقام / التاريخ»
+   (يساوي، يحتوي على، أكبر من، بين، أعلى 10، فوق المتوسط، اليوم، هذا الشهر…) with Excel's «تصفية تلقائية مخصصة»
+   (two conditions, «و» / «أو»), a search, «(تحديد الكل)», the dates as a tree year ▸ month ▸ day, then «موافق» / «إلغاء».
+   A heading shows the funnel when it filters and the arrow when it sorts; a click on its name does nothing (as in Excel). */
+const XLF_OPS = {
+  txt:[['eq','يساوي'],['ne','لا يساوي'],['bw','يبدأ بـ'],['ew','ينتهي بـ'],['ct','يحتوي على'],['nc','لا يحتوي على']],
+  num:[['eq','يساوي'],['ne','لا يساوي'],['gt','أكبر من'],['ge','أكبر من أو يساوي'],['lt','أصغر من'],['le','أصغر من أو يساوي'],['bt','بين'],['top','أعلى 10'],['above','أعلى من المتوسط'],['below','أقل من المتوسط']],
+  date:[['eq','يساوي'],['lt','قبل'],['gt','بعد'],['bt','بين'],['today','اليوم'],['tm','هذا الشهر'],['lm','الشهر الماضي'],['ty','هذا العام'],['ly','العام الماضي']]
+};
+const XLF_NOVAL = ['top','above','below','today','tm','lm','ty','ly'];
+const XLF_TNAME = {txt:'النصوص', num:'الأرقام', date:'التاريخ'};
+const xlfNorm = s=>(typeof dcNorm==='function' ? dcNorm(String(s==null?'':s)) : String(s==null?'':s).toLowerCase()).trim();
+// a date cell: by its day (the tree groups the days in months and years)
+dcIFKey = function(c, x){ const v = c.v(x); if(dcIEmpty(v)) return '∅'; if(c.type==='date') return String(v).slice(0, 10); if(c.type==='num') return String(Math.round(v*100)/100); return String(v).trim(); };
+dcIFLabel = function(c, key){ if(key==='∅') return '(فارغ)'; if(c.type==='date'){ const p = key.split('-'); return p.length===3 ? `${p[2]}/${p[1]}/${p[0]}` : key; } if(c.type==='num') return eqMoney(+key); return key; };
+const xlfIsVals = f=>Array.isArray(f);
+const xlfIsCond = f=>!!(f && !Array.isArray(f) && f.c1);
+const xlfOn = f=>xlfIsVals(f) || xlfIsCond(f);
+function xlfStats(c){
+  const V = (dcInvs||[]).map(x=>c.v(x)).filter(v=>!dcIEmpty(v)).map(Number).filter(v=>!isNaN(v));
+  const avg = V.length ? V.reduce((s, v)=>s+v, 0)/V.length : 0, top = V.slice().sort((a, b)=>b-a).slice(0, 10);
+  return {avg, min10:top.length ? top[top.length-1] : Infinity};
+}
+function xlfDay(off){ const d = new Date(); d.setDate(d.getDate()+(off||0)); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function xlfTest(c, cond, v, st){
+  const op = cond.op, a = cond.v, b = cond.v2;
+  if(c.type==='num'){
+    if(op==='top') return !dcIEmpty(v) && +v >= st.min10;
+    if(op==='above') return !dcIEmpty(v) && +v > st.avg;
+    if(op==='below') return !dcIEmpty(v) && +v < st.avg;
+    if(dcIEmpty(v)) return op==='ne';
+    const n = +v, A = parseFloat(String(a).replace(/,/g, '')), B = parseFloat(String(b).replace(/,/g, ''));
+    return op==='eq' ? Math.abs(n-A)<0.005 : op==='ne' ? Math.abs(n-A)>=0.005 : op==='gt' ? n>A : op==='ge' ? n>=A : op==='lt' ? n<A : op==='le' ? n<=A : op==='bt' ? n>=Math.min(A, B) && n<=Math.max(A, B) : true;
+  }
+  if(c.type==='date'){
+    const d = dcIEmpty(v) ? '' : String(v).slice(0, 10), t = xlfDay(0);
+    if(op==='today') return d===t;
+    if(op==='tm') return d.slice(0, 7)===t.slice(0, 7);
+    if(op==='lm'){ const x = new Date(); x.setDate(1); x.setMonth(x.getMonth()-1); return d.slice(0, 7)===x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0'); }
+    if(op==='ty') return d.slice(0, 4)===t.slice(0, 4);
+    if(op==='ly') return d.slice(0, 4)===String(+t.slice(0, 4)-1);
+    if(!d) return op==='ne';
+    return op==='eq' ? d===a : op==='ne' ? d!==a : op==='lt' ? d<a : op==='gt' ? d>a : op==='le' ? d<=a : op==='ge' ? d>=a : op==='bt' ? d>=(a<b?a:b) && d<=(a<b?b:a) : true;
+  }
+  const s = xlfNorm(v), q = xlfNorm(a);
+  return op==='eq' ? s===q : op==='ne' ? s!==q : op==='bw' ? s.startsWith(q) : op==='ew' ? s.endsWith(q) : op==='ct' ? s.includes(q) : op==='nc' ? !s.includes(q) : true;
+}
+dcIColPass = function(x, skip){
+  const CF = DC_INV.cf||{};
+  return Object.keys(CF).every(k=>{
+    if(k===skip) return true;
+    const f = CF[k], c = dcIColOf(k); if(!c) return true;
+    if(xlfIsVals(f)) return f.includes(dcIFKey(c, x));
+    if(xlfIsCond(f)){ const st = f._st || (f._st = xlfStats(c)), v = c.v(x), r1 = xlfTest(c, f.c1, v, st); if(!f.c2) return r1; const r2 = xlfTest(c, f.c2, v, st); return f.join==='or' ? r1 || r2 : r1 && r2; }
+    return true;
+  });
+};
+// with no sort chosen: the last saved first
+{
+  const _f = dcInvFiltered;
+  dcInvFiltered = function(opts){
+    const L = _f.apply(this, arguments);
+    if(DC_INV.sort) return L;
+    return L.slice().sort((a, b)=>(b.addedAt||0)-(a.addedAt||0) || (b.from||b.date||'').localeCompare(a.from||a.date||''));
+  };
+}
+const XLF_ICON = {
+  dd:'<svg viewBox="0 0 16 16" width="12" height="12"><path d="M3 6l5 5 5-5z" fill="currentColor"/></svg>',
+  fu:'<svg viewBox="0 0 16 16" width="12" height="12"><path d="M2 3h12l-4.5 5.5V13l-3 1.5V8.5z" fill="currentColor"/></svg>',
+  up:'<svg viewBox="0 0 16 16" width="10" height="12"><path d="M8 2l4 5H9v7H7V7H4z" fill="currentColor"/></svg>',
+  dn:'<svg viewBox="0 0 16 16" width="10" height="12"><path d="M8 14l4-5H9V2H7v7H4z" fill="currentColor"/></svg>'
+};
+{
+  const _r = dcRenderInvRes;
+  dcRenderInvRes = function(){
+    const r = _r.apply(this, arguments);
+    try{ xlfDecorate(); }catch(e){ console.warn('xlf', e); }
+    return r;
+  };
+}
+function xlfDecorate(){
+  const box = document.getElementById('dcIRes'); if(!box) return;
+  const tb = box.querySelector('table.dc-itbl'); if(!tb) return;
+  const S = DC_INV.sort, CF = DC_INV.cf||{};
+  // the headings: the name, and Excel's ▼ (a funnel when it filters, an arrow when it sorts)
+  tb.querySelectorAll('thead th.dc-ih').forEach(th=>{
+    const k = th.dataset.k, c = dcIColOf(k), on = xlfOn(CF[k]), so = S && S.k===k;
+    th.innerHTML = `<div class="xl-h"><span class="xl-t">${c.t}</span><button type="button" class="xl-dd viewer-ok${on?' on':''}${so?' so':''}" data-k="${k}" title="${on ? 'مُصفّى — ' : ''}فرز وتصفية">${so ? (S.dir>0 ? XLF_ICON.up : XLF_ICON.dn) : ''}${on ? XLF_ICON.fu : (so ? '' : XLF_ICON.dd)}</button></div>`;
+    th.classList.toggle('xl-on', on);
+  });
+  const hr = tb.querySelector('thead tr'); if(hr && !hr.querySelector('.xl-n')) hr.insertAdjacentHTML('afterbegin', '<th class="xl-n">م</th>');
+  let i = 0;
+  tb.querySelectorAll('tbody tr').forEach(tr=>{
+    if(tr.dataset.id){ i++; tr.insertAdjacentHTML('afterbegin', `<td class="xl-n mono">${i}</td>`); }
+    else { const td = tr.querySelector('td[colspan]'); if(td) td.colSpan = +td.colSpan+1; }
+  });
+  const fr = tb.querySelector('tfoot tr'); if(fr) fr.insertAdjacentHTML('afterbegin', '<td></td>');
+  tb.querySelectorAll('.xl-dd').forEach(b=>b.onclick = e=>{ e.stopPropagation(); dcIFilterPop(b.dataset.k, b); });
+  // the line above the table
+  const nCF = Object.keys(CF).filter(k=>xlfOn(CF[k])).length, note = box.querySelector('.dc-ihnote');
+  const html = nCF || S ? `<div class="dc-ihnote">${nCF ? `🔽 مُصفّى على ${nCF} عمود (${Object.keys(CF).filter(k=>xlfOn(CF[k])).map(k=>'«'+dcIColOf(k).t+'»').join('، ')})` : ''}${nCF && S ? ' · ' : ''}${S ? `مرتب حسب «${dcIColOf(S.k).t}»` : ''} <button type="button" class="btn ghost dc-sm viewer-ok" id="dcIHClr">✖ مسح ${nCF ? 'التصفية' : ''}${nCF && S ? ' و' : ''}${S ? 'الترتيب' : ''}</button></div>` : '';
+  if(note) note.outerHTML = html; else if(html) tb.closest('.dc-tblw').insertAdjacentHTML('beforebegin', html);
+  const hc = document.getElementById('dcIHClr'); if(hc) hc.onclick = ()=>{ DC_INV.cf = {}; DC_INV.sort = null; dcRenderInvRes(); };
+}
+
+/* ---------- the list under ▼ ---------- */
+dcIFilterPop = function(k, anchor){
+  const old = document.getElementById('dcIFP'); if(old){ const same = old.dataset.k===k; old.remove(); if(same) return; }
+  const c = dcIColOf(k), L = dcInvFiltered({skipCol:k}), cnt = new Map();
+  L.forEach(x=>{ const key = dcIFKey(c, x); cnt.set(key, (cnt.get(key)||0)+1); });
+  const f = DC_INV.cf[k], cur = xlfIsVals(f) ? new Set(f) : null;
+  const keys = [...cnt.keys()].sort((a, b)=>a==='∅' ? 1 : b==='∅' ? -1 : c.type==='date' ? b.localeCompare(a) : c.type==='num' ? (+a)-(+b) : a.localeCompare(b, 'ar', {numeric:true}));
+  const sortTxt = c.type==='txt' ? ['فرز من أ إلى ي', 'فرز من ي إلى أ'] : c.type==='num' ? ['فرز من الأصغر إلى الأكبر', 'فرز من الأكبر إلى الأصغر'] : ['فرز من الأقدم إلى الأحدث', 'فرز من الأحدث إلى الأقدم'];
+  const chk = v=>!cur || cur.has(v) ? ' checked' : '';
+  let list;
+  if(c.type==='date'){
+    // year ▸ month ▸ day
+    const T = new Map();
+    keys.filter(v=>v!=='∅').forEach(v=>{ const y = v.slice(0, 4), m = v.slice(0, 7); if(!T.has(y)) T.set(y, new Map()); const M = T.get(y); if(!M.has(m)) M.set(m, []); M.get(m).push(v); });
+    list = [...T.entries()].map(([y, M])=>`<div class="xl-tn" data-lv="y"><div class="xl-tr"><i class="xl-tg">▸</i><label><input type="checkbox" class="xl-g"> <b>${y}</b></label></div><div class="xl-tc" hidden>${[...M.entries()].map(([m, D])=>`<div class="xl-tn" data-lv="m"><div class="xl-tr"><i class="xl-tg">▸</i><label><input type="checkbox" class="xl-g"> ${escapeHtml(arabicMonthName(m))}</label></div><div class="xl-tc" hidden>${D.map(v=>`<label class="xl-lf" data-t="${escapeHtml(dcIFLabel(c, v))}"><input type="checkbox" class="xl-v" value="${v}"${chk(v)}> ${+v.slice(8, 10)} <em>${cnt.get(v)}</em></label>`).join('')}</div></div>`).join('')}</div></div>`).join('')
+      + (cnt.has('∅') ? `<label class="xl-lf" data-t="(فارغ)"><input type="checkbox" class="xl-v" value="∅"${chk('∅')}> (فارغ) <em>${cnt.get('∅')}</em></label>` : '');
+  } else list = keys.map(v=>`<label class="xl-lf" data-t="${escapeHtml(xlfNorm(dcIFLabel(c, v)))}"><input type="checkbox" class="xl-v" value="${escapeHtml(v)}"${chk(v)}> <span>${escapeHtml(dcIFLabel(c, v))}</span> <em>${cnt.get(v)}</em></label>`).join('');
+  const pop = document.createElement('div'); pop.id = 'dcIFP'; pop.className = 'xl-pop no-print'; pop.dataset.k = k;
+  pop.innerHTML = `<button type="button" class="xl-mi" data-s="1"><span class="xl-ic">${XLF_ICON.up}</span>${sortTxt[0]}</button>
+    <button type="button" class="xl-mi" data-s="-1"><span class="xl-ic">${XLF_ICON.dn}</span>${sortTxt[1]}</button>
+    <div class="xl-sep"></div>
+    <button type="button" class="xl-mi" id="xlClr"${xlfOn(f) ? '' : ' disabled'}><span class="xl-ic">${XLF_ICON.fu}</span>مسح عامل التصفية من «${c.t}»</button>
+    <div class="xl-sub"><button type="button" class="xl-mi xl-sbt${xlfIsCond(f)?' on':''}"><span class="xl-ic">${xlfIsCond(f) ? '✓' : ''}</span>عوامل تصفية ${XLF_TNAME[c.type]}<b>◂</b></button>
+      <div class="xl-sbl" hidden>${XLF_OPS[c.type].map(([o, t])=>`<button type="button" class="xl-mi" data-op="${o}">${t}${XLF_NOVAL.includes(o) ? '' : '…'}</button>`).join('')}<div class="xl-sep"></div><button type="button" class="xl-mi" data-op="custom">عامل تصفية مخصص…</button></div></div>
+    <input type="search" class="xl-q" placeholder="بحث">
+    <div class="xl-l"><label class="xl-all"><input type="checkbox" class="xl-a"> (تحديد الكل)</label>${list || '<div class="hint">لا توجد قيم</div>'}</div>
+    <div class="xl-b"><button type="button" class="btn dc-sm" id="dcIFok">موافق</button><button type="button" class="btn ghost dc-sm" id="dcIFx">إلغاء</button></div>`;
+  document.body.appendChild(pop);
+  const R = anchor.getBoundingClientRect(), W = pop.offsetWidth, H = pop.offsetHeight;
+  pop.style.top = Math.max(8, Math.min(R.bottom + 2, innerHeight - H - 8)) + 'px';
+  pop.style.left = Math.max(8, Math.min(R.right - W, innerWidth - W - 8)) + 'px';
+  const leaves = ()=>[...pop.querySelectorAll('.xl-v')], shown = el=>!el.closest('[hidden]') || pop.querySelector('.xl-q').value.trim();
+  const visLeaves = ()=>leaves().filter(b=>b.closest('.xl-lf').style.display!=='none');
+  const all = pop.querySelector('.xl-a');
+  const sync = ()=>{
+    // the groups: ticked when all their days are, half when some are
+    [...pop.querySelectorAll('.xl-tn')].reverse().forEach(n=>{ const g = n.querySelector(':scope > .xl-tr .xl-g'), L2 = [...n.querySelectorAll('.xl-v')].filter(b=>b.closest('.xl-lf').style.display!=='none'); const on = L2.filter(b=>b.checked).length; g.checked = L2.length && on===L2.length; g.indeterminate = on>0 && on<L2.length; });
+    const v = visLeaves(), on = v.filter(b=>b.checked).length; all.checked = v.length && on===v.length; all.indeterminate = on>0 && on<v.length;
+    pop.querySelector('#dcIFok').disabled = !leaves().some(b=>b.checked) && !pop._cond;
+  };
+  sync();
+  all.onchange = ()=>{ visLeaves().forEach(b=>b.checked = all.checked); sync(); };
+  pop.querySelectorAll('.xl-v').forEach(b=>b.onchange = sync);
+  pop.querySelectorAll('.xl-g').forEach(g=>g.onchange = ()=>{ g.closest('.xl-tn').querySelectorAll('.xl-v').forEach(b=>{ if(b.closest('.xl-lf').style.display!=='none') b.checked = g.checked; }); sync(); });
+  pop.querySelectorAll('.xl-tg').forEach(t=>t.onclick = ()=>{ const ch = t.closest('.xl-tn').querySelector(':scope > .xl-tc'); ch.hidden = !ch.hidden; t.textContent = ch.hidden ? '▸' : '▾'; });
+  pop.querySelector('.xl-q').oninput = e=>{
+    const q = xlfNorm(e.target.value);
+    pop.querySelectorAll('.xl-lf').forEach(l=>l.style.display = !q || xlfNorm(l.dataset.t).includes(q) ? '' : 'none');
+    pop.querySelectorAll('.xl-tn').forEach(n=>{ const any = [...n.querySelectorAll('.xl-lf')].some(l=>l.style.display!=='none'); n.style.display = any ? '' : 'none'; if(q){ const ch = n.querySelector(':scope > .xl-tc'); if(ch){ ch.hidden = false; n.querySelector('.xl-tg').textContent = '▾'; } } });
+    if(q) visLeaves().forEach(b=>b.checked = true);                         // Excel: what the search finds is what is ticked
+    sync();
+  };
+  const close = ()=>{ pop.remove(); document.removeEventListener('mousedown', out, true); };
+  const out = e=>{ if(!pop.contains(e.target) && !e.target.closest('.xl-dd') && !e.target.closest('#xlCust')) close(); };
+  setTimeout(()=>document.addEventListener('mousedown', out, true), 0);
+  pop.querySelectorAll('.xl-mi[data-s]').forEach(b=>b.onclick = ()=>{ DC_INV.sort = {k, dir:+b.dataset.s * (c.type==='txt' ? 1 : 1)}; close(); dcRenderInvRes(); });
+  pop.querySelector('#xlClr').onclick = ()=>{ delete DC_INV.cf[k]; close(); dcRenderInvRes(); };
+  pop.querySelector('.xl-sbt').onclick = ()=>{ const s = pop.querySelector('.xl-sbl'); s.hidden = !s.hidden; };
+  pop.querySelectorAll('.xl-mi[data-op]').forEach(b=>b.onclick = ()=>{
+    const op = b.dataset.op;
+    if(XLF_NOVAL.includes(op)){ DC_INV.cf[k] = {c1:{op}}; DC_INV.limit = 200; close(); dcRenderInvRes(); return; }
+    close(); xlfCustom(k, op==='custom' ? null : op);
+  });
+  pop.querySelector('#dcIFx').onclick = close;
+  pop.querySelector('#dcIFok').onclick = ()=>{
+    const q = pop.querySelector('.xl-q').value.trim();
+    const on = (q ? visLeaves() : leaves()).filter(b=>b.checked).map(b=>b.value);     // Excel: with a search, only what it shows
+    if(!on.length){ alert('حدّد قيمة واحدة على الأقل.'); return; }
+    if(on.length===leaves().length) delete DC_INV.cf[k]; else DC_INV.cf[k] = on;
+    DC_INV.limit = 200; close(); dcRenderInvRes();
+  };
+};
+// Excel's «تصفية تلقائية مخصصة»: two conditions joined by «و» / «أو»
+function xlfCustom(k, op){
+  const c = dcIColOf(k), f = DC_INV.cf[k], was = xlfIsCond(f) ? f : null;
+  const ops = XLF_OPS[c.type].filter(([o])=>!XLF_NOVAL.includes(o) && o!=='bt');
+  let c1 = was ? was.c1 : {op:op||ops[0][0], v:''}, c2 = was ? was.c2 : null, join = was ? was.join||'and' : 'and';
+  if(op==='bt'){ c1 = {op:c.type==='date' ? 'ge' : 'ge', v:''}; c2 = {op:'le', v:''}; join = 'and'; }
+  else if(op && !was){ c1 = {op, v:''}; }
+  const dOps = c.type==='date' ? ops.concat([['ge','في أو بعد'],['le','في أو قبل']]) : ops;
+  const inT = c.type==='date' ? 'date' : 'text';
+  const sel = (n, cur)=>`<select class="xl-cop" data-n="${n}"><option value="">${n===2 ? '—' : ''}</option>${dOps.map(([o, t])=>`<option value="${o}"${cur===o?' selected':''}>${t}</option>`).join('')}</select>`;
+  const opts = c.type==='txt' ? [...new Set((dcInvs||[]).map(x=>String(c.v(x)||'').trim()).filter(Boolean))].slice(0, 300) : [];
+  const ov = document.createElement('div'); ov.id = 'xlCust'; ov.className = 'mg-modal no-print';
+  ov.innerHTML = `<div class="mg-box xl-cbox"><div class="dc-view-h"><b>تصفية تلقائية مخصصة</b><button type="button" class="btn ghost viewer-ok" data-x>✖</button></div>
+    <p>إظهار الصفوف حيث: <b>${c.t}</b></p>
+    <div class="xl-crow">${sel(1, c1 && c1.op)}<input type="${inT}" class="xl-cv" data-n="1" value="${escapeHtml(c1 && c1.v || '')}" list="xlCL"${c.type==='num'?' dir="ltr" inputmode="decimal"':''}></div>
+    <div class="xl-cj"><label><input type="radio" name="xlj" value="and"${join!=='or'?' checked':''}> و</label><label><input type="radio" name="xlj" value="or"${join==='or'?' checked':''}> أو</label></div>
+    <div class="xl-crow">${sel(2, c2 && c2.op)}<input type="${inT}" class="xl-cv" data-n="2" value="${escapeHtml(c2 && c2.v || '')}" list="xlCL"${c.type==='num'?' dir="ltr" inputmode="decimal"':''}></div>
+    ${opts.length ? `<datalist id="xlCL">${opts.map(v=>`<option value="${escapeHtml(v)}">`).join('')}</datalist>` : ''}
+    <p class="hint">${c.type==='txt' ? 'يمكنك كتابة جزء من الكلمة.' : c.type==='num' ? 'اكتب الرقم بدون فواصل أو بها.' : ''}</p>
+    <div class="row"><button type="button" class="btn" data-ok>موافق</button><button type="button" class="btn ghost" data-x>إلغاء</button></div></div>`;
+  document.body.appendChild(ov);
+  const q = s=>ov.querySelector(s), close = ()=>ov.remove();
+  ov.querySelectorAll('[data-x]').forEach(b=>b.onclick = close);
+  setTimeout(()=>{ const i = q('.xl-cv[data-n="1"]'); if(i) i.focus(); }, 30);
+  q('[data-ok]').onclick = ()=>{
+    const g = n=>({op:q(`.xl-cop[data-n="${n}"]`).value, v:q(`.xl-cv[data-n="${n}"]`).value.trim()});
+    const a = g(1), b = g(2);
+    if(!a.op || a.v===''){ alert('اكتب الشرط الأول.'); return; }
+    const F = {c1:a, join:(ov.querySelector('input[name="xlj"]:checked')||{}).value || 'and'};
+    if(b.op && b.v!=='') F.c2 = b;
+    DC_INV.cf[k] = F; DC_INV.limit = 200; close(); dcRenderInvRes();
+  };
+}
+</script>
+<style id="ord190css">
+.ord-tabs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0}
+.ord-tabs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;font:inherit;font-weight:700;cursor:pointer}
+.ord-tabs button b{display:inline-block;min-width:22px;padding:0 6px;margin-inline-start:4px;border-radius:999px;background:#EEF1F4;font-size:12px}
+.ord-tabs button.on{background:#1e3a5f;border-color:#1e3a5f;color:#fff} .ord-tabs button.on b{background:#c79a2b;color:#fff}
+.ord-sum{margin-inline-start:auto;color:#5C6664;font-size:13px}
+.ord-f{align-items:flex-end} .ord-f .dc-search{flex:1 1 280px;margin:0}
+.ord-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(440px,1fr));gap:12px}
+.ord-grid > .card{margin:0}
+.ord-c > summary{list-style:none;cursor:pointer;display:flex;flex-direction:column;gap:8px}
+.ord-c > summary::-webkit-details-marker{display:none}
+.ord-h{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.ord-no{font-size:18px;color:#1e3a5f}
+.ord-ctr{font-weight:700}
+.ord-more{margin-inline-start:auto;color:#5C6664;font-size:12px}
+.ord-c[open] .ord-more{color:#c79a2b}
+.ord-wb{font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;background:#FFF4D6;color:#8a5a00}
+.ord-wb.bad{background:#FBE3E3;color:#9b2c2c}
+.ord-bl{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;font-size:12.5px;color:#3A4756}
+.ord-bar{position:relative;height:12px;border-radius:999px;background:#E6EAEE;overflow:visible}
+.ord-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#2f6fae,#1e3a5f);transition:width .4s}
+.ord-bar.hi i{background:linear-gradient(90deg,#d9a032,#b36b00)}
+.ord-bar.done i{background:linear-gradient(90deg,#3c9a5f,#25744a)}
+.ord-bar.tm{height:8px} .ord-bar.tm i{background:linear-gradient(90deg,#9db8d6,#5d87b5)}
+.ord-bar.tm u{position:absolute;top:-4px;width:3px;height:16px;background:#c0392b;border-radius:2px;transform:translateX(50%)}
+.ord-late{color:#b3261e}
+.ord-miss{font-size:12.5px;color:#5C6664;background:#F5F6F8;border-radius:8px;padding:7px 10px}
+.ord-steps{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.ord-st{font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);text-decoration:none;color:inherit;background:#fff}
+.ord-st.done{background:#E8EEF6;border-color:#c6d4e6;color:#1e3a5f}
+.ord-st.fin{background:#e3f1e6;border-color:#bcdcc4;color:#1f6b35;font-weight:700}
+.ord-st.next{border-style:dashed;color:#8A93A0}
+.ord-ar{font-style:normal;color:#A0A8B2;font-size:11px}
+.ord-rows{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.ord-rh,.ord-r > summary{display:grid;grid-template-columns:130px minmax(160px,2fr) 110px 80px 150px 110px 70px;gap:8px;align-items:center;padding:9px 14px}
+.ord-rh{background:#F3F5F8;font-weight:700;font-size:12.5px;color:#5C6664}
+.ord-r{border-top:1px solid var(--line)}
+.ord-r > summary{cursor:pointer;list-style:none} .ord-r > summary::-webkit-details-marker{display:none}
+.ord-r > summary:hover{background:#FAF8F2}
+.ord-r[open] > summary{background:#FDF6E3}
+.ord-rd{padding:6px 14px 14px}
+body.theme-dark .ord-tabs button,body.theme-dark .ord-st,body.theme-dark .ord-rows{background:transparent}
+body.theme-dark .ord-bar{background:#2A333B} body.theme-dark .ord-miss,body.theme-dark .ord-rh{background:#1E2630}
+@media (max-width:700px){
+  .ord-grid{grid-template-columns:1fr}
+  .ord-rh{display:none}
+  .ord-r > summary{grid-template-columns:1fr 1fr;row-gap:2px}
+  .ord-r > summary .ord-ctr{grid-column:1/3;order:-1}
+  .ord-sum{margin-inline-start:0;flex:1 1 100%}
+}
+</style>
+<script id="ord190js">
+/* ===================== 1.7.0 — موقف أوامر الإسناد: المفتوح أولًا، وشريط يتقدّم حتى يُقفل (ord190) =====================
+   The user: «الدنيا سايحة على بعض… يجيب المستخلصات المفتوحة وتحتها شريط بيحمل لحد ما يتقفل». The page is no more a
+   second invoice list: it opens on the orders still running, each with
+   - the money bar: the مستخلصات so far ÷ the order's value (from the equipment system, the drivers' حافظة, or typed here);
+   - the time bar: the order's period, how much of it has passed, and up to where the مستخلصات cover;
+   - the مستخلصات one after the other (جاري 1 → جاري 2 → … → ختامي), the last step being the ختامي that closes it;
+   - the notes in one small badge (they open with the details).
+   The closed ones are a short list of their own. Nothing is calculated differently: the sums and the checks are the old ones. */
+const ORD_UI = {tab:'open'};
+function ordInfoStore(){ if(!dcSet.ordInfo || typeof dcSet.ordInfo!=='object') dcSet.ordInfo = {}; return dcSet.ordInfo; }
+const ordIso = s=>{ s = String(s||'').trim(); if(!s) return ''; if(/^\d{4}-\d{2}-\d{2}$/.test(s)) return s; const p = parseDMY(s); return p || ''; };
+const ordMoneyNum = v=>{ const n = parseFloat(String(v==null?'':v).replace(/[,\s]/g, '')); return isNaN(n) ? 0 : n; };
+// the order's value and period: typed here › the equipment system › the drivers' حافظة
+function ordFacts(o){
+  const man = (dcSet.ordInfo||{})[o.k] || null;
+  let value = 0, from = '', to = '', src = '';
+  if(o.eo){ value = +o.eo.totalValue||0; from = ordIso(o.eo.from); to = ordIso(o.eo.to); if(value || from) src = 'نظام المعدات'; }
+  if((!value || !from) && typeof deliveryDraft!=='undefined' && deliveryDraft){
+    const all = [deliveryDraft].concat(Object.values(deliveryDraft._cl||{}).map(r=>r && r.d).filter(Boolean));
+    const d = all.find(d=>d && d.B5 && dcOrderKey('أمر إسناد '+d.B5)===o.k);
+    if(d){ if(!value) value = ordMoneyNum(d.F6); if(!from) from = ordIso(d.B8); if(!to) to = ordIso(d.B9); if(value || from) src = src || 'حافظة السائقين'; }
+  }
+  if(man){ if(man.value) value = +man.value; if(man.from) from = man.from; if(man.to) to = man.to; src = 'مُدخل يدويًا'; }
+  return {value, from, to, src, man:!!man};
+}
+const ordPct = (a, b)=>b>0 ? Math.max(0, Math.min(100, a/b*100)) : 0;
+function ordSteps(o){
+  const cur = o.L.filter(x=>x.kind==='جاري').sort((a, b)=>(+a.no||0)-(+b.no||0)), fin = o.L.filter(x=>x.kind==='ختامي');
+  const chip = (x, t, cls)=>`<a href="#" class="ord-st ${cls}" data-id="${x ? x.id : ''}" title="${x ? escapeHtml(dcDMY(x.from)+' – '+dcDMY(x.to)+' · '+eqMoney(+x.amount||0)) : ''}">${t}</a>`;
+  return cur.map(x=>chip(x, `✓ جاري ${x.no||''}`, 'done')).join('<i class="ord-ar">←</i>')
+    + (cur.length ? '<i class="ord-ar">←</i>' : '')
+    + (fin.length ? fin.map(x=>chip(x, '🔒 ختامي', 'fin')).join('') : '<span class="ord-st next">○ الختامي</span>');
+}
+dcRenderOrd = async function(){
+  const root = document.getElementById('dcOrdRoot'); if(!root) return;
+  const I = await dcOrdersIndex();
+  const st = o=>o.C.closed ? 'closed' : 'open';
+  const iss = o=>o.C.A.length>0, bad = o=>o.C.A.some(a=>a.k==='bad');
+  const F = DC_ORD;
+  if(F.st==='issues') ORD_UI.tab = 'issues';                                  // the home page's «أوامر بها ملاحظات»
+  else if(F.st==='open' || F.st==='closed') ORD_UI.tab = F.st;
+  F.st = '';
+  if(F.open){ const t = I.find(o=>o.k===F.open); if(t && ORD_UI.tab!=='all' && !(ORD_UI.tab==='issues' ? iss(t) : st(t)===ORD_UI.tab)) ORD_UI.tab = 'all'; }
+  const T = ORD_UI.tab;
+  const base = I.filter(o=>(!F.ctr || o.ctr===F.ctr) && (!F.cat || o.cat===F.cat) && (!F.q || dcMatch([o.code, o.ctr, ...o.L.map(dcInvHay)].join('\n'), F.q)));
+  const L = base.filter(o=>T==='all' || (T==='issues' ? iss(o) : st(o)===T));
+  const ctrs = [...new Set(I.map(o=>o.ctr).filter(Boolean))].sort((a, b)=>a.localeCompare(b, 'ar'));
+  const n = t=>base.filter(o=>t==='all' || (t==='issues' ? iss(o) : st(o)===t)).length;
+  const openSum = I.filter(o=>st(o)==='open').reduce((s, o)=>s+o.C.sum, 0);
+  const ed = dcCanEdit();
+  const card = o=>{
+    const f = ordFacts(o), s = st(o), today = dcToday();
+    const mp = f.value ? ordPct(o.C.sum, f.value) : (s==='closed' ? 100 : 0);
+    const span = f.from && f.to ? Math.max(1, dcDaysBetween(f.from, f.to)+1) : 0;
+    const tp = span ? ordPct(dcDaysBetween(f.from, today < f.to ? today : f.to)+1, span) : 0;
+    const cp = span && o.C.to ? ordPct(dcDaysBetween(f.from, o.C.to)+1, span) : 0;
+    const left = f.to && s==='open' ? dcDaysBetween(today, f.to) : null;
+    const warnB = iss(o) ? `<span class="ord-wb ${bad(o)?'bad':''}" title="${escapeHtml(o.C.A.map(a=>a.t).join('\n'))}">${bad(o)?'✗':'⚠️'} ${o.C.A.length} ${o.C.A.length>2?'ملاحظات':'ملاحظة'}</span>` : '';
+    const bars = s==='closed'
+      ? `<div class="ord-bar done"><i style="width:100%"></i></div><div class="ord-bl"><span>🔒 أُقفل بالختامي${(o.L.find(x=>x.kind==='ختامي')||{}).date ? ' في '+escapeHtml(dcDMY(o.L.find(x=>x.kind==='ختامي').date)) : ''}</span><span>الإجمالي <b class="mono">${eqMoney(o.C.sum)}</b>${f.value ? ` من <b class="mono">${eqMoney(f.value)}</b> (${mp.toFixed(1)}%)` : ''}</span></div>`
+      : (f.value ? `<div class="ord-bl"><span>💰 المصروف <b class="mono">${eqMoney(o.C.sum)}</b> من <b class="mono">${eqMoney(f.value)}</b></span><span><b>${mp.toFixed(1)}%</b> · المتبقي <b class="mono">${eqMoney(f.value-o.C.sum)}</b></span></div><div class="ord-bar${mp>=90?' hi':''}"><i style="width:${mp.toFixed(1)}%"></i></div>` : '')
+      + (span ? `<div class="ord-bl"><span>📅 ${escapeHtml(dcDMY(f.from))} ← ${escapeHtml(dcDMY(f.to))}</span><span>${left!=null ? (left>=0 ? `باقي <b>${left}</b> يوم` : `<b class="ord-late">انتهت مدته منذ ${-left} يوم</b>`) : ''}${o.C.to ? ` · المستخلصات حتى <b class="mono">${escapeHtml(dcDMY(o.C.to))}</b>` : ''}</span></div><div class="ord-bar tm"><i style="width:${cp.toFixed(1)}%"></i><u style="inset-inline-start:${tp.toFixed(1)}%" title="اليوم"></u></div>` : '')
+      + (!f.value && !span ? `<div class="ord-miss">لا توجد قيمة الأمر ولا مدته${ed ? ' — <a href="#" class="ord-edit">✎ أضفها</a> لعرض شريط التقدّم' : ''}. المستخلصات حتى الآن: <b class="mono">${eqMoney(o.C.sum)}</b>${o.C.to ? ` (حتى ${escapeHtml(dcDMY(o.C.to))})` : ''}.</div>` : '');
+    return `<details class="card dc-ord ord-c ${s}" data-k="${escapeHtml(o.k)}" ${F.open===o.k ? 'open' : ''}>
+      <summary><div class="ord-h"><b class="mono ord-no" dir="ltr">${escapeHtml(o.code)}</b><span class="ord-ctr">${escapeHtml(o.ctr||'—')}</span><span class="dc-cat">${escapeHtml(dcInvCatName(o.cat)||'—')}</span>${warnB}<span class="ord-more">التفاصيل ▾</span></div>
+        ${bars}
+        <div class="ord-steps">${ordSteps(o)}</div></summary>
+      <div class="dc-oacts"><button type="button" class="btn ghost dc-sm viewer-ok dc-opr">🖨 اطبع موقف الأمر</button>${ed ? `<button type="button" class="btn ghost dc-sm ord-edit">✎ قيمة الأمر ومدته${f.src ? ' ('+escapeHtml(f.src)+')' : ''}</button>` : ''}</div>
+      ${o.C.A.length ? `<div class="dc-oal">${o.C.A.map(a=>`<div class="dc-warn ${a.k}">${a.k==='bad'?'✗':'⚠️'} ${escapeHtml(a.t)}${a.fa && (typeof permCanEditSys!=='function' || permCanEditSys('dc')) ? ` <button class="btn ghost dc80-find" data-id="${a.fa}">🔍 ابحث في الملف</button> <button class="btn ghost dc80-ok" data-id="${a.fa}">✔ موجود</button>` : ''}</div>`).join('')}</div>` : ''}
+      ${o.eo ? `<div class="dc-eqnote">🔗 <b>في نظام المعدات (للقراءة فقط):</b> أمر ${escapeHtml(o.eo.no||'')} · ${escapeHtml(o.eo.contractor||'')} · من ${escapeHtml(o.eo.from||'')} لـ ${escapeHtml(o.eo.to||'')} · ساب ${escapeHtml(o.eo.po||'')}${o.eqInv.length ? ` · يوجد ${o.eqInv.length} مستخلص محسوب هناك` : ''}${o.notArch.length ? `<div>📥 محسوب في نظام المعدات ولم يُؤرشف بعد: ${o.notArch.map(i=>`<b>${escapeHtml(dcEqInvLabel(i))}</b> (${escapeHtml(i.from||'')} – ${escapeHtml(i.to||'')}، ${eqMoney(+i.sapValue||0)})`).join('، ')}</div>` : ''}</div>` : ''}
+      <div class="dc-tblw"><table class="list dc-tbl dc-otbl"><thead><tr><th>المستخلص</th><th>الفترة</th><th>القيمة</th><th>رقم الساب</th><th>رقم الفاتورة</th><th>التاريخ</th><th></th></tr></thead>
+        <tbody>${o.L.map(x=>`<tr data-id="${x.id}"><td><a href="#" class="dc-lnk"><span class="dc-kind ${x.kind==='ختامي'?'fin':''}">${escapeHtml(dcInvLabel(x))}</span></a></td><td class="mono dc-nw">${escapeHtml(dcDMY(x.from))} – ${escapeHtml(dcDMY(x.to))}</td><td class="mono dc-nw">${dcMoney(x.amount)}</td><td class="mono">${escapeHtml(x.sap||'—')}</td><td class="mono">${escapeHtml(x.invoice||'—')}</td><td class="mono dc-nw">${escapeHtml(dcDMY(x.date))}</td><td>${dcInvThumbs[x.id] ? `<img src="${dcInvThumbs[x.id]}" class="dc-thimg sm" alt="">` : ''}</td></tr>`).join('')}</tbody>
+        <tfoot><tr><td><b>الإجمالي</b></td><td></td><td class="mono dc-nw"><b>${eqMoney(o.C.sum)}</b></td><td colspan="4"></td></tr></tfoot></table></div>
+    </details>`;
+  };
+  // the closed ones: one short line each (the same details open under it)
+  const row = o=>{ const fin = o.L.find(x=>x.kind==='ختامي');
+    return `<details class="dc-ord ord-r" data-k="${escapeHtml(o.k)}" ${F.open===o.k ? 'open' : ''}><summary><span class="mono ord-no" dir="ltr">${escapeHtml(o.code)}</span><span class="ord-ctr">${escapeHtml(o.ctr||'—')}</span><span class="dc-cat">${escapeHtml(dcInvCatName(o.cat)||'—')}</span><span>${o.L.length} مستخلص</span><span class="mono">${eqMoney(o.C.sum)}</span><span class="mono">${fin && fin.date ? escapeHtml(dcDMY(fin.date)) : '—'}</span>${iss(o) ? `<span class="ord-wb ${bad(o)?'bad':''}">${bad(o)?'✗':'⚠️'} ${o.C.A.length}</span>` : '<span></span>'}</summary>
+      <div class="ord-rd">${card(o).replace(/^<details[^>]*>/, '').replace(/<\/details>$/, '').replace(/<summary>[\s\S]*?<\/summary>/, '')}</div></details>`; };
+  const tabs = [['open','🟢 المفتوحة'],['closed','🔒 المقفولة'],['issues','⚠️ بها ملاحظات'],['all','الكل']];
+  root.innerHTML = `<div class="card">
+    <div class="dc-list-h"><h2>موقف أوامر الإسناد <span class="ext-count">${I.length}</span></h2>${ed ? '<button type="button" class="btn" id="dcOGoAdd">🧾 مستخلص جديد</button>' : ''}</div>
+    <div class="ord-tabs">${tabs.map(([k, t])=>`<button type="button" class="viewer-ok${T===k?' on':''}" data-t="${k}">${t} <b>${n(k)}</b></button>`).join('')}<span class="ord-sum">المصروف على المفتوحة: <b class="mono">${eqMoney(openSum)}</b></span></div>
+    <div class="row dc-filters ord-f"><div class="dc-search"><input type="search" id="dcOQ" placeholder="ابحث برقم أمر الإسناد، المقاول، رقم الساب أو الفاتورة" value="${escapeHtml(F.q)}"></div>
+      <div class="field"><label>المقاول</label><select id="dcOC"><option value="">الكل</option>${ctrs.map(c=>`<option ${c===F.ctr?'selected':''}>${escapeHtml(c)}</option>`).join('')}</select></div>
+      <div class="field"><label>النوع</label><select id="dcOT"><option value="">الكل</option>${DC_INV_CATS.map(c=>`<option value="${c.k}" ${c.k===F.cat?'selected':''}>${c.name}</option>`).join('')}</select></div>
+      <button type="button" class="btn ghost viewer-ok" id="dcOXl">⬇ إكسل</button></div></div>
+    <div id="dcOList" class="${T==='closed' ? 'ord-rows' : 'ord-grid'}">${T==='closed'
+      ? (L.length ? `<div class="ord-rh"><span>أمر الإسناد</span><span>المقاول</span><span>النوع</span><span>العدد</span><span>الإجمالي</span><span>تاريخ الختامي</span><span></span></div>${L.map(row).join('')}` : '')
+      : L.map(card).join('')}${L.length ? '' : `<div class="card"><div class="dc-empty">${I.length ? (T==='open' ? '✓ لا توجد أوامر إسناد مفتوحة.' : 'لا توجد أوامر بهذا الاختيار.') : 'لا توجد مستخلصات مسجلة بعد.'}</div></div>`}</div>`;
+  const on = (id, ev, fn)=>{ const el = document.getElementById(id); if(el) el.addEventListener(ev, fn); };
+  let tm = null;
+  on('dcOQ', 'input', e=>{ clearTimeout(tm); tm = setTimeout(()=>{ F.q = e.target.value; dcRenderOrd().then(()=>{ const q = document.getElementById('dcOQ'); if(q){ q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }); }, 250); });
+  on('dcOC', 'change', e=>{ F.ctr = e.target.value; dcRenderOrd(); });
+  on('dcOT', 'change', e=>{ F.cat = e.target.value; dcRenderOrd(); });
+  on('dcOGoAdd', 'click', ()=>{ DC_INV.tab = 'add'; switchTab('dc-inv'); });
+  const stName = {open:'يعمل', closed:'أُقفل بختامي'};
+  on('dcOXl', 'click', ()=>dcOrdExcel(L, o=>o.C.closed ? 'closed' : 'open', {open:'🟢 يعمل', closed:'🔒 أُقفل بختامي'}));
+  root.querySelectorAll('.ord-tabs button').forEach(b=>b.onclick = ()=>{ ORD_UI.tab = b.dataset.t; F.open = ''; dcRenderOrd(); });
+  root.querySelectorAll('.dc-ord').forEach(d=>{
+    d.addEventListener('toggle', ()=>{ if(d.open) F.open = d.dataset.k; });
+    const pr = d.querySelector('.dc-opr'); if(pr) pr.onclick = ()=>dcPrintOrder(d.dataset.k);
+    d.querySelectorAll('.ord-edit').forEach(b=>b.onclick = e=>{ e.preventDefault(); e.stopPropagation(); ordEdit(d.dataset.k, I.find(o=>o.k===d.dataset.k)); });
+    d.querySelectorAll('.ord-st[data-id]').forEach(a=>{ if(!a.dataset.id) return; a.onclick = e=>{ e.preventDefault(); e.stopPropagation(); dcOpenInv(a.dataset.id); }; });
+    d.querySelectorAll('tr[data-id]').forEach(tr=>{ tr.querySelector('.dc-lnk').onclick = e=>{ e.preventDefault(); dcOpenInv(tr.dataset.id); }; const im = tr.querySelector('.dc-thimg'); if(im) im.onclick = ()=>dcOpenInv(tr.dataset.id); });
+  });
+  const op = F.open && root.querySelector('.dc-ord[open]'); if(op) setTimeout(()=>op.scrollIntoView({behavior:'smooth', block:'start'}), 50);
+};
+// the order's value and period, typed here when no system has them
+async function ordEdit(k, o){
+  if(!dcCanEdit()) return;
+  const f = o ? ordFacts(o) : {value:0, from:'', to:''}, man = (dcSet.ordInfo||{})[k] || {};
+  const ov = document.createElement('div'); ov.className = 'mg-modal no-print';
+  ov.innerHTML = `<div class="mg-box" style="max-width:440px"><div class="dc-view-h"><b>✎ أمر الإسناد ${escapeHtml(o ? o.code : k)}</b><button type="button" class="btn ghost viewer-ok" data-x>✖</button></div>
+    <p class="hint">${f.src && !f.man ? `القيم الحالية من «${escapeHtml(f.src)}». ما تكتبه هنا يُستخدم لهذه الصفحة فقط ولا يغيّر أي نظام آخر.` : 'تُستخدم لعرض شريط التقدّم في هذه الصفحة فقط.'}</p>
+    <div class="field"><label>قيمة أمر الإسناد</label><input type="text" id="ordV" dir="ltr" inputmode="decimal" value="${escapeHtml(man.value!=null && man.value!=='' ? man.value : (f.value || ''))}"></div>
+    <div class="row"><div class="field"><label>تاريخ بداية الأمر</label><input type="date" id="ordF" value="${escapeHtml(man.from || f.from || '')}"></div><div class="field"><label>تاريخ نهاية الأمر</label><input type="date" id="ordT" value="${escapeHtml(man.to || f.to || '')}"></div></div>
+    <div class="row"><button type="button" class="btn" data-ok>💾 حفظ</button>${(dcSet.ordInfo||{})[k] ? '<button type="button" class="btn ghost" data-del>↺ الرجوع للقيم التلقائية</button>' : ''}<button type="button" class="btn ghost" data-x>إلغاء</button></div></div>`;
+  document.body.appendChild(ov);
+  const close = ()=>ov.remove(); ov.querySelectorAll('[data-x]').forEach(b=>b.onclick = close);
+  const save = async rec=>{ await dcLoad(); const S = ordInfoStore(); if(rec) S[k] = rec; else delete S[k]; if(await dcSaveSet()===false){ await dcLoad(); return; } close(); DC_ORD.open = k; dcRenderOrd(); };
+  const d = ov.querySelector('[data-del]'); if(d) d.onclick = ()=>save(null);
+  ov.querySelector('[data-ok]').onclick = ()=>{
+    const v = ordMoneyNum(ov.querySelector('#ordV').value), a = ov.querySelector('#ordF').value, b = ov.querySelector('#ordT').value;
+    if(a && b && b < a){ alert('تاريخ النهاية قبل تاريخ البداية.'); return; }
+    if(!v && !a && !b){ alert('اكتب القيمة أو المدة.'); return; }
+    save({value:v || '', from:a, to:b, at:Date.now(), by:(currentUser && (currentUser.name||currentUser.username))||''});
+  };
+}
+</script>
+<script id="ay190js">
+/* ===================== 1.7.0 — «أرشيف السنة» (ay190) =====================
+   The user: «اعمل حاجة اسمها أرشيف السنة، أول ما أدوس عليها تتنقل الفولدرات اللي موجودة دلوقتي في فولدر 2026 ويتعمل فولدر
+   2027 ينزل عليه شغل السنة… وأقدر أدخل وأراجع في أي وقت على السنة اللي فاتت».
+   - The button (managers only) moves every file the program keeps in the folder (the مستخلصات, their delivery sheets, and
+     «المعدات» of الحصر) into «<the year>/…» with the same folders inside, then the new files go to «<the next year>/…».
+   - Each مستخلص remembers its year (x.ay); the list shows the open year, and any closed year can be chosen to review it.
+   - It goes one file at a time (new copy first, then the old one is removed), and can be pressed again if it was cut. */
+const ayMgr = ()=>{ try{ if(typeof permIsMgr==='function' && currentUser && permIsMgr((accounts||[]).find(a=>a.id===currentUser.id))) return true; }catch(e){} return typeof dcIsMgr==='function' && dcIsMgr(); };
+const ayState = ()=>(typeof dcSet!=='undefined' && dcSet && dcSet.archYear && dcSet.archYear.open) ? dcSet.archYear : null;
+const ayOpen = ()=>{ const s = ayState(); return s ? +s.open : null; };
+const ayYearOf = x=>(x && x.ay) ? +x.ay : ayOpen();
+if(!('year' in DC_INV)) DC_INV.year = '';
+{
+  const _ip = dcInvPath;
+  dcInvPath = function(x){ const p = _ip.apply(this, arguments), y = ayYearOf(x); return y ? [String(y), ...p] : p; };
+}
+// «الحصر» (the equipment's مستخلصات files) in the year's folder too
+if(typeof ehStoreFile==='function'){
+  ehStoreFile = async function(blob, name, ctr){
+    const nm = String(name||'مستخلص.pdf').replace(/[\\\/:*?"<>|]+/g,' ').trim();
+    try{
+      if(typeof dcDirWrite==='function' && typeof dcDirPerm==='function' && await dcDirPerm(false)==='granted'){
+        const y = ayOpen(), base = ['المعدات', String(ctr||'بدون مقاول').replace(/[\\\/:*?"<>|]+/g,' ').trim() || 'بدون مقاول', nm];
+        const path = await dcDirWrite(y ? [String(y), ...base] : base, blob);
+        return {loc:'dir', path, name:path[path.length-1], size:blob.size, ay:y||undefined};
+      }
+    }catch(e){ console.warn(e); }
+    const id = await eqFilePut(blob, nm);
+    return {loc:'rec', id, name:nm, size:blob.size};
+  };
+}
+// the list: the open year, or the year chosen
+{
+  const _f = dcInvFiltered;
+  dcInvFiltered = function(opts){
+    const L = _f.apply(this, arguments), o = ayOpen();
+    if(!o) return L;
+    const y = DC_INV.year==='all' ? null : +(DC_INV.year || o);
+    return y ? L.filter(x=>ayYearOf(x)===y) : L;
+  };
+}
+{
+  const _l = dcRenderInvList;
+  dcRenderInvList = async function(){
+    const r = await _l.apply(this, arguments);
+    try{ ayBar(); }catch(e){ console.warn('ay', e); }
+    return r;
+  };
+}
+function ayBar(){
+  const row = document.querySelector('#dcInvListRoot .dc-filters'); if(!row || row.querySelector('.ay-f')) return;
+  const s = ayState(), o = ayOpen();
+  if(s){
+    const ys = [o, ...(s.closed||[]).map(Number).sort((a, b)=>b-a)];
+    row.insertAdjacentHTML('afterbegin', `<div class="field ay-f"><label>السنة</label><select id="dcIY">${ys.map(y=>`<option value="${y}"${String(DC_INV.year||o)===String(y)?' selected':''}>${y}${y===o ? ' (الحالية)' : ' 📦'}</option>`).join('')}<option value="all"${DC_INV.year==='all'?' selected':''}>كل السنوات</option></select></div>`);
+    document.getElementById('dcIY').onchange = e=>{ DC_INV.year = e.target.value; DC_INV.limit = 200; dcRenderInvRes(); };
+  }
+  if(ayMgr() && dcCanEdit()){
+    const Y = o || ayGuessYear();
+    row.insertAdjacentHTML('beforeend', `<button type="button" class="btn ghost ay-btn" id="ayClose" title="تُنقل ملفات سنة ${Y} إلى فولدر ${Y} ويُفتح فولدر ${Y+1}">📦 أرشيف السنة ${Y}</button>`);
+    document.getElementById('ayClose').onclick = ()=>ayClose(Y);
+  }
+}
+// before the first time: the year the work is in (the year of the latest saved مستخلص, else this year)
+function ayGuessYear(){
+  const ds = (dcInvs||[]).map(x=>x.addedAt ? new Date(x.addedAt).getFullYear() : 0).filter(Boolean);
+  const now = new Date().getFullYear();
+  return ds.length ? Math.min(now, Math.max(...ds)) : now;
+}
+async function ayMove(path, Y){
+  const blob = await dcDirRead(path);
+  const np = await dcDirWrite([String(Y), ...path], blob);
+  await dcDirRemove(path).catch(()=>{});
+  return np;
+}
+async function ayClose(Y){
+  if(!ayMgr()){ alert('«أرشيف السنة» للمديرين فقط.'); return; }
+  await dcLoad(); await dcInvLoad();
+  if(ayOpen() && ayOpen()!==Y){ alert('تغيّرت السنة المفتوحة — أعد فتح الصفحة.'); return; }
+  try{ if(typeof ehLoad==='function') await ehLoad(); }catch(e){}
+  const inY = x=>!x.ay || +x.ay===Y;
+  const invs = dcInvs.filter(inY);
+  const ehs = (typeof EH!=='undefined' && EH && Array.isArray(EH.files)) ? EH.files.filter(f=>f && f.file && f.file.loc==='dir' && Array.isArray(f.file.path) && f.file.path[0]==='المعدات' && (!f.ay || +f.ay===Y)) : [];
+  const nDir = invs.filter(x=>x.file && x.file.loc==='dir' && x.file.path[0]!==String(Y)).length + ehs.length;
+  if(!confirm(`📦 أرشيف سنة ${Y}\n\n• ${invs.length} مستخلص يُسجَّل في سنة ${Y}${nDir ? `، وتُنقل ${nDir} ملف داخل فولدر «${Y}» بنفس الفولدرات (المقاول / أمر الإسناد …)` : ''}.\n• يُفتح فولدر «${Y+1}» وتُحفظ فيه كل المستخلصات الجديدة.\n• تستطيع الرجوع لسنة ${Y} في أي وقت من «السنة» في قائمة المستخلصات.\n\nهل تريد المتابعة؟`)) return;
+  if(nDir && await dcDirPerm(true)!=='granted'){ alert('يلزم السماح بالوصول لفولدر المستخلصات أولًا.'); return; }
+  const btn = document.getElementById('ayClose'); if(btn) btn.disabled = true;
+  const st = (t, k)=>{ try{ eqStatus('dcIRenSt', t, k); }catch(e){} };
+  let ok = 0, bad = 0, i = 0;
+  for(const x of invs){
+    i++;
+    try{
+      if(x.file && x.file.loc==='dir' && Array.isArray(x.file.path) && x.file.path[0]!==String(Y)){ const np = await ayMove(x.file.path, Y); x.file.path = np; x.file.name = np[np.length-1]; ok++; }
+      if(x.deliv && x.deliv.loc==='dir' && Array.isArray(x.deliv.path) && x.deliv.path[0]!==String(Y)){ const dp = await ayMove(x.deliv.path, Y); x.deliv.path = dp; x.deliv.name = dp[dp.length-1]; }
+      x.ay = Y;
+    }catch(e){ bad++; x.ay = Y; console.warn('ay move', e); }
+    if(i % 10===0){ await dcInvSave(); }
+    st(`⏳ بنقل الملفات إلى فولدر ${Y}… ${i} من ${invs.length}`);
+  }
+  if(await dcInvSave()===false){ st('⚠️ لم يُحفظ — اضغط الزر مرة أخرى.', 'err'); if(btn) btn.disabled = false; return; }
+  if(ehs.length){
+    for(const f of ehs){ try{ const np = await ayMove(f.file.path, Y); f.file.path = np; f.file.name = np[np.length-1]; ok++; }catch(e){ bad++; } f.ay = Y; }
+    try{ await ehSave(); }catch(e){}
+  }
+  // the new year's folder, ready
+  try{ const h = await dcDirGet(); if(h && h.getDirectoryHandle) await dcDirOf([String(Y+1)], true); else await dcDirWrite([String(Y+1), 'اقرأني.txt'], new Blob([`مستخلصات سنة ${Y+1} — يحفظها برنامج «المكاتب الفنية» هنا.\r\nملفات سنة ${Y} في فولدر «${Y}».\r\n`], {type:'text/plain'})); }catch(e){}
+  await dcLoad();
+  const s = dcSet.archYear && dcSet.archYear.open ? dcSet.archYear : {closed:[]};
+  dcSet.archYear = {open:Y+1, closed:[...new Set([...(s.closed||[]).map(Number), Y])].sort(), at:Date.now(), by:(currentUser && (currentUser.name||currentUser.username))||''};
+  if(await dcSaveSet()===false){ st('⚠️ نُقلت الملفات لكن لم تُحفظ السنة الجديدة — اضغط الزر مرة أخرى.', 'err'); if(btn) btn.disabled = false; return; }
+  DC_INV.year = '';
+  await dcRenderInvList();
+  st(`✓ أُرشفت سنة ${Y}: ${ok} ملف في فولدر «${Y}»${bad ? ` — ${bad} ملف لم يُنقل (غير موجود أو لا يمكن الوصول إليه)` : ''}. المستخلصات الجديدة تُحفظ في فولدر «${Y+1}».`, bad ? 'err' : 'ok');
+}
 </script>
 </body>
 </html>
