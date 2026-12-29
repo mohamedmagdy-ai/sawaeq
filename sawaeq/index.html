@@ -37544,18 +37544,18 @@ const IT_STEPS = [
   ['s7', 'توقيع مدير المكاتب الفنية', 'مدير المكاتب الفنية'], ['s8', 'توقيع مدير عام اليارد', 'مدير عام اليارد'], ['s9', 'تسليم المستخلص', 'التسليم']
 ];
 const IT_SYS = {
-  drv:{key:'drv-invtrack', panel:'drv-invtrack', name:'السائقين', src:'حافظة التسليم'},
+  drv:{key:'drv-invtrack', panel:'drv-invtrack', name:'السواقين', src:'حافظة التسليم'},
   eq:{key:'eq-invtrack', panel:'eq-invtrack', name:'المعدات', src:'التايم شيت'}
 };
 const IT = {drv:null, eq:null};
 const IT_UI = {drv:{q:'', st:'open', at:'', sort:null, cf:{}, sel:new Set()}, eq:{q:'', st:'open', at:'', sort:null, cf:{}, sel:new Set()}};
 try{ Object.values(IT_SYS).forEach(S=>{ if(typeof ALL_STORAGE_KEYS!=='undefined' && !ALL_STORAGE_KEYS.includes(S.key)) ALL_STORAGE_KEYS.push(S.key); }); }catch(e){}
-try{ if(typeof FB_KEY_NAMES!=='undefined'){ FB_KEY_NAMES['drv-invtrack'] = 'متابعة مستخلصات السائقين'; FB_KEY_NAMES['eq-invtrack'] = 'متابعة مستخلصات المعدات'; } }catch(e){}
-try{ if(typeof EXT_KEY_VERB!=='undefined'){ EXT_KEY_VERB['drv-invtrack'] = 'عدّل متابعة مستخلصات السائقين'; EXT_KEY_VERB['eq-invtrack'] = 'عدّل متابعة مستخلصات المعدات'; } }catch(e){}
+try{ if(typeof FB_KEY_NAMES!=='undefined'){ FB_KEY_NAMES['drv-invtrack'] = 'متابعة مستخلصات السواقين'; FB_KEY_NAMES['eq-invtrack'] = 'متابعة مستخلصات المعدات'; } }catch(e){}
+try{ if(typeof EXT_KEY_VERB!=='undefined'){ EXT_KEY_VERB['drv-invtrack'] = 'عدّل متابعة مستخلصات السواقين'; EXT_KEY_VERB['eq-invtrack'] = 'عدّل متابعة مستخلصات المعدات'; } }catch(e){}
 try{ if(typeof PERM_KEY_SYS!=='undefined'){ PERM_KEY_SYS.drv.push('drv-invtrack'); PERM_KEY_SYS.eq.push('eq-invtrack'); } }catch(e){}
 try{ if(typeof UI_PANEL_NAMES!=='undefined'){ UI_PANEL_NAMES['drv-invtrack'] = 'المستخلصات'; UI_PANEL_NAMES['eq-invtrack'] = 'المستخلصات'; UI_PANEL_NAMES['eq-invoices'] = 'التايم شيت'; } }catch(e){}
 // the right to open a delivered (locked) one — the manager gives it to anyone (a user or a supervisor)
-try{ if(typeof PERM_CAPS!=='undefined' && !PERM_CAPS.some(c=>c[0]==='invopen')) PERM_CAPS.push(['invopen', '🔓 فتح المستخلص المقفل', 'يتيح فتح مستخلص تم تسليمه وإقفاله في «المستخلصات» (السائقين والمعدات) لتعديله', true]); }catch(e){}
+try{ if(typeof PERM_CAPS!=='undefined' && !PERM_CAPS.some(c=>c[0]==='invopen')) PERM_CAPS.push(['invopen', '🔓 فتح المستخلص المقفل', 'يتيح فتح مستخلص تم تسليمه وإقفاله في «المستخلصات» (السواقين والمعدات) لتعديله', true]); }catch(e){}
 
 const itEsc = s=>escapeHtml(String(s==null ? '' : s));
 const itToday = ()=>dcToday();
@@ -37850,7 +37850,7 @@ function itRow(sys, t, ed){
     <td class="it-ck">${ed && !t.locked ? `<input type="checkbox" class="it-sel" ${U.sel.has(t.id)?'checked':''}>` : ''}</td>
     <td><b>${itEsc(t.ctr||'—')}</b><div><span class="dc-kind ${t.kind==='ختامي'?'fin':''}">${itEsc(itTitle(t))}</span></div>${t.works ? `<div class="hint it-w">${itEsc(t.works)}</div>` : ''}</td>
     <td class="mono" data-l="أمر الإسناد">${itEsc(t.order||'—')}</td><td class="mono" data-l="الـPO">${itEsc(t.po||'—')}</td>
-    <td class="mono it-nw" data-l="الفترة">${t.from ? dcDMY(t.from) : '—'}<br>${t.to ? dcDMY(t.to) : ''}</td>
+    <td class="mono it-nw" data-l="الفترة">${t.from ? dcDMY(t.from) : '—'}<br><span class="it-to">${t.to ? dcDMY(t.to) : ''}</span></td>
     <td class="mono it-nw" data-l="القيمة">${t.value!=null ? eqMoney(t.value) : '—'}</td>
     <td class="it-stc">${itStepper(sys, t, ed)}</td>
     <td class="it-acts"><button type="button" class="btn ghost viewer-ok" data-a="log" title="السجل وعدد الأيام عند كل خطوة">📜</button>${ed && !t.locked ? `<button type="button" class="btn ghost" data-a="edit" title="تعديل البيانات">✏️</button><button type="button" class="btn ghost" data-a="ret" title="مرتجع — إرجاعه إلى خطوة">↩</button>` : ''}${t.locked && itCanOpen() && ed ? `<button type="button" class="btn ghost" data-a="open" title="فتح المستخلص المقفل">🔓</button>` : ''}${del && ed ? `<button type="button" class="btn ghost danger it-del" data-a="del" title="حذفه من المتابعة">🗑</button>` : ''}</td></tr>`;
@@ -37971,7 +37971,7 @@ function itFilterPop(sys, k, anchor){
   const p = document.createElement('div'); p.id = 'itFP'; p.className = 'dc-ifp no-print';
   p.innerHTML = `<input type="search" placeholder="🔎 بحث…" class="dc-ifp-q"><label class="dc-ifp-all"><input type="checkbox" checked> (الكل)</label>
     <div class="dc-ifp-l">${vals.map(v=>`<label><input type="checkbox" value="${itEsc(v)}" ${!cur || cur.has(v) ? 'checked' : ''}> ${itEsc(lab(v))}</label>`).join('')}</div>
-    <div class="dc-ifp-b"><button type="button" class="btn viewer-ok" data-f="ok">تم</button><button type="button" class="btn ghost viewer-ok" data-f="clr">إلغاء التصفية</button><button type="button" class="btn ghost viewer-ok" data-f="no">إلغاء</button></div>`;
+    <div class="dc-ifp-b"><button type="button" class="btn viewer-ok" data-f="ok">تمام</button><button type="button" class="btn ghost viewer-ok" data-f="clr">إلغاء التصفية</button><button type="button" class="btn ghost viewer-ok" data-f="no">إلغاء</button></div>`;
   document.body.appendChild(p);
   const r = anchor.getBoundingClientRect();
   p.style.position = 'absolute'; p.style.top = (window.scrollY + r.bottom + 4)+'px'; p.style.left = Math.max(8, Math.min(window.innerWidth - p.offsetWidth - 8, window.scrollX + r.left - p.offsetWidth + r.width))+'px';
@@ -38033,7 +38033,7 @@ async function itExcel(sys){
 async function itAfterArchive(dcId){
   try{
     await dcInvLoad(); const x = dcInvs.find(y=>y.id===dcId); if(!x || !x.file) return;
-    for(const sys of ['drv', 'eq']){
+    for(const sys of Object.keys(IT_SYS)){
       if(typeof navAllowed==='function' && !navAllowed(IT_SYS[sys].panel)) continue;
       if(!itCanEdit(sys)) continue;
       await itLoad(sys);
@@ -38055,7 +38055,7 @@ async function itAfterArchive(dcId){
 }
 
 /* ---------- the menu, the page opening, الرئيسية, other computers' saves, the users' pages ---------- */
-const itSysOfPanel = p=>p==='drv-invtrack' ? 'drv' : p==='eq-invtrack' ? 'eq' : null;
+const itSysOfPanel = p=>Object.keys(IT_SYS).find(k=>IT_SYS[k].panel===p) || null;
 function itHomeRefresh(){ try{ if(typeof hmRender==='function' && document.getElementById('hmRoot')) hmRender(); }catch(e){} }
 (function(){
   // the equipment's «المستخلصات» (the timesheets' work) → «التايم شيت»
@@ -38091,7 +38091,7 @@ if(typeof eqOpenInvoice==='function'){
 }
 {
   const _la = loadAll;
-  loadAll = async function(){ const r = await _la.apply(this, arguments); try{ await itLoad('drv'); await itLoad('eq'); }catch(e){} try{ itAddBtns(); }catch(e){} return r; };
+  loadAll = async function(){ const r = await _la.apply(this, arguments); try{ for(const k of Object.keys(IT_SYS)) await itLoad(k); }catch(e){} try{ itAddBtns(); }catch(e){} return r; };
   const _fr = fbRefreshScreens;
   fbRefreshScreens = async function(){
     const r = await _fr.apply(this, arguments);
@@ -38122,7 +38122,7 @@ if(typeof eqOpenInvoice==='function'){
     try{
       const att = document.querySelector('#hmRoot .hm-att'); if(!att || att.querySelector('.hm-a[data-it]')) return o;
       const A = [];
-      for(const sys of ['drv', 'eq']){
+      for(const sys of Object.keys(IT_SYS)){
         if(!navAllowed(IT_SYS[sys].panel)) continue;
         if(!IT[sys]) await itLoad(sys);
         const open = IT[sys].filter(t=>!t.locked); if(!open.length) continue;
@@ -38415,6 +38415,7 @@ body.theme-dark .scn-ask-b{background:transparent}
 .scn-pbtn span{font-size:44px;line-height:1} .scn-pbtn b{font-size:17px}
 .scn-photo p{margin:0;color:#dfe5ec;font-size:14px;max-width:320px;line-height:1.7}
 .scn-photo-mode .scn-ol{display:none}
+#scn button:not([hidden]),#scn label,#scnAsk button{pointer-events:auto !important;opacity:1 !important}
 </style>
 <script id="scan170js">
 /* =====================================================================
@@ -38522,6 +38523,9 @@ function scanOpen(opts){
       <div class="scn-strip"></div>
       <div class="scn-ed" hidden></div>`;
     document.body.appendChild(ov); document.documentElement.classList.add('scn-open');
+    // 1.7.2: on the phone (read-only / viewer screens hide or lock the buttons) the scanner's own buttons always work
+    const markOk = ()=>ov.querySelectorAll('button, input, label, select').forEach(b=>{ if(!b.classList.contains('viewer-ok')) b.classList.add('viewer-ok'); });
+    markOk(); try{ new MutationObserver(markOk).observe(ov, {childList:true, subtree:true}); }catch(e){}
     const $ = s=>ov.querySelector(s), video = $('video'), ol = $('.scn-ol'), hint = $('.scn-hint');
     const S = {pages:[], mode:scanModeGet(), auto:true, armed:true, t0:0, prev:null, disp:null, last:null, busy:false, paused:false, stream:null, track:null, q:Promise.resolve(), live:null, timer:0, dead:false};
     const say = t=>{ hint.textContent = t; hint.hidden = !t; };
@@ -39847,6 +39851,162 @@ async function ayClose(Y){
   DC_INV.year = '';
   await dcRenderInvList();
   st(`✓ أُرشفت سنة ${Y}: ${ok} ملف في فولدر «${Y}»${bad ? ` — ${bad} ملف لم يُنقل (غير موجود أو لا يمكن الوصول إليه)` : ''}. المستخلصات الجديدة تُحفظ في فولدر «${Y+1}».`, bad ? 'err' : 'ok');
+}
+</script>
+<style id="itws190css">
+.itws-st{position:relative;display:inline-flex;align-items:center;min-width:120px;height:24px;padding:0 10px;border-radius:999px;background:#EEF1F4;color:#1e3a5f;font-size:12px;font-weight:700;text-decoration:none;overflow:hidden;white-space:nowrap}
+.itws-st i{position:absolute;inset-block:0;inset-inline-start:0;background:#d7e6d9}
+.itws-st span{position:relative}
+.itws-st.done{background:#e3f1e6;color:#1f6b35}
+.itws-st.no{background:transparent;color:#A0A8B2;min-width:0}
+.itws-l{max-height:50vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin:6px 0 10px}
+.itws-r{display:block;padding:5px 0;font-size:13px;cursor:pointer}
+.itws-r.bad{color:#9b2c2c} .itws-r em{font-style:normal;font-size:12px}
+.hm-a-sys.ws{background:#EAF0F8;color:#1e3a5f;}
+html body.theme-dark .hm-a-sys.ws{background-color:#EAF0F8 !important;color:#1B2E2E !important;}
+body.theme-dark .itws-st{background:#24303c;color:#dbe4ef} body.theme-dark .itws-st i{background:#2d4a36}
+@media (max-width:700px){ .it-tbl td[data-l] .it-to:not(:empty)::before{content:' ← '} }
+</style>
+<script id="itws190js">
+/* ===================== 1.7.3 — حالة المستخلص في «المستخلصات والمذكرات» (itws190) =====================
+   The user (29 Dec): «عايزك تضيف نظام حالة المستخلص والفلتر اللي عملناه في السواقين والمعدات… بجميع الخطوات».
+   The same page as the drivers' and the equipment's «المستخلصات» (the same 9 steps, the same Excel-like filter, لدى مَن الآن,
+   مرتجع, the delivery from the signed copy in the archive, the lock and «🔓 فتح المستخلص المقفل», كشف المتابعة, الإكسل,
+   the home card, the phone), for the عمالة فنية / تشهيلات / مراقبين جودة / أعمال مستخلصات:
+   - a page «متابعة المستخلصات» under «المستخلصات والمذكرات» in the menu;
+   - «📮 أضف للمتابعة» at the end of each مستخلص (after the forms and the memos — its last step);
+   - in the list of «المستخلصات والمذكرات», a «الحالة» column (where each one is now);
+   - on the tracking page, «➕ إضافة من المستخلصات والمذكرات» for the ones made before this version. */
+IT_SYS.ws = {key:'ws-invtrack', panel:'ws-invtrack', name:'العمالة والأعمال', src:'المستخلصات والمذكرات'};
+IT.ws = null;
+IT_UI.ws = {q:'', st:'open', at:'', sort:null, cf:{}, sel:new Set()};
+try{ if(typeof ALL_STORAGE_KEYS!=='undefined' && !ALL_STORAGE_KEYS.includes('ws-invtrack')) ALL_STORAGE_KEYS.push('ws-invtrack'); }catch(e){}
+try{ if(typeof FB_KEY_NAMES!=='undefined') FB_KEY_NAMES['ws-invtrack'] = 'متابعة مستخلصات العمالة والأعمال'; }catch(e){}
+try{ if(typeof EXT_KEY_VERB!=='undefined') EXT_KEY_VERB['ws-invtrack'] = 'عدّل متابعة مستخلصات العمالة والأعمال'; }catch(e){}
+try{ if(typeof PERM_KEY_SYS!=='undefined' && PERM_KEY_SYS.ws && !PERM_KEY_SYS.ws.includes('ws-invtrack')) PERM_KEY_SYS.ws.push('ws-invtrack'); }catch(e){}
+try{ if(typeof UI_PANEL_NAMES!=='undefined') UI_PANEL_NAMES['ws-invtrack'] = 'متابعة المستخلصات'; }catch(e){}
+// the menu: under «المستخلصات والمذكرات»
+(function(){
+  const a = document.querySelector('nav.tabs .tab-btn[data-panel="ws"]'); if(!a || document.querySelector('nav.tabs .tab-btn[data-panel="ws-invtrack"]')) return;
+  const n = document.createElement('button'); n.className = 'tab-btn'; n.dataset.panel = 'ws-invtrack'; n.dataset.sys = 'ws'; n.title = 'متابعة المستخلصات';
+  n.innerHTML = '<i>📮</i><span>متابعة المستخلصات</span>';
+  a.after(n); n.addEventListener('click', ()=>switchTab('ws-invtrack'));
+  if(!document.getElementById('panel-ws-invtrack')){ const s = document.createElement('section'); s.className = 'panel'; s.id = 'panel-ws-invtrack'; const ref = document.getElementById('panel-ws'); (ref ? ref.parentElement : document.querySelector('main') || document.body).appendChild(s); }
+  try{ if(typeof uiIcon==='function'){ const svg = uiIcon('eq-invoices'), i = n.querySelector('i'); if(svg && /<svg|<path/.test(svg)) i.innerHTML = svg; } }catch(e){}
+})();
+// whoever has «المستخلصات والمذكرات» gets its tracking page (users whose pages were ticked one by one)
+{
+  const _pp = permPages;
+  permPages = function(a){ const r = _pp.apply(this, arguments); try{ if(a && !(typeof permIsMgr==='function' && permIsMgr(a)) && !r.includes('ws-invtrack') && r.includes('ws')) r.push('ws-invtrack'); }catch(e){} return r; };
+}
+// one مستخلص of «المستخلصات والمذكرات» → a tracking record
+function itwsRec(inv){
+  const H = wsSource(inv), T = WS_TYPES[inv.type] || {};
+  const rec = itFromHz('ws', H, {srcId:inv.id, label:wsLabel(inv)});
+  rec.kind = inv.kind==='ختامي' ? 'ختامي' : 'جاري'; rec.no = String(inv.no || rec.no || '1');
+  if(!rec.works) rec.works = T.B13 || T.name || '';
+  rec.wsType = inv.type || '';
+  return rec;
+}
+const itwsFind = inv=>(IT.ws||[]).find(t=>t.srcId===inv.id) || (IT.ws||[]).find(t=>!t.srcId && itKey(t)===itKey(itwsRec(inv)));
+
+/* ---------- «📮 أضف للمتابعة» at the end of the مستخلص ---------- */
+async function itwsBar(){
+  const p = wsPanel(); if(!p || WS_VIEW!=='edit' || !WS_CUR) return;
+  const ed = p.querySelector('.ws-ed'); if(!ed) return;
+  let b = p.querySelector('#itFinWs');
+  if(!b){ b = document.createElement('div'); b.id = 'itFinWs'; b.className = 'cl-final no-print';
+    b.innerHTML = '<span>📮 <b>الخطوة الأخيرة:</b> بعد طباعة النماذج والمذكرات أضف المستخلص إلى «متابعة المستخلصات» لمتابعة توقيعاته حتى التسليم.</span><button type="button" class="btn" id="itAddWs"></button>';
+    ed.appendChild(b); }
+  try{ await itLoad('ws'); }catch(e){}
+  const inv = WS_CUR, btn = b.querySelector('button'), inn = itwsFind(inv);
+  btn.textContent = inn ? (inn.locked ? '📮 تم التسليم ✓' : '📮 في المتابعة ✓ — افتحه') : '📮 أضف للمتابعة';
+  btn.classList.toggle('viewer-ok', !!inn);
+  btn.onclick = inn ? ()=>itGo('ws', inn.id) : async()=>{ await itAdd('ws', itwsRec(WS_CUR)); itwsBar(); };
+}
+{
+  const _re = wsRenderEditor;
+  wsRenderEditor = function(){ const r = _re.apply(this, arguments); try{ itwsBar(); }catch(e){ console.warn(e); } return r; };
+}
+
+/* ---------- «الحالة» in the list of «المستخلصات والمذكرات» ---------- */
+function itwsChip(inv){
+  const t = itwsFind(inv); if(!t) return '<span class="itws-st no">—</span>';
+  const c = itCur(t);
+  if(c==null) return `<a href="#" class="itws-st done viewer-ok" data-it="${t.id}" title="تم التسليم${t.steps.s9 && t.steps.s9.d ? ' في '+dcDMY(t.steps.s9.d) : ''}">🔒 تم التسليم</a>`;
+  const n = IT_STEPS.filter(([k])=>t.steps[k] && t.steps[k].d).length;
+  return `<a href="#" class="itws-st viewer-ok" data-it="${t.id}" title="${itEsc(IT_STEPS[c][1])}"><i style="width:${Math.round(n/IT_STEPS.length*100)}%"></i><span>لدى: ${itEsc(IT_STEPS[c][2])}</span></a>`;
+}
+{
+  const _r = wsRender;
+  wsRender = function(){
+    const r = _r.apply(this, arguments);
+    try{
+      if(WS_VIEW==='list'){
+        const p = wsPanel(), tb = p && p.querySelector('table.ws-list'); if(!tb) return r;
+        const run = ()=>{
+          const hr = tb.querySelector('thead tr'), last = hr && hr.lastElementChild;
+          if(last && !hr.querySelector('.itws-h')) last.insertAdjacentHTML('beforebegin', '<th class="itws-h">الحالة</th>');
+          tb.querySelectorAll('tbody tr.ws-row').forEach(tr=>{
+            if(tr.querySelector('.itws-c')) return;
+            const inv = WS.find(x=>x.id===tr.dataset.id), lt = tr.lastElementChild;
+            if(inv && lt) lt.insertAdjacentHTML('beforebegin', `<td class="itws-c">${itwsChip(inv)}</td>`);
+          });
+          tb.querySelectorAll('.itws-st[data-it]').forEach(a=>a.onclick = e=>{ e.preventDefault(); e.stopPropagation(); itGo('ws', a.dataset.it); });
+        };
+        if(IT.ws) run(); else itLoad('ws').then(run).catch(()=>{});
+      }
+    }catch(e){ console.warn(e); }
+    return r;
+  };
+}
+
+/* ---------- the tracking page: the ones made before ---------- */
+{
+  const _ir = itRender;
+  itRender = async function(sys){
+    const r = await _ir.apply(this, arguments);
+    if(sys!=='ws') return r;
+    try{
+      const P = document.getElementById('panel-ws-invtrack'); if(!P) return r;
+      if(!itCanEdit('ws')) return r;
+      await wsLoad();
+      const ready = x=>{ const r = itwsRec(x); return r.ctr && (r.po || r.order); };
+      const miss = WS.filter(x=>!itwsFind(x)), nOk = miss.filter(ready).length;
+      const acts = P.querySelector('.it-top .it-tools') || P.querySelector('.it-top');
+      if(nOk && acts && !P.querySelector('#itwsImp')){
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.id = 'itwsImp';
+        b.textContent = `➕ إضافة من المستخلصات والمذكرات (${nOk})`;
+        b.onclick = ()=>itwsImport(miss);
+        acts.appendChild(b);
+      }
+    }catch(e){ console.warn(e); }
+    return r;
+  };
+}
+function itwsImport(L){
+  const old = document.getElementById('itwsImpBox'); if(old) old.remove();
+  const ov = document.createElement('div'); ov.id = 'itwsImpBox'; ov.className = 'mg-modal no-print';
+  const row = x=>{ const rec = itwsRec(x), bad = !rec.ctr || !(rec.po || rec.order);
+    return `<label class="itws-r${bad?' bad':''}"><input type="checkbox" value="${itEsc(x.id)}"${bad?' disabled':' checked'}> <b>${itEsc(x.B2||'—')}</b> · ${itEsc(wsLabel(x))} · أمر ${itEsc(x.B5||'—')} · PO ${itEsc(x.B4||'—')}${x.B6 ? ' · '+itEsc(x.B6) : ''}${bad ? ' <em>— ينقصه المقاول أو الـPO / أمر الإسناد</em>' : ''}</label>`; };
+  ov.innerHTML = `<div class="mg-box" style="max-width:640px"><div class="dc-view-h"><b>➕ إضافة مستخلصات إلى المتابعة</b><button type="button" class="btn ghost viewer-ok" data-x>✖</button></div>
+    <p class="hint">مستخلصات «المستخلصات والمذكرات» التي لم تُضف إلى المتابعة بعد. تُضاف بدون توقيعات؛ سجّل بعدها كل خطوة بتاريخها.</p>
+    <label class="itws-r"><input type="checkbox" id="itwsAll" checked> <b>(تحديد الكل)</b></label>
+    <div class="itws-l">${L.map(row).join('')}</div>
+    <div class="row"><button type="button" class="btn" data-ok>📮 أضف المحدد</button><button type="button" class="btn ghost" data-x>إلغاء</button></div></div>`;
+  document.body.appendChild(ov);
+  const close = ()=>ov.remove(); ov.querySelectorAll('[data-x]').forEach(b=>b.onclick = close);
+  const boxes = ()=>[...ov.querySelectorAll('.itws-l input:not(:disabled)')];
+  ov.querySelector('#itwsAll').onchange = e=>boxes().forEach(b=>b.checked = e.target.checked);
+  ov.querySelector('[data-ok]').onclick = async()=>{
+    const ids = boxes().filter(b=>b.checked).map(b=>b.value); if(!ids.length){ alert('حدّد مستخلصًا واحدًا على الأقل.'); return; }
+    await itLoad('ws'); await wsLoad();
+    let n = 0;
+    ids.forEach(id=>{ const x = WS.find(y=>y.id===id); if(!x || itwsFind(x)) return; const rec = itwsRec(x); itLog(rec, 'أُضيف إلى المتابعة من «المستخلصات والمذكرات»'); IT.ws.push(rec); n++; });
+    if(await itSave('ws')===false){ await itLoad('ws'); return; }
+    close(); try{ uiToast(`📮 أُضيف ${n} مستخلص إلى المتابعة`, 'ok'); }catch(e){}
+    itRender('ws');
+  };
 }
 </script>
 </body>
