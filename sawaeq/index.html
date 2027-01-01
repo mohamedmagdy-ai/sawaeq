@@ -40334,5 +40334,117 @@ document.addEventListener('click', e=>{
 }
 setTimeout(()=>{ lkIsMain(); }, 1000);
 </script>
+<script id="pf191js">
+/* ===================== 1.9.6 — ملف شروط جديد: الخميس يومية كاملة من البداية + مراجعة الشروط الأساسية (pf191) =====================
+   المستخدم (31 ديسمبر 2026): «ملف شروط 2026» عُمل بزر «ملف شروط جديد» فبدأ وخانة الخميس غير معلّمة، فحُسب الخميس بعدد الساعات
+   (27.20 بدل 28 يومًا). المتفق عليه: (1) الملف الجديد يبدأ والخميس معلّم (انصراف 15:30) مثل ملف المناقصة،
+   (2) عند إنشاء ملف جديد تظهر الشروط الأساسية لمراجعتها قبل إنشائه. لا تغيير في طريقة الحساب نفسها. */
+{
+  const _np = eqNewProfile;
+  eqNewProfile = function(){ const p = _np.apply(this, arguments); p.thuFull = true; p.thuEnd = p.thuEnd || '15:30'; return p; };
+}
+function pfNewReview(){
+  const d = eqNewProfile('ملف شروط ' + new Date().getFullYear());
+  const ov = document.createElement('div'); ov.className = 'mg-modal no-print'; ov.id = 'pfNewOv';
+  const f = (id, label, v, w)=>`<div class="field"><label for="${id}">${label}</label><input type="text" id="${id}" dir="ltr" value="${escapeHtml(v||'')}" style="min-width:0;width:${w||90}px;"></div>`;
+  ov.innerHTML = `<div class="mg-box" style="max-width:620px">
+    <div class="dc-view-h"><b>📜 ملف شروط جديد — راجع الشروط الأساسية</b><button type="button" class="btn ghost" data-x>✖</button></div>
+    <p class="hint">هذه الشروط هي التي تُحسب بها أيام المعدات. راجعها قبل الإنشاء، ويمكن تعديل باقي الشروط بعد ذلك من الملف نفسه.</p>
+    <div class="field"><label for="pfN_name">اسم الملف</label><input type="text" id="pfN_name" value="${escapeHtml(d.name)}"></div>
+    <div class="row">
+      <div class="field"><label for="pfN_shift">الوردية الافتراضية</label><select id="pfN_shift"><option value="8"${String(d.defaultShift)==='8'?' selected':''}>8 ساعات</option><option value="10"${String(d.defaultShift)==='10'?' selected':''}>10 ساعات</option></select></div>
+      ${f('pfN_start', 'بداية اليوم', d.start)}
+      ${f('pfN_end8', 'نهاية وردية 8', d.end8)}${f('pfN_net8', 'صافي وردية 8', d.net8, 70)}
+      ${f('pfN_end10', 'نهاية وردية 10', d.end10)}${f('pfN_net10', 'صافي وردية 10', d.net10, 70)}
+    </div>
+    <div class="row" style="align-items:center;margin-top:6px;"><label class="checklist-item"><input type="checkbox" id="pfN_thu"${d.thuFull?' checked':''}> الخميس يوم عمل كامل رغم أنه ينتهي مبكرًا — ينتهي الساعة</label><input type="text" id="pfN_thuEnd" dir="ltr" value="${escapeHtml(d.thuEnd||'15:30')}" style="min-width:0;width:80px;"></div>
+    <label class="checklist-item" style="margin-top:6px;"><input type="checkbox" id="pfN_fri"${d.holidayFull?' checked':''}> عمل يوم الجمعة / العطلات الرسمية / سوء الأحوال الجوية يُحسب يومية كاملة</label>
+    <div class="row" style="align-items:center;margin-top:6px;"><span>الخميس والجمعة: يومية كاملة إذا كان من الحضور إلى الانصراف</span><input type="text" id="pfN_tf" dir="ltr" value="${escapeHtml(d.tfHours||'8')}" style="min-width:0;width:60px;"><span>ساعات أو أكثر</span></div>
+    <div class="hint" id="pfN_err" style="color:var(--red,#b42318);"></div>
+    <div class="row" style="margin-top:10px;"><button type="button" class="btn" data-ok>✓ إنشاء الملف</button><button type="button" class="btn ghost" data-x>إلغاء</button></div></div>`;
+  document.body.appendChild(ov);
+  const g = id=>ov.querySelector('#'+id), close = ()=>ov.remove();
+  ov.querySelectorAll('[data-x]').forEach(b=>b.onclick = close);
+  ov.querySelector('[data-ok]').onclick = ()=>{
+    const times = ['pfN_start','pfN_end8','pfN_end10'].concat(g('pfN_thu').checked ? ['pfN_thuEnd'] : []);
+    const bad = times.filter(id=>{ const t = eqParseTime(g(id).value.trim()); return t==null || isNaN(t); });
+    if(bad.length){ g('pfN_err').textContent = 'يوجد وقت مكتوب خطأ (اكتبه مثل 7:30 أو 15:30).'; g(bad[0]).focus(); return; }
+    if(!eqNum(g('pfN_net8').value) || !eqNum(g('pfN_net10').value)){ g('pfN_err').textContent = 'اكتب صافي ساعات كل وردية.'; return; }
+    const p = eqNewProfile(g('pfN_name').value.trim() || d.name);
+    Object.assign(p, {
+      defaultShift: g('pfN_shift').value, start: g('pfN_start').value.trim(),
+      end8: g('pfN_end8').value.trim(), net8: g('pfN_net8').value.trim(), end10: g('pfN_end10').value.trim(), net10: g('pfN_net10').value.trim(),
+      thuFull: g('pfN_thu').checked, thuEnd: g('pfN_thuEnd').value.trim() || '15:30', holidayFull: g('pfN_fri').checked, tfHours: g('pfN_tf').value.trim() || '8'
+    });
+    close();
+    eqProfiles.push(p); eqSave('eq-profiles'); eqRenderProfiles(); eqOpenProfile(p.id);
+    eqStatus('eqPfStatus', `أُنشئ «${p.name}». أكمل باقي الشروط ثم احفظ.`, 'ok');
+  };
+  setTimeout(()=>{ try{ g('pfN_name').focus(); }catch(e){} }, 30);
+}
+{
+  const nb = document.getElementById('eqPfNewBtn');
+  if(nb) nb.addEventListener('click', e=>{ e.stopImmediatePropagation(); e.preventDefault(); pfNewReview(); }, true);
+}
+</script>
+<style id="upb200css">
+/* 2.0.0 — زر البحث عن تحديث في الشريط العلوي */
+.upb-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:999px;border:0;background:transparent;color:inherit;cursor:pointer;font-size:18px;line-height:1;}
+.upb-btn:hover{background:rgba(255,255,255,.12);}
+.upb-btn:disabled{cursor:progress;opacity:.8;}
+.upb-btn.upb-busy .upb-ic{display:inline-block;animation:upbSpin 1s linear infinite;}
+.upb-btn.upb-new::after{content:'';position:absolute;top:5px;left:5px;width:8px;height:8px;border-radius:50%;background:#2fb36d;box-shadow:0 0 0 2px var(--navy,#14213d);}
+@keyframes upbSpin{to{transform:rotate(360deg);}}
+@media print{.upb-btn{display:none !important;}}
+</style>
+<script id="upb200js">
+/* ===================== 2.0.0 — زر «البحث عن تحديث» في الشريط العلوي (upb200) =====================
+   المستخدم (1 يناير 2027): زر يبحث عن تحديث جديد، ظاهر في الشريط العلوي بين التنبيهات وخانة البحث.
+   في كل الأجهزة (البرنامج المثبّت فقط — لا يظهر في المتصفح ولا الموبايل). النافذة التي تظهر عند اكتمال التنزيل هي نفسها كما كانت. */
+(function(){
+  if(!window.officeAPI || !officeAPI.updateCheck || !officeAPI.onUpdate) return;
+  const OA = window.officeAPI;
+  let U = {state:'idle'}, asked = false;
+  const txt = ()=>({
+    checking:'جارٍ البحث عن تحديث…',
+    latest:`هذه آخر نسخة${U.current ? ' ('+U.current+')' : ''}`,
+    downloading:`جارٍ تنزيل النسخة ${U.version||''} — ${U.percent||0}%`,
+    ready:`النسخة ${U.version||''} جاهزة للتثبيت`,
+    error:'تعذّر البحث عن تحديث' + (U.err ? ': ' + U.err : '')
+  })[U.state] || 'البحث عن تحديث';
+  function draw(){
+    const b = document.getElementById('upbBtn'); if(!b) return;
+    b.classList.toggle('upb-busy', U.state==='checking' || U.state==='downloading');
+    b.classList.toggle('upb-new', U.state==='ready' || U.state==='downloading');
+    b.title = txt() + (U.state==='ready' || U.state==='downloading' ? '' : ' — اضغط للبحث');
+    b.disabled = U.state==='checking';
+  }
+  function mount(){
+    if(document.getElementById('upbBtn')) return true;
+    const icons = document.querySelector('header.app .pro-icons'); if(!icons) return false;
+    const b = document.createElement('button'); b.type = 'button'; b.id = 'upbBtn'; b.className = 'pro-x viewer-ok upb-btn no-print';
+    b.innerHTML = '<span class="upb-ic">⟳</span>';
+    b.addEventListener('click', async ()=>{
+      if(U.state==='ready'){ try{ U = await OA.updateInfo(); }catch(e){} }   // the update window comes back by itself
+      asked = true; U = Object.assign({}, U, {state:'checking'}); draw();
+      try{ U = await OA.updateCheck() || U; }catch(e){ U = {state:'error', err:String(e && e.message || e)}; }
+      draw();
+      // the check answers a moment later through onUpdate — a short wait for «latest» / «error»
+      setTimeout(()=>{ if(asked && U.state==='checking'){ asked = false; uiToast('لم يصل رد من خادم التحديثات — حاول مرة أخرى.', 'warn'); U.state = 'idle'; draw(); } }, 45000);
+    });
+    icons.insertBefore(b, icons.firstChild);
+    draw(); return true;
+  }
+  OA.onUpdate(u=>{
+    U = u || U; draw();
+    if(!asked) return;
+    if(U.state==='latest'){ asked = false; uiToast('✅ ' + txt(), 'ok'); }
+    else if(U.state==='error'){ asked = false; uiToast('⚠️ ' + txt(), 'warn'); }
+    else if(U.state==='downloading' || U.state==='ready'){ asked = false; uiToast('⬆ ' + txt(), 'info'); }
+  });
+  OA.updateInfo().then(u=>{ U = u || U; draw(); }).catch(()=>{});
+  if(!mount()){ let n = 0; const t = setInterval(()=>{ if(mount() || ++n > 60) clearInterval(t); }, 500); }
+})();
+</script>
 </body>
 </html>
